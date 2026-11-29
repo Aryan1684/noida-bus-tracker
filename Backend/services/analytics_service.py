@@ -8,6 +8,8 @@ from urllib.parse import urlparse
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
+from services.table_security import secure_tracker_table
+
 INDIA_TIMEZONE = timezone(timedelta(hours=5, minutes=30))
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -131,7 +133,7 @@ def _init_db():
                 cursor.execute(
                     "CREATE INDEX IF NOT EXISTS idx_analytics_events_source ON analytics_events(source)"
                 )
-                cursor.execute("ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY")
+                secure_tracker_table(cursor, "analytics_events")
         else:
             connection.execute(
                 """

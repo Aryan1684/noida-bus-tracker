@@ -9,6 +9,8 @@ import secrets
 import threading
 import time
 
+from services.table_security import secure_tracker_table
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -311,7 +313,7 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS expires_at BIGINT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_targets TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_minimum VARCHAR(32)")
-            cursor.execute("ALTER TABLE public.maintenance_settings ENABLE ROW LEVEL SECURITY")
+            secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
                 VALUES (1, FALSE) ON CONFLICT (id) DO NOTHING

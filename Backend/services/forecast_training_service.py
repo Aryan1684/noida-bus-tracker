@@ -7,6 +7,8 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from services.table_security import secure_tracker_table
+
 from sklearn.ensemble import RandomForestRegressor
 
 from services.ml_prediction_service import DATABASE_URL, PERSISTED_HISTORY_LIMIT, _connect
@@ -55,7 +57,7 @@ def _ensure_schema(connection):
                 )
                 """
             )
-            cursor.execute("ALTER TABLE public.forecast_model_artifacts ENABLE ROW LEVEL SECURITY")
+            secure_tracker_table(cursor, "forecast_model_artifacts")
     else:
         connection.execute(
             """
