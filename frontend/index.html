@@ -44,6 +44,7 @@
     </style>
     <script src="beta-download.js?v=1" defer></script>
 <link rel="stylesheet" href="departure.css">
+    <link rel="stylesheet" href="finder.css">
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -82,34 +83,25 @@
                 </div>
             </div>
         </section>
-        <section class="workspace-heading">
-            <div>
-                <p class="eyebrow">NOIDA · GREATER NOIDA</p>
-                <h1>Find your bus.</h1>
-                <p>Choose a location and scan the nearest live electric buses.</p>
-            </div>
-            <div class="finder-actions">
-                <a class="fleet-entry" href="fleet.html">Fleet Map <span>New</span></a>
-                <button id="locationBtn" class="button button-primary heading-location"><span>⌖</span> Use my location</button>
-            </div>
-        </section>
-
-
-
-        <section id="busMap" class="tracker-shell">
-            <aside class="fleet-panel">
-                <div class="fleet-top">
-                    <div>
-                        <p class="eyebrow">NEARBY</p>
-                        <h2>Electric buses</h2>
-                    </div>
+        <section id="busMap" class="finder-board" aria-labelledby="finder-title">
+            <header class="finder-mast">
+                <div>
+                    <p class="finder-region">Noida · Greater Noida</p>
+                    <h1 id="finder-title">Find your <em>bus.</em></h1>
+                    <p>Choose a starting point to see electric buses near you.</p>
+                </div>
+                <div class="finder-track-art" aria-hidden="true"><i></i><i></i><i></i></div>
+                <a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a>
+            </header>
+            <section class="finder-search" aria-label="Choose your starting point">
+                <div class="finder-search-heading">
+                    <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
                 </div>
-
                 <div class="location-picker map-search">
                     <div class="search-wrap">
                         <span class="search-icon">⌕</span>
-                        <input id="placeSearch" type="search" placeholder="Search Sector 62, Pari Chowk..." autocomplete="off" spellcheck="false">
+                        <input id="placeSearch" type="search" aria-label="Search for a sector, stop or landmark" placeholder="Sector, stop or landmark" autocomplete="off" spellcheck="false">
                         <button id="clearSearch" class="clear-search hidden" aria-label="Clear search">×</button>
                         <div id="searchSuggestions" class="search-suggestions hidden"></div>
                     </div>
@@ -134,72 +126,16 @@
                     <button id="shareApproxLocationBtn" class="small-button" type="button">Help improve this area</button>
                 </div>
 
-                <section class="results-section">
-                    <div class="section-header">
-                        <div>
-                            <span id="busCount" class="count-label">0 buses</span>
-                            <span class="results-label">nearby</span>
-                        </div>
-                        <div class="results-actions">
-                            <button id="feedbackBtn" class="small-button feedback-button" type="button">Feedback</button>
-                            <button id="refreshBtn" class="small-button refresh-button" disabled><span>↻</span> Refresh</button>
-                        </div>
-                    </div>
-
-                    <div id="loadingState" class="state hidden">
-                        <div class="loader" aria-hidden="true">
-                            <div class="busWrapper">
-                                <div class="busBody">
-                                    <svg viewBox="0 0 180 90" xmlns="http://www.w3.org/2000/svg" role="presentation">
-                                        <rect x="8" y="8" width="164" height="62" rx="10" fill="#1769d2" stroke="#282828" stroke-width="3"/>
-                                        <rect x="15" y="15" width="150" height="29" rx="6" fill="#0f2f52"/>
-                                        <rect x="21" y="21" width="34" height="17" rx="3" fill="#dff4ff"/>
-                                        <rect x="60" y="21" width="34" height="17" rx="3" fill="#dff4ff"/>
-                                        <rect x="99" y="21" width="30" height="17" rx="3" fill="#dff4ff"/>
-                                        <rect x="134" y="21" width="25" height="17" rx="3" fill="#dff4ff"/>
-                                        <rect x="15" y="49" width="40" height="12" rx="3" fill="#e8edf2"/>
-                                        <rect x="60" y="49" width="76" height="12" rx="3" fill="#0e5da9"/>
-                                        <rect x="142" y="49" width="23" height="12" rx="3" fill="#86f23f"/>
-                                        <rect x="19" y="69" width="142" height="5" rx="2.5" fill="#10243a"/>
-                                    </svg>
-                                </div>
-                                <div class="busTires" aria-hidden="true">
-                                    <span class="busWheel"></span>
-                                    <span class="busWheel"></span>
-                                </div>
-                                <div class="road" aria-hidden="true"></div>
-                                <svg class="lampPost" viewBox="0 0 453.459 453.459" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                                    <path d="M252.882 0c-37.781 0-68.686 29.953-70.245 67.358h-6.917v8.954c-26.109 2.163-45.463 10.011-45.463 19.366h9.993c-1.65 5.146-2.507 10.54-2.507 16.017 0 28.956 23.558 52.514 52.514 52.514s52.514-23.558 52.514-52.514c0-5.478-.856-10.872-2.506-16.017h9.992c0-9.354-19.352-17.204-45.463-19.366v-8.954h-6.149C200.189 38.779 223.924 16 252.882 16c29.952 0 54.32 24.368 54.32 54.32 0 28.774-11.078 37.009-25.105 47.437-17.444 12.968-37.216 27.667-37.216 78.884v113.914h-.797c-5.068 0-9.174 4.108-9.174 9.177 0 2.844 1.293 5.383 3.321 7.066-3.432 27.933-26.851 95.744-8.226 115.459v11.202h45.75v-11.202c18.625-19.715-4.794-87.527-8.227-115.459 2.029-1.683 3.322-4.223 3.322-7.066 0-5.068-4.107-9.177-9.176-9.177h-.795V196.641c0-43.174 14.942-54.283 30.762-66.043 14.793-10.997 31.559-23.461 31.559-60.277C323.202 31.545 291.656 0 252.882 0Z" fill="#282828"/>
-                                    <circle cx="253" cy="89" r="12" fill="#f6d86b"/>
-                                    <circle cx="253" cy="89" r="20" fill="#f6d86b" opacity=".18"/>
-                                </svg>
-                            </div>
-                        </div>
-                        <h3>Finding buses</h3>
-                        <p>Getting the latest GPS positions.</p>
-                    </div>
-
-                    <div id="errorState" class="state state-error hidden">
-                        <div class="state-mark">!</div>
-                        <h3>Couldn’t load buses</h3>
-                        <p id="errorMessage">The bus service is temporarily unavailable.</p>
-                        <button id="retryBtn" class="button button-primary">Try again</button>
-                    </div>
-
-                    <div class="bus-list-scroll">
-                        <div id="emptyState" class="state empty-bus-state hidden">
-                            <h3>0 nearby buses</h3>
-                        </div>
-                        <div id="busList" class="bus-grid"></div>
-                    </div>
-                </section>
-            </aside>
-
-            <section class="map-panel">
+            </section>
+            <nav class="finder-jumps" aria-label="Nearby tracker sections">
+                <a href="#nearby-map">Area map ↓</a><a href="#nearby-results">Bus results ↓</a>
+            </nav>
+            <div class="finder-content">
+            <section class="map-panel" id="nearby-map" aria-labelledby="area-map-title">
                 <div class="map-panel-head">
                     <div>
-                        <p class="eyebrow">LIVE MAP</p>
-                        <h2>Where the buses are</h2>
+                        <p class="eyebrow">NEARBY NETWORK</p>
+                        <h2 id="area-map-title">Area map</h2>
                     </div>
                     <div class="map-actions">
                         <span class="map-data-label"><i></i> Live GPS</span>
@@ -210,11 +146,6 @@
 
                 <div class="map-shell">
                     <div id="map"></div>
-                    <div class="map-overlay map-overlay-top">
-                        <span id="lastRefreshed">Waiting for a location</span>
-                        <span>•</span>
-                        <span>Auto refresh 45 sec</span>
-                    </div>
                     <div class="map-legend" aria-label="Map legend">
                         <span><i class="legend-dot legend-live"></i> Live</span>
                         <span><i class="legend-dot legend-stationary"></i> Stationary</span>
@@ -263,13 +194,88 @@
                         </div>
                     </div>
                 </div>
+                    <div class="finder-map-status">
+                        <span id="lastRefreshed">Waiting for a location</span>
+                        <span>•</span>
+                        <span>Auto refresh 45 sec</span>
+                    </div>
             </section>
+
+            <aside class="finder-results" id="nearby-results" aria-label="Nearby bus results">
+                <section class="results-section">
+                    <div class="section-header">
+                        <div>
+                            <h2>Nearby buses</h2>
+                            <span id="busCount" class="count-label">0 buses</span>
+                            <span class="results-label">in range</span>
+                        </div>
+                        <div class="results-actions">
+                            <button id="feedbackBtn" class="small-button feedback-button" type="button">Feedback</button>
+                            <button id="refreshBtn" class="small-button refresh-button" disabled><span>↻</span> Refresh</button>
+                        </div>
+                    </div>
+
+                    <div id="loadingState" class="state hidden">
+                        <div class="loader" aria-hidden="true">
+                            <div class="busWrapper">
+                                <div class="busBody">
+                                    <svg viewBox="0 0 180 90" xmlns="http://www.w3.org/2000/svg" role="presentation">
+                                        <rect x="8" y="8" width="164" height="62" rx="10" fill="#1769d2" stroke="#282828" stroke-width="3"/>
+                                        <rect x="15" y="15" width="150" height="29" rx="6" fill="#0f2f52"/>
+                                        <rect x="21" y="21" width="34" height="17" rx="3" fill="#dff4ff"/>
+                                        <rect x="60" y="21" width="34" height="17" rx="3" fill="#dff4ff"/>
+                                        <rect x="99" y="21" width="30" height="17" rx="3" fill="#dff4ff"/>
+                                        <rect x="134" y="21" width="25" height="17" rx="3" fill="#dff4ff"/>
+                                        <rect x="15" y="49" width="40" height="12" rx="3" fill="#e8edf2"/>
+                                        <rect x="60" y="49" width="76" height="12" rx="3" fill="#0e5da9"/>
+                                        <rect x="142" y="49" width="23" height="12" rx="3" fill="#86f23f"/>
+                                        <rect x="19" y="69" width="142" height="5" rx="2.5" fill="#10243a"/>
+                                    </svg>
+                                </div>
+                                <div class="busTires" aria-hidden="true">
+                                    <span class="busWheel"></span>
+                                    <span class="busWheel"></span>
+                                </div>
+                                <div class="road" aria-hidden="true"></div>
+                                <svg class="lampPost" viewBox="0 0 453.459 453.459" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                    <path d="M252.882 0c-37.781 0-68.686 29.953-70.245 67.358h-6.917v8.954c-26.109 2.163-45.463 10.011-45.463 19.366h9.993c-1.65 5.146-2.507 10.54-2.507 16.017 0 28.956 23.558 52.514 52.514 52.514s52.514-23.558 52.514-52.514c0-5.478-.856-10.872-2.506-16.017h9.992c0-9.354-19.352-17.204-45.463-19.366v-8.954h-6.149C200.189 38.779 223.924 16 252.882 16c29.952 0 54.32 24.368 54.32 54.32 0 28.774-11.078 37.009-25.105 47.437-17.444 12.968-37.216 27.667-37.216 78.884v113.914h-.797c-5.068 0-9.174 4.108-9.174 9.177 0 2.844 1.293 5.383 3.321 7.066-3.432 27.933-26.851 95.744-8.226 115.459v11.202h45.75v-11.202c18.625-19.715-4.794-87.527-8.227-115.459 2.029-1.683 3.322-4.223 3.322-7.066 0-5.068-4.107-9.177-9.176-9.177h-.795V196.641c0-43.174 14.942-54.283 30.762-66.043 14.793-10.997 31.559-23.461 31.559-60.277C323.202 31.545 291.656 0 252.882 0Z" fill="#282828"/>
+                                    <circle cx="253" cy="89" r="12" fill="#f6d86b"/>
+                                    <circle cx="253" cy="89" r="20" fill="#f6d86b" opacity=".18"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <h3>Finding buses</h3>
+                        <p>Getting the latest GPS positions.</p>
+                    </div>
+
+                    <div id="errorState" class="state state-error hidden">
+                        <div class="state-mark">!</div>
+                        <h3>Couldn’t load buses</h3>
+                        <p id="errorMessage">The bus service is temporarily unavailable.</p>
+                        <button id="retryBtn" class="button button-primary">Try again</button>
+                    </div>
+
+                    <div class="finder-idle">
+                        <div class="finder-radar" aria-hidden="true"><i></i><b></b></div>
+                        <strong>Where are you boarding?</strong>
+                        <p>Choose a starting point above to see buses within your search radius.</p>
+                    </div>
+                    <div class="bus-list-scroll">
+                        <div id="emptyState" class="state empty-bus-state hidden">
+                            <h3>No buses in this radius</h3><p>Try a wider radius or move your pin.</p>
+                        </div>
+                        <div id="busList" class="bus-grid"></div>
+                    </div>
+                </section>
+            </aside>
+
+            </div>
         </section>
 
-        <section class="info-grid">
+        <section class="info-grid finder-guide">
             <article class="info-card">
                 <p class="eyebrow">HOW IT WORKS</p>
-                <h2>Three things, then go.</h2>
+                <h2>Using the tracker</h2>
                 <div class="info-steps">
                     <div><span>01</span><p>Choose or detect your location.</p></div>
                     <div><span>02</span><p>Scan buses sorted by distance.</p></div>
@@ -278,7 +284,7 @@
             </article>
             <article class="info-card">
                 <p class="eyebrow">DATA & TRUST</p>
-                <h2>Useful, with the caveats visible.</h2>
+                <h2>About the GPS feed</h2>
                 <p>Bus positions come from MARGDARSHI · UPSRTC. “Moving towards” and the likely last stop are estimates based on recent GPS movement and mapped stop coordinates, not confirmed dispatch information.</p>
                 <p>Some buses may not appear if they are missing from the source feed, have no recent GPS signal, or do not have enough recorded history. We cannot confirm the location of buses that the source does not provide.</p>
                 <p class="info-note">Independent project · Not affiliated with UPSRTC or any government department. Feedback and suggestions help improve coverage.</p>
