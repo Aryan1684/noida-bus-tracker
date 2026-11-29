@@ -63,7 +63,7 @@ jobs:
 
       - name: Test startup and reduced motion
         working-directory: mobile
-        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart
 
       - name: Build release APK
         working-directory: mobile

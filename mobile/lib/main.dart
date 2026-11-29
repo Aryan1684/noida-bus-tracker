@@ -1,3 +1,4 @@
+import 'nearby_visuals.dart';
 import 'update_gate.dart';
 import 'coach_view.dart';
 import 'dart:async';
@@ -72,6 +73,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
  String? selectedRouteId; Set<String> favs={}; Map<String,List<LatLng>> history={}; Map<String,List<DateTime>> historyTimes={}; List<LatLng> trail=[]; Map<String,DateTime> alertHistory={};
+ double lastSearchRadius=5;
+ Map<String,LatLng> previousFixes={};
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5640,77.3340],['Sector 37',28.5700,77.3450],['Noida City Center',28.5740,77.3560],['Sector 52',28.5890,77.3730],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4595,77.5082],['Chaar Murti',28.5650,77.4370],['Ek Murti',28.6040,77.4370],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5140,77.4830],['Kasna Village',28.4050,77.5060],['Sector 90',28.5340,77.4380],['Noida International Airport',28.5562,77.5849]];
 
@@ -819,9 +822,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if (loading || maintenanceMode) return;
   if (await _checkMaintenanceStatus()) return;
   if (!mounted || loading || maintenanceMode) return;
-  await _analytics('refresh', {'refresh_mode': auto ? 'automatic' : 'manual'});
   setState(() => loading = true);
+  unawaited(_analytics('refresh', {'refresh_mode': auto ? 'automatic' : 'manual'}));
 
+  final requestedRadius = radius;
   final u = Uri.parse(
     api +
         '/api/buses/nearby?lat=' +
@@ -829,7 +833,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         '&lon=' +
         location.longitude.toString() +
         '&radius=' +
-        radius.toString(),
+        requestedRadius.toString(),
   );
 
   try {
@@ -869,6 +873,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (!mounted) return;
 
     setState(() {
+      previousFixes = {
+        for(final b in buses)
+          if(b['latitude'] is num && b['longitude'] is num)
+            b['bus_id'].toString(): LatLng((b['latitude'] as num).toDouble(),(b['longitude'] as num).toDouble()),
+      };
+      lastSearchRadius=requestedRadius;
       buses = next;
       refreshed = DateTime.now();
       error = null;
@@ -1572,7 +1582,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 900;
           final content = <Widget>[
-            RouteReveal(child: FleetBanner(open: _openFleet)),
+            NearbyBoard(openFleet:_openFleet,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
             const SizedBox(height: 14),
             RouteReveal(milliseconds: 420, child: _searchCard()),
             const SizedBox(height: 12),
@@ -1736,6 +1746,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search Sector 62, Pari Chowk, Botanical Garden…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),onTap:()=>_pick(x))) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
+  Widget animatedBuses(double t) {
+    final busMarkers=<Marker>[];
   for (final bus in buses) {
     final lat = double.tryParse(bus['latitude'].toString());
     final lon = double.tryParse(bus['longitude'].toString());
@@ -1745,21 +1757,33 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final id = bus['bus_id'].toString();
     final isSelected = id == selected;
 
-    markers.add(
+    final end=LatLng(lat,lon);
+    final old=previousFixes[id];
+    final age=double.tryParse("${bus['gps_age_seconds']}")??999;
+    final stale=error!=null || age>120 || bus['data_stale']==true || bus['vehicle_status']=='no_signal';
+    final stationary=bus['vehicle_status']=='stationary';
+    final interpolate=!stale && !stationary && old!=null && const Distance()(old,end)<1000;
+    final point=interpolate ? LatLng(old.latitude+(lat-old.latitude)*t,old.longitude+(lon-old.longitude)*t) : end;
+    final packet=double.tryParse("${bus['gps_heading'] ?? bus['heading']}");
+    final bearing=packet!=null && packet.isFinite && packet>=0 && packet<=360 ? packet :
+      interpolate && const Distance()(old,end)>5 ? const Distance().bearing(old,end) : 0.0;
+    busMarkers.add(
       Marker(
-        point: LatLng(lat, lon),
+        point: point,
         width: 108, height: 108, rotate: true,
         child: GestureDetector(
           onTap: () => _center(bus, true),
           child: CoachView(selected: isSelected,
-            bearing: double.tryParse("${bus['gps_heading'] ?? bus['heading']}") ?? 0,
-            status: bus['data_stale']==true || bus['vehicle_status']=='no_signal' || (double.tryParse("${bus['gps_age_seconds']}")??999)>120
-                ? 'Last known' : bus['vehicle_status']=='stationary' ? 'Stationary' : 'Fresh GPS'),
+            bearing: bearing,
+            status: stale ? 'Last known' : stationary ? 'Stationary' : 'Fresh GPS'),
         ),
       ),
     );
   }
 
+    return MarkerLayer(markers:busMarkers);
+  }
+  final active = selected==null?null:_find(selected!);
   markers.add(
     Marker(
       point: location,
@@ -1919,12 +1943,28 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
+              TweenAnimationBuilder<double>(
+                key: ValueKey(refreshed),
+                tween: Tween(begin:MediaQuery.disableAnimationsOf(context)?1.0:0.0,end:1.0),
+                duration:motionTime(context,950),curve:Curves.easeInOutCubic,
+                builder:(_,value,child)=>animatedBuses(value),
+              ),
               MarkerLayer(
                 markers: markers,
               ),
             ],
           )),
         ),
+        AnimatedSize(duration:motionTime(context),alignment:Alignment.topCenter,
+          child: active==null ? const SizedBox.shrink() : ListTile(
+            tileColor:Theme.of(context).colorScheme.secondaryContainer,
+            leading:const Icon(Icons.directions_bus_rounded),
+            title:Text(selected!,style:const TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:Text(active['likely_towards']?.toString().isNotEmpty==true
+              ? "Estimated direction · ${active['likely_towards']}" : "Direction unavailable"),
+            trailing:IconButton(tooltip:'Clear selection',onPressed:_clearBusSelection,icon:const Icon(Icons.close)),
+          )),
+
       ],
     ),
   );
@@ -1959,7 +1999,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     shape:RoundedRectangleBorder(
       borderRadius:BorderRadius.circular(20),
       side:BorderSide(
-        color:isSelected?const Color(0xFFAFA8FF):Theme.of(context).dividerColor,
+        color:isSelected?Theme.of(context).colorScheme.primary:Theme.of(context).dividerColor,
         width:isSelected?1.5:1,
       ),
     ),
@@ -1980,7 +2020,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     color:Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius:BorderRadius.circular(15),
                   ),
-                  child:const Icon(Icons.directions_bus,size:26),
+                  child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS')),
                 ),
                 const SizedBox(width:12),
                 Expanded(
@@ -2236,26 +2276,24 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  Widget _empty() {
-  return const Card(
+  return Card(
     child: Padding(
-      padding: EdgeInsets.all(28),
+      padding: const EdgeInsets.all(28),
       child: Column(
         children: [
-          Icon(
-            Icons.directions_bus_outlined,
-            size: 44,
-            color: Color(0xFF9CA3AF),
-          ),
+          Container(width:70,height:70,decoration:BoxDecoration(shape:BoxShape.circle,
+            color:Theme.of(context).colorScheme.secondaryContainer),
+            alignment:Alignment.center,child:Icon(Icons.radar_rounded,size:40,color:Theme.of(context).colorScheme.onSecondaryContainer)),
           SizedBox(height: 10),
           Text(
-            'No buses found nearby',
+            refreshed==null?'Choose a search location':'No buses found nearby',
             style: TextStyle(
               fontWeight: FontWeight.w800,
             ),
           ),
           SizedBox(height: 5),
           Text(
-            'Try increasing the radius or choosing another location.',
+            refreshed==null?'Use your location or search for a landmark.':'Try increasing the radius or choosing another location.',
             textAlign: TextAlign.center,
             style: TextStyle(
               color: Color(0xFF6B7280),

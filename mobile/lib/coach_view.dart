@@ -105,3 +105,15 @@ class _CoachPainter extends CustomPainter {
   @override
   bool shouldRepaint(_CoachPainter old)=>heading!=old.heading||tilt!=old.tilt||status!=old.status||selected!=old.selected;
 }
+
+/// The same projected coach used on the map, drawn at a fixed street-level angle.
+class BusCardArt extends CustomPainter {
+  final String status;
+  const BusCardArt(this.status);
+  @override
+  void paint(Canvas canvas,Size size) {
+    _CoachPainter(58,57,status,false).paint(canvas,size);
+  }
+  @override
+  bool shouldRepaint(BusCardArt old)=>old.status!=status;
+}
