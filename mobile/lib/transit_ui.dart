@@ -8,16 +8,16 @@ Duration motionTime(BuildContext context, [int milliseconds = 260]) =>
 ThemeData transitTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(
-    seedColor: const Color(0xff5045bd),
+    seedColor: const Color(0xff286957),
     brightness: brightness,
-    surface: dark ? const Color(0xff202238) : Colors.white,
+    surface: dark ? const Color(0xff1f2c42) : Colors.white,
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: dark ? const Color(0xff121425) : const Color(0xfff1f2fa),
+    scaffoldBackgroundColor: dark ? const Color(0xff121d32) : const Color(0xfff1f5f3),
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? const Color(0xff121425) : const Color(0xfff1f2fa),
+      backgroundColor: dark ? const Color(0xff121d32) : const Color(0xfff1f5f3),
       scrolledUnderElevation: 0,
       centerTitle: false,
     ),
@@ -61,7 +61,7 @@ class FleetBanner extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: const BoxDecoration(gradient: LinearGradient(
-          colors: [Color(0xff242453), Color(0xff5144ad)],
+          colors: [Color(0xff192342), Color(0xff224d55)],
         )),
         child: InkWell(
           onTap: open,
@@ -71,12 +71,12 @@ class FleetBanner extends StatelessWidget {
             Padding(padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 18),
               child: Row(children: [
                 const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('NOIDA  /  GREATER NOIDA', style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w700, color: Color(0xffd7d3ff))),
+                  Text('NOIDA  /  GREATER NOIDA', style: TextStyle(fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w700, color: Color(0xff9be6c9))),
                   SizedBox(height: 5),
                   Text('Electric Fleet Map', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -.6)),
                 ])),
                 Chip(label: const Text('New'), visualDensity: VisualDensity.compact,
-                  side: BorderSide.none, backgroundColor: const Color(0xffb9f3eb),
+                  side: BorderSide.none, backgroundColor: const Color(0xff72f2bd),
                   labelStyle: const TextStyle(color: Color(0xff123e42), fontWeight: FontWeight.bold)),
                 const SizedBox(width: 5), const Icon(Icons.north_east, color: Colors.white, size: 19),
               ]),
@@ -92,7 +92,7 @@ class _Lines extends CustomPainter {
   const _Lines();
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0x40b9f3eb)..strokeWidth = 2..style = PaintingStyle.stroke;
+    final paint = Paint()..color = const Color(0x5372f2bd)..strokeWidth = 2..style = PaintingStyle.stroke;
     for (final y in [12.0, 26.0, 40.0]) {
       final path = Path()..moveTo(0, size.height + y)..lineTo(42, size.height - 42 + y)
         ..quadraticBezierTo(49, size.height - 49 + y, 60, size.height - 49 + y)

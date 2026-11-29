@@ -61,6 +61,10 @@ jobs:
         working-directory: mobile
         run: flutter analyze lib/ --no-fatal-infos --no-fatal-warnings
 
+      - name: Test startup and reduced motion
+        working-directory: mobile
+        run: flutter test test/departure_intro_test.dart
+
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
