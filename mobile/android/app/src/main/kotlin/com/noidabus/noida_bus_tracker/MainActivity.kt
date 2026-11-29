@@ -11,7 +11,10 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/fleet")
             .setMethodCallHandler { call, result ->
                 if (call.method == "open") {
-                    startActivity(Intent(this, FleetActivity::class.java))
+                    startActivityForResult(Intent(this, FleetActivity::class.java), 7301)
+                    result.success(null)
+                } else if (call.method == "closeFleet") {
+                    finishActivity(7301)
                     result.success(null)
                 } else {
                     result.notImplemented()

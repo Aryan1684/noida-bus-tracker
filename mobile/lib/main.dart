@@ -1,3 +1,4 @@
+import 'update_gate.dart';
 import 'coach_view.dart';
 import 'dart:async';
 import 'transit_ui.dart';
@@ -46,8 +47,8 @@ class _AppState extends State<App> {
   @override
   Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
     themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette),
-    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(child:Home(
-      dark:dark,toggle:_toggle,palette:palette,choose:_choose)));
+    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(child:AndroidUpdateGate(api:_HomeState.api,child:Home(
+      dark:dark,toggle:_toggle,palette:palette,choose:_choose))));
 }
 
 class Home extends StatefulWidget {
@@ -101,7 +102,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   if (!dontShowNotice) {
     await Future.delayed(const Duration(milliseconds: 700));
-    if (mounted && requiredUpdate==null && !dontShowNotice) {
+    if (mounted && !dontShowNotice) {
       await _notice();
     }
   }
@@ -275,7 +276,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   };
   await _sendAnalytics(normalizedEvent,parameters);
  }
- Map<String,dynamic>? requiredUpdate;
  Future<void> _checkForUpdate() async {
   try {
     final info = await PackageInfo.fromPlatform();
@@ -287,10 +287,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
     final data = decoded;
     final latest = data['latest_version']?.toString() ?? info.version;
-    final minimum = data['minimum_version']?.toString() ?? info.version;
-    final mandatory = _isVersionNewer(minimum, info.version);
     final optionalUpdate = _isVersionNewer(latest, info.version);
-    if (requiredUpdate!=null || (!mandatory && !optionalUpdate)) return;
+    if (!optionalUpdate) return;
     if (!mounted) return;
 
     final message = data['message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
@@ -302,9 +300,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
     await showDialog<void>(
       context: context,
-      barrierDismissible: !mandatory,
+      barrierDismissible: true,
       builder: (dialogContext) => PopScope(
-        canPop: !mandatory,
+        canPop: true,
         child: Dialog(
           backgroundColor: const Color(0xFF19192F),
           insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -334,7 +332,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 22),
                   Text(
-                    mandatory ? 'Update required' : 'A better ride starts here',
+                    'A better ride starts here',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -345,9 +343,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    mandatory
-                        ? 'This version is no longer supported. Update the app to continue tracking buses.'
-                        : 'Noida Bus Tracker version $latest is ready to install.',
+                    'Noida Bus Tracker version $latest is ready to install.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Color(0xFFD3D9D0),
@@ -437,7 +433,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           if (!opened && dialogContext.mounted) {
                             await Clipboard.setData(ClipboardData(text: rawUrl));
                             _info('Could not open the APK link. It has been copied so you can open it in your browser.');
-                          } else if (opened && !mandatory && dialogContext.mounted) {
+                          } else if (opened && dialogContext.mounted) {
                             Navigator.pop(dialogContext);
                           }
                         } catch (_) {
@@ -459,18 +455,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (!mandatory) ...[
+                  ...[
                     const SizedBox(height: 7),
                     TextButton(
                       onPressed: () => Navigator.pop(dialogContext),
                       child: const Text('Maybe later', style: TextStyle(color: Color(0xFFD3D9D0))),
-                    ),
-                  ] else ...[
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Update required to continue using the app',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Color(0xFFAFA8FF), fontSize: 11, fontWeight: FontWeight.w700),
                     ),
                   ],
                 ],
@@ -504,16 +493,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       headers: await _appHeaders({'Cache-Control': 'no-cache'}),
     ).timeout(const Duration(seconds: 5));
 
-    if (response.statusCode == 426) {
-      final policy=jsonDecode(response.body);
-      if(mounted && policy is Map<String,dynamic> && policy['update_required']==true && requiredUpdate==null){
-        Navigator.of(context).popUntil((route)=>route.isFirst);
-        setState(()=>requiredUpdate=policy);
-      }
-      return maintenanceMode;
-    }
     if (response.statusCode != 200) return maintenanceMode;
-    if(mounted && requiredUpdate!=null)setState(()=>requiredUpdate=null);
 
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) return maintenanceMode;
@@ -1545,15 +1525,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  @override
  Widget build(BuildContext context) {
-  final policy=requiredUpdate;
-  if(policy!=null)return Scaffold(body:SafeArea(child:Center(child:Padding(padding:const EdgeInsets.all(28),
-    child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.system_update,size:52),
-      const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height:10),Text("Install version ${policy['minimum_version']} or later to continue.",textAlign:TextAlign.center),
-      const SizedBox(height:20),FilledButton(onPressed:() async {
-        final uri=Uri.parse('https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk');
-        if(!await launchUrl(uri,mode:LaunchMode.externalApplication) && mounted)_info('Could not open the APK download.');
-      },child:const Text('Download update'))])))));
   if (maintenanceMode) return _maintenancePage();
   return Scaffold(
     appBar: AppBar(

@@ -224,26 +224,6 @@ app.add_middleware(
 @app.middleware("http")
 async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
-    if request.method != "OPTIONS" and path.startswith("/api/"):
-        user_agent = request.headers.get("user-agent", "")
-        platform = request.headers.get("x-app-platform", "").lower()
-        is_mobile_app = platform == "android" or "dart/" in user_agent.lower()
-        if is_mobile_app:
-            policy = _get_mobile_version_policy()
-            client_version = request.headers.get("x-app-version") or "1.0.0"
-            if _version_tuple(client_version) < _version_tuple(policy["minimum_version"]):
-                return JSONResponse(
-                    status_code=426,
-                    content={
-                        "update_required": True,
-                        "latest_version": policy["latest_version"],
-                        "minimum_version": policy["minimum_version"],
-                        "message": policy["message"],
-                        "download_url": policy["download_url"],
-                    },
-                    headers={"Cache-Control": "no-store", "Pragma": "no-cache"},
-                )
-
     protected_paths = (
         path.startswith("/api/buses"),
         path in {"/api/routes", "/api/location-label", "/api/search-location"},
@@ -509,6 +489,12 @@ def public_maintenance_status():
 
 class AndroidMinimum(BaseModel):
     minimum_version: str | None = Field(..., pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
+
+
+@app.get("/api/android-version")
+def public_android_version(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return _get_mobile_version_policy()
 
 
 @app.get("/api/admin/android-version")

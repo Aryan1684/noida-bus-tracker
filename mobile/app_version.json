@@ -1,6 +1,6 @@
 {
-  "latest_version": "2.0.0",
+  "latest_version": "2.0.1",
   "minimum_version": "1.0.0",
-  "message": "A three-second 3D logo assembly, ten selectable colour palettes and support for administrator-required updates.",
+  "message": "Required updates now show an in-app notice with Update now and Close app.",
   "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk"
 }
