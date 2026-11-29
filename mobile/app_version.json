@@ -1,6 +1,6 @@
 {
-  "latest_version": "2.1.0",
+  "latest_version": "2.1.1",
   "minimum_version": "1.0.0",
-  "message": "Nearby Buses has an illustrated expressway, smoother map updates and a selected-bus direction panel.",
-  "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk"
+  "message": "Public Android beta: readable GPS update ages and direct website downloads.",
+  "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk"
 }
