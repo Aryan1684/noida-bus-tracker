@@ -36,3 +36,11 @@ class AndroidMinimumTest(unittest.TestCase):
             main.refresh_maintenance_cache()
             self.assertEqual(main.read_android_minimum("admin")["minimum_version"], "1.10.0")
             self.assertEqual(save(None)["minimum_version"], "1.0.0")
+
+            rule = main.AndroidMinimum(minimum_version="1.0.0", required_versions=["1.9.0"])
+            main.set_android_minimum(rule, "admin")
+            self.assertEqual(main.public_android_version(main.Response(), "1.9.0")["minimum_version"], "2.0.0")
+            self.assertEqual(main.public_android_version(main.Response(), "1.8.0")["minimum_version"], "1.0.0")
+            self.assertEqual(main.public_android_version(main.Response(), "1.8.0")["latest_version"], "2.0.0")
+            with self.assertRaises(HTTPException):
+                main.set_android_minimum(main.AndroidMinimum(minimum_version=None, required_versions=["2.0.0"]), "admin")

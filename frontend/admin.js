@@ -606,7 +606,7 @@ async function androidVersionPolicy(save, version) {
         if (save) {
             const response = await fetch(API + "/api/admin/android-version", {
                 method: "POST", headers: {...auth(), "Content-Type": "application/json"},
-                body: JSON.stringify({minimum_version: version})
+                body: JSON.stringify({minimum_version: version, required_versions: version === null ? [] : document.getElementById("androidTargets").value.split(",").map(v => v.trim()).filter(Boolean)})
             });
             policy = await response.json();
             if (!response.ok) throw new Error(typeof policy.detail === "string" ? policy.detail : "Enter a version such as 1.9.0.");
@@ -614,6 +614,7 @@ async function androidVersionPolicy(save, version) {
             policy = await request("/api/admin/android-version");
         }
         input.value = policy.minimum_version;
+        document.getElementById("androidTargets").value = (policy.required_versions || []).join(", ");
         status.textContent = "Required: " + policy.minimum_version + " or later · Latest: " + policy.latest_version;
     } catch (error) {
         status.textContent = error.message;

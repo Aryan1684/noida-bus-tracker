@@ -28,12 +28,13 @@
 
 <section id="dash" hidden>
   <section class="panel" aria-labelledby="androidPolicyHeading">
-    <h2 id="androidPolicyHeading">Required Android version</h2>
-    <p>Android 2.0.1 and later show an Update now or Close app notice when below this minimum. Tracker APIs remain available.</p>
+    <h2 id="androidPolicyHeading">Android update notices</h2>
+    <p>Require an update below a minimum, or target individual installed versions. Other outdated versions keep the optional reminder. Exact targeting is supported from Android 2.0.2.</p>
     <form id="androidVersionForm" class="login-row">
       <label>Minimum version <input id="androidVersion" required placeholder="1.9.0" maxlength="20"></label>
-      <button type="submit">Apply minimum</button>
-      <button type="button" id="androidDefault">Use release default</button>
+      <label>Also require these installed versions <input id="androidTargets" placeholder="Comma-separated x.y.z versions" maxlength="1800"></label>
+      <button type="submit">Save update rules</button>
+      <button type="button" id="androidDefault">Reset both rules</button>
     </form>
     <p id="androidVersionStatus" role="status"></p>
   </section>
@@ -216,6 +217,6 @@
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script src="admin.js?v=12"></script>
+<script src="admin.js?v=13"></script>
 </body>
 </html>

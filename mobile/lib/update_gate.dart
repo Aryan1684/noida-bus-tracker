@@ -66,15 +66,16 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
     try {
       installed ??= (await PackageInfo.fromPlatform()).version;
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getString('android_required_minimum');
+      final cacheKey = 'android_required_minimum_$installed';
+      final saved = prefs.getString(cacheKey);
       if (!ready && saved != null && needsAndroidUpdate(installed!, saved)) _apply(saved);
       final response = await http.get(Uri.parse('${widget.api}/api/android-version'),
-        headers: const {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:5));
+        headers: {'Cache-Control':'no-cache','X-App-Version':installed!}).timeout(const Duration(seconds:5));
       if (response.statusCode == 200) {
         final minimum = jsonDecode(response.body)['minimum_version'];
         if (minimum is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(minimum)) {
           _apply(minimum);
-          await prefs.setString('android_required_minimum', minimum);
+          await prefs.setString(cacheKey, minimum);
         }
       }
     } catch (_) {

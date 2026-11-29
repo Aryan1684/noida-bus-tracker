@@ -86,7 +86,9 @@ def _release_version_policy():
 
 def _get_mobile_version_policy():
     policy = _release_version_policy()
-    configured = get_cached_maintenance_settings().get("android_minimum")
+    settings = get_cached_maintenance_settings()
+    policy["required_versions"] = settings.get("android_targets", [])
+    configured = settings.get("android_minimum")
     if configured and _version_tuple(configured) > _version_tuple(policy["minimum_version"]):
         policy["minimum_version"] = configured
         policy["message"] = f"Install Android version {configured} or later to continue."
@@ -307,6 +309,7 @@ def _ensure_maintenance_table(connection):
                 )
             """)
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS expires_at BIGINT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_targets TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_minimum VARCHAR(32)")
             cursor.execute("ALTER TABLE public.maintenance_settings ENABLE ROW LEVEL SECURITY")
             cursor.execute("""
@@ -324,6 +327,8 @@ def _ensure_maintenance_table(connection):
             )
         """)
         columns = {row[1] for row in connection.execute("PRAGMA table_info(maintenance_settings)").fetchall()}
+        if "android_targets" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_targets TEXT")
         if "android_minimum" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_minimum TEXT")
         if "expires_at" not in columns:
@@ -349,7 +354,7 @@ def _maintenance_row():
     try:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -374,6 +379,7 @@ def _maintenance_row():
             "updated_at": str(updated_at) if updated_at is not None else None,
             "expires_at": int(expires_at) if expires_at is not None else None,
             "android_minimum": row[4],
+            "android_targets": row[5].split(",") if row[5] else [],
         }
     finally:
         connection.close()
@@ -488,13 +494,17 @@ def public_maintenance_status():
 
 
 class AndroidMinimum(BaseModel):
+    required_versions: list[str] | None = Field(None, max_length=100)
     minimum_version: str | None = Field(..., pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
 
 
 @app.get("/api/android-version")
-def public_android_version(response: Response):
+def public_android_version(response: Response, x_app_version: str | None = Header(default=None)):
     response.headers["Cache-Control"] = "no-store"
-    return _get_mobile_version_policy()
+    policy = _get_mobile_version_policy()
+    if x_app_version in policy["required_versions"]:
+        policy["minimum_version"] = policy["latest_version"]
+    return policy
 
 
 @app.get("/api/admin/android-version")
@@ -512,7 +522,12 @@ def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Hea
     version = payload.minimum_version
     if version and not (_version_tuple(release["minimum_version"]) <= _version_tuple(version) <= _version_tuple(release["latest_version"])):
         raise HTTPException(status_code=400, detail="Choose a version between the release minimum and the latest release.")
-    if version:
+    targets = payload.required_versions
+    if targets is not None:
+        if any(not re.fullmatch(r"(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]{0,5})){2}", v) for v in targets):
+            raise HTTPException(status_code=400, detail="Enter installed versions in x.y.z format, separated by commas.")
+        targets = sorted(set(targets), key=_version_tuple)
+    if version or targets:
         # main may already describe an APK that CI has not published yet.
         try:
             response = requests.get("https://api.github.com/repos/Aryan1684/noida-bus-tracker/releases/tags/mobile-latest", timeout=5)
@@ -522,7 +537,9 @@ def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Hea
                 raise ValueError("Missing release version")
         except (requests.RequestException, ValueError):
             raise HTTPException(status_code=503, detail="Could not verify the published APK. Please retry.")
-        if _version_tuple(version) > _version_tuple(published[1]):
+        if any(_version_tuple(v) >= _version_tuple(published[1]) for v in targets or []):
+            raise HTTPException(status_code=400, detail="Target only installed versions older than the published APK.")
+        if version and _version_tuple(version) > _version_tuple(published[1]):
             raise HTTPException(status_code=400, detail="That APK has not been published yet.")
     init_analytics_db()
     connection = analytics_connect()
@@ -530,6 +547,8 @@ def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Hea
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
             marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            if targets is not None:
+                cursor.execute(f"UPDATE maintenance_settings SET android_targets = {marker} WHERE id = 1", (",".join(targets),))
             cursor.execute(f"UPDATE maintenance_settings SET android_minimum = {marker} WHERE id = 1", (version,))
         connection.commit()
     finally:

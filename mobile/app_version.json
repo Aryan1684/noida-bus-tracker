@@ -1,6 +1,6 @@
 {
-  "latest_version": "2.0.1",
+  "latest_version": "2.0.2",
   "minimum_version": "1.0.0",
-  "message": "Required updates now show an in-app notice with Update now and Close app.",
+  "message": "Android update notices support individual installed versions. Other outdated versions can still choose Maybe later.",
   "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk"
 }
