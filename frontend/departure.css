@@ -117,3 +117,96 @@
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
+
+/* The poster has two times of day. Its frame and map change with the sky. */
+.view-nearby:not(.dark) .beta-launch {
+  color: #302140;
+  background: radial-gradient(ellipse at 80% 15%, #fff3ca, transparent 50%),
+              linear-gradient(110deg, #fcf3eb, #f3d4cb 59%, #dacfe9);
+  box-shadow: inset 0 0 0 1px #74526d26;
+}
+.view-nearby:not(.dark) .beta-copy :is(.beta-kicker, small, p:not(.beta-kicker)) { color: #594859; }
+.view-nearby:not(.dark) .beta-kicker span { color: #67344a; border-color: #b48e93; }
+.view-nearby:not(.dark) .beta-copy h2 em { color: #963e37; }
+.view-nearby:not(.dark) .beta-download { color: #fff8f0; background: #633347; }
+.view-nearby:not(.dark) .beta-download:hover { background: #452535; }
+.view-nearby:not(.dark) .app-coming-soon-card .departure-stage {
+  background: linear-gradient(135deg, #fff1d8, #efd2d0 60%, #d7cce7);
+}
+.view-nearby:not(.dark) .departure-phone { background: #f8ede4; border-color: #fff9ed; }
+.view-nearby:not(.dark) .departure-screen { background: #f1e4d5; }
+.view-nearby:not(.dark) .departure-screen::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: url("assets/departure-grid.svg") center/cover;
+  filter: invert(.93) sepia(.22); opacity: .85;
+}
+.view-nearby:not(.dark) .departure-app, .view-nearby:not(.dark) .departure-stop { color: #372a40; text-shadow: 0 1px #fff9; }
+.view-nearby:not(.dark) .departure-road { background: #924448; box-shadow: none; }
+.departure-stage::after {
+  content: ""; position: absolute; top: 3%; right: 12%; width: 52px; aspect-ratio: 1;
+  border-radius: 50%; background: #ffd481; box-shadow: 0 0 0 8px #ffdc9b55, 0 0 0 17px #ffe6b633;
+  pointer-events: none;
+}
+.departure-phone { z-index: 1; }
+.dark .departure-stage::after {
+  width: 34px; background: transparent; box-shadow: inset -8px -4px #e4dcff,
+    -63px 7px 0 -15px #fff4db, 44px 34px 0 -15px #fff4db, -34px -8px 0 -16px #fff4db;
+}
+@keyframes stop-arrival {
+  from { opacity: .4; translate: 0 14px; scale: .98; }
+  72% { translate: 0 -1px; }
+}
+@keyframes station-underline { from { scale: 0 1; } }
+@keyframes dial-in { from { rotate: -50deg; scale: .85; } }
+@keyframes signal-ring {
+  from { opacity: .75; scale: .5; } to { opacity: 0; scale: 1.65; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .departure-stage::after { animation: stop-arrival .9s ease-out; }
+  .dark .departure-stage::after { animation-name: dial-in; }
+  .beta-launch, .departure-screen, .beta-download { transition: color .28s, background-color .28s, translate .18s; }
+
+  /* Follow the rider's actions. GPS refreshes leave the surrounding map steady. */
+  .selected-bus-panel:not(.hidden), .search-suggestions:not(.hidden),
+  .view-fleet #detail:not([hidden]), .view-fleet #layers:not([hidden]),
+  .feedback-form.open, .tracker-disclosure-modal:not(.hidden) .tracker-disclosure-card {
+    animation: stop-arrival .36s cubic-bezier(.2,.75,.25,1);
+  }
+  .search-wrap:focus-within .search-icon { animation: dial-in .32s ease-out; }
+  .view-nearby .bus-card.selected { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .favorite-button:active, .map-tools button:active { scale: .9; }
+  .map-tools button, .favorite-button { transition: scale .18s ease-out; }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) {
+    position: relative; isolation: isolate; --tab: 0;
+  }
+  .view-fleet .tabs:has(button:nth-child(2)[aria-pressed="true"]) { --tab: 1; }
+  .view-fleet .tabs:has(button:nth-child(3)[aria-pressed="true"]) { --tab: 2; }
+  .view-fleet .tabs:has(button[aria-pressed="true"])::before {
+    content: ""; position: absolute; z-index: -1; inset: 3px auto 3px 3px;
+    width: calc((100% - 14px) / 3); border-radius: 5px; background: var(--ink);
+    transform: translateX(calc(var(--tab) * (100% + 4px)));
+    transition: transform .32s cubic-bezier(.2,.8,.2,1);
+  }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) button { background: transparent; transition: color .18s; }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) button:hover { translate: none; }
+  .view-nearby .workspace-heading h1, .view-admin .topbar h1, .legal-hero h1 { position: relative; }
+  :is(.workspace-heading, .view-admin .topbar, .legal-hero) h1::after {
+    content: ""; display: block; width: 48px; height: 3px; margin: 8px 0 4px; border-radius: 3px;
+    background: linear-gradient(90deg,#f47f64,#8a6cd1); transform-origin: left;
+    animation: station-underline .68s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .view-maintenance .visual svg { animation: dial-in .75s cubic-bezier(.2,.8,.2,1); }
+  .fleet-panel:focus-within .status-dot { position: relative; }
+  .fleet-panel:focus-within .status-dot::after {
+    content: ""; position: absolute; inset: -3px; border: 1px solid currentColor;
+    border-radius: 50%; animation: signal-ring 1s ease-out 2 both;
+  }
+  @media (hover:hover) {
+    .info-card, .legal-card, .view-admin .cards > div { transition: box-shadow .24s, rotate .24s; }
+    .info-card:hover, .legal-card:hover, .view-admin .cards > div:hover {
+      rotate: x 2deg; box-shadow: 0 10px 26px #65508024;
+    }
+    .masthead nav a svg, .legal-brand-mark, .brand-logo { transition: rotate .35s, scale .35s; }
+    .masthead nav a:hover svg, .legal-brand:hover .legal-brand-mark, .brand:hover .brand-logo { rotate: -8deg; scale: 1.08; }
+  }
+}
