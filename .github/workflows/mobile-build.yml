@@ -7,6 +7,7 @@ on:
     paths:
       - "mobile/**"
       - "frontend/**"
+      - "!frontend/downloads/**"
       - ".github/workflows/mobile-build.yml"
   pull_request:
     paths:
@@ -113,3 +114,44 @@ jobs:
           else
             gh release create mobile-latest "$RELEASE_APK" --title "Noida Bus Tracker for Android" --notes "$NOTES"
           fi
+
+      - name: Publish direct website APK and version manifest
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          VERSION="$(awk '/^version:/{split($2,a,"+");print a[1]}' mobile/pubspec.yaml)"
+          BYTES="$(stat -c %s "$APK")"
+          test "$BYTES" -lt 95000000
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "Main advanced while building; the newer build should publish instead."
+            exit 0
+          fi
+          PUBLISH="$(mktemp -d)"
+          git worktree add --detach "$PUBLISH" origin/main
+          mkdir -p "$PUBLISH/frontend/downloads"
+          cp "$APK" "$PUBLISH/frontend/downloads/noida-bus-tracker.apk"
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          export VERSION BYTES SHA256 PUBLISH
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["PUBLISH"])
+          version = os.environ["VERSION"]
+          release = {"version": version, "bytes": int(os.environ["BYTES"]), "sha256": os.environ["SHA256"]}
+          (root / "frontend/downloads/android.json").write_text(json.dumps(release, indent=2) + "\n")
+          policy_path = root / "mobile/app_version.json"
+          policy = json.loads(policy_path.read_text())
+          policy.update(latest_version=version, message="Public Android beta: readable GPS update ages and direct website downloads.", download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy_path.write_text(json.dumps(policy, indent=2) + "\n")
+          PY
+          cd "$PUBLISH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f frontend/downloads/noida-bus-tracker.apk frontend/downloads/android.json mobile/app_version.json
+          test "$(git cat-file -s :frontend/downloads/noida-bus-tracker.apk)" = "$BYTES"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish Android beta $VERSION to website"
+          git push origin HEAD:main

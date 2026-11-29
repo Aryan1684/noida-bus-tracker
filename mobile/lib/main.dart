@@ -1984,7 +1984,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final etaMax=int.tryParse(b['eta_max']?.toString()??'');
   final positionConfidence=(b['confidence_label']??b['position_confidence']??b['gps_confidence']??'').toString();
   final nearbyPlace=(b['nearby_place']??b['location_label']??'').toString();
-  final gpsAge=int.tryParse((b['gps_age_seconds']??b['fix_age_seconds']??'').toString());
+  final gpsAge=parseGpsAge(b['gps_age_seconds']) ?? parseGpsAge(b['fix_age_seconds']);
   final gpsFreshness=(b['gps_freshness']??'').toString().toLowerCase();
   final stale=b['data_stale']==true||b['is_stale']==true||gpsFreshness=='stale'||gpsFreshness=='unknown'||(gpsAge!=null&&gpsAge>120);
   final route=_routeForBus(b);
@@ -2153,8 +2153,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
                         child: Text(
-                          stale ? 'GPS delayed · updated ${gpsAge}s ago' : 'GPS updated ${gpsAge}s ago',
-                          style: TextStyle(fontSize: 11, color: stale ? const Color(0xFFB45309) : const Color(0xFF6B7280)),
+                          '${stale ? 'GPS delayed · last updated' : 'GPS last updated'} ${formatGpsAge(gpsAge)}',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                            color: gpsAgeColor(gpsAge, Theme.of(context).brightness)),
                         ),
                       ),
                     if (positionConfidence.isNotEmpty)

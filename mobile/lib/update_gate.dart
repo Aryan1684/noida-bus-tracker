@@ -92,7 +92,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
     return RequiredUpdateNotice(minimum: requiredVersion!, onClose: SystemNavigator.pop,
       onUpdate: () async {
         try {
-          if (await launchUrl(Uri.parse('https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk'),
+          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
               mode:LaunchMode.externalApplication)) return;
         } catch (_) {}
         if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(

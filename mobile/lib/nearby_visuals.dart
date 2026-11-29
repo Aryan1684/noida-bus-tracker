@@ -82,3 +82,34 @@ class _Expressway extends CustomPainter {
   @override
   bool shouldRepaint(_Expressway old)=>old.progress!=progress || old.tint!=tint;
 }
+
+/// Parse the server's age field without displaying negative or invalid ages.
+int? parseGpsAge(Object? value) {
+  final seconds = double.tryParse(value?.toString() ?? '');
+  if (seconds == null || !seconds.isFinite || seconds < 0) return null;
+  return seconds.floor();
+}
+
+String formatGpsAge(int seconds) {
+  final d = Duration(seconds: seconds);
+  if (d.inDays > 0) {
+    final hours = d.inHours % 24;
+    return '${d.inDays} ${d.inDays == 1 ? 'day' : 'days'}${hours == 0 ? '' : ' $hours hr'} ago';
+  }
+  if (d.inHours > 0) {
+    final minutes = d.inMinutes % 60;
+    return '${d.inHours} hr${minutes == 0 ? '' : ' $minutes min'} ago';
+  }
+  if (d.inMinutes > 0) {
+    final remainder = d.inSeconds % 60;
+    return '${d.inMinutes} min${remainder == 0 ? '' : ' $remainder sec'} ago';
+  }
+  return '${d.inSeconds} sec ago';
+}
+
+Color gpsAgeColor(int seconds, Brightness brightness) {
+  final dark = brightness == Brightness.dark;
+  if (seconds < 60) return dark ? const Color(0xff86efac) : const Color(0xff166534);
+  if (seconds <= 300) return dark ? const Color(0xfffdba74) : const Color(0xff9a3412);
+  return dark ? const Color(0xfffca5a5) : const Color(0xffb91c1c);
+}
