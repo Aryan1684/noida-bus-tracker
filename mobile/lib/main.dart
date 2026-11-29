@@ -21,9 +21,43 @@ Future<void> main() async {
 }
 
 class App extends StatefulWidget { const App({super.key}); @override State<App> createState()=>_AppState(); }
-class _AppState extends State<App> { bool dark=false; @override Widget build(BuildContext c)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light),darkTheme:transitTheme(Brightness.dark),home:DepartureIntro(child:Home(dark:dark,toggle:()=>setState(()=>dark=!dark)))); }
+class _AppState extends State<App> {
+  String palette='Mint Transit';
+  bool dark=false;
+  @override
+  void initState(){super.initState();_restore();}
+  Future<void> _restore() async {
+    final prefs=await SharedPreferences.getInstance();
+    final saved=prefs.getString('app_palette');
+    if(mounted)setState((){
+      if(appPalettes.containsKey(saved))palette=saved!;
+      dark=prefs.getBool('theme_dark')??false;
+    });
+  }
+  Future<void> _choose(String value) async {
+    setState(()=>palette=value);
+    await (await SharedPreferences.getInstance()).setString('app_palette',value);
+  }
+  Future<void> _toggle() async {
+    setState(()=>dark=!dark);
+    final value=dark;
+    await (await SharedPreferences.getInstance()).setBool('theme_dark',value);
+  }
+  @override
+  Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
+    themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette),
+    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(child:Home(
+      dark:dark,toggle:_toggle,palette:palette,choose:_choose)));
+}
 
-class Home extends StatefulWidget { final bool dark; final VoidCallback toggle; const Home({super.key,required this.dark,required this.toggle}); @override State<Home> createState()=>_HomeState(); }
+class Home extends StatefulWidget {
+  final bool dark;
+  final VoidCallback toggle;
+  final String palette;
+  final ValueChanged<String> choose;
+  const Home({super.key,required this.dark,required this.toggle,required this.palette,required this.choose});
+  @override State<Home> createState()=>_HomeState();
+}
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
@@ -67,7 +101,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   if (!dontShowNotice) {
     await Future.delayed(const Duration(milliseconds: 700));
-    if (mounted && !dontShowNotice) {
+    if (mounted && requiredUpdate==null && !dontShowNotice) {
       await _notice();
     }
   }
@@ -241,6 +275,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   };
   await _sendAnalytics(normalizedEvent,parameters);
  }
+ Map<String,dynamic>? requiredUpdate;
  Future<void> _checkForUpdate() async {
   try {
     final info = await PackageInfo.fromPlatform();
@@ -255,7 +290,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final minimum = data['minimum_version']?.toString() ?? info.version;
     final mandatory = _isVersionNewer(minimum, info.version);
     final optionalUpdate = _isVersionNewer(latest, info.version);
-    if (!mandatory && !optionalUpdate) return;
+    if (requiredUpdate!=null || (!mandatory && !optionalUpdate)) return;
     if (!mounted) return;
 
     final message = data['message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
@@ -469,7 +504,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       headers: await _appHeaders({'Cache-Control': 'no-cache'}),
     ).timeout(const Duration(seconds: 5));
 
+    if (response.statusCode == 426) {
+      final policy=jsonDecode(response.body);
+      if(mounted && policy is Map<String,dynamic> && policy['update_required']==true && requiredUpdate==null){
+        Navigator.of(context).popUntil((route)=>route.isFirst);
+        setState(()=>requiredUpdate=policy);
+      }
+      return maintenanceMode;
+    }
     if (response.statusCode != 200) return maintenanceMode;
+    if(mounted && requiredUpdate!=null)setState(()=>requiredUpdate=null);
 
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) return maintenanceMode;
@@ -1343,16 +1387,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _settings() {
   unawaited(_analytics('settings_opened'));
   var currentDark = widget.dark;
+  var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
 
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (sheetContext) {
       return StatefulBuilder(
         builder: (context, setSheetState) {
           return SafeArea(
-            child: Column(
+            child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Padding(
@@ -1384,6 +1430,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     },
                   ),
                 ),
+                Padding(padding: const EdgeInsets.fromLTRB(20,8,20,12),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: palette,
+                    decoration: const InputDecoration(labelText:'Colour palette',border:OutlineInputBorder()),
+                    items: [for(final item in appPalettes.entries) DropdownMenuItem(value:item.key,
+                      child: Row(mainAxisSize:MainAxisSize.min,children:[
+                        Icon(Icons.circle,color:item.value,size:20),const SizedBox(width:12),Text(item.key)]))],
+                    onChanged:(value){if(value!=null){setSheetState(()=>palette=value);widget.choose(value);}},
+                  )),
                 SwitchListTile(
                   value: alertsEnabled,
                   secondary: const Icon(Icons.notifications_active_outlined),
@@ -1480,7 +1535,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 10),
               ],
-            ),
+            )),
           );
         },
       );
@@ -1490,6 +1545,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  @override
  Widget build(BuildContext context) {
+  final policy=requiredUpdate;
+  if(policy!=null)return Scaffold(body:SafeArea(child:Center(child:Padding(padding:const EdgeInsets.all(28),
+    child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.system_update,size:52),
+      const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
+      const SizedBox(height:10),Text("Install version ${policy['minimum_version']} or later to continue.",textAlign:TextAlign.center),
+      const SizedBox(height:20),FilledButton(onPressed:() async {
+        final uri=Uri.parse('https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk');
+        if(!await launchUrl(uri,mode:LaunchMode.externalApplication) && mounted)_info('Could not open the APK download.');
+      },child:const Text('Download update'))])))));
   if (maintenanceMode) return _maintenancePage();
   return Scaffold(
     appBar: AppBar(

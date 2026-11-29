@@ -5,19 +5,27 @@ Duration motionTime(BuildContext context, [int milliseconds = 260]) =>
         ? Duration.zero
         : Duration(milliseconds: milliseconds);
 
-ThemeData transitTheme(Brightness brightness) {
-  final dark = brightness == Brightness.dark;
+const appPalettes = <String,Color>{
+  'Mint Transit': Color(0xff286957), 'Pacific': Color(0xff00649c),
+  'Indigo': Color(0xff5045bd), 'Orchid': Color(0xff914690),
+  'Rose': Color(0xffac4265), 'Terracotta': Color(0xffa34b2b),
+  'Saffron': Color(0xff926100), 'Olive': Color(0xff61752e),
+  'Lagoon': Color(0xff007b81), 'Graphite': Color(0xff546477),
+};
+
+ThemeData transitTheme(Brightness brightness, String palette) {
+
   final colors = ColorScheme.fromSeed(
-    seedColor: const Color(0xff286957),
+    seedColor: appPalettes[palette]!,
     brightness: brightness,
-    surface: dark ? const Color(0xff1f2c42) : Colors.white,
+
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: dark ? const Color(0xff121d32) : const Color(0xfff1f5f3),
+    scaffoldBackgroundColor: colors.surfaceContainerLow,
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? const Color(0xff121d32) : const Color(0xfff1f5f3),
+      backgroundColor: colors.surfaceContainerLow,
       scrolledUnderElevation: 0,
       centerTitle: false,
     ),
@@ -60,8 +68,8 @@ class FleetBanner extends StatelessWidget {
       borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: Ink(
-        decoration: const BoxDecoration(gradient: LinearGradient(
-          colors: [Color(0xff192342), Color(0xff224d55)],
+        decoration: BoxDecoration(gradient: LinearGradient(
+          colors: [const Color(0xff192342), Color.alphaBlend(Theme.of(context).colorScheme.primary.withValues(alpha:.52),const Color(0xff192342))],
         )),
         child: InkWell(
           onTap: open,

@@ -27,6 +27,16 @@
 </section>
 
 <section id="dash" hidden>
+  <section class="panel" aria-labelledby="androidPolicyHeading">
+    <h2 id="androidPolicyHeading">Required Android version</h2>
+    <p>Android installs below this version must update to use tracker services.</p>
+    <form id="androidVersionForm" class="login-row">
+      <label>Minimum version <input id="androidVersion" required placeholder="1.9.0" maxlength="20"></label>
+      <button type="submit">Apply minimum</button>
+      <button type="button" id="androidDefault">Use release default</button>
+    </form>
+    <p id="androidVersionStatus" role="status"></p>
+  </section>
   <section class="panel maintenance-panel" id="maintenancePanel">
     <div class="panel-head"><div><span class="eyebrow">SITE CONTROL</span><h2>Maintenance mode</h2></div><span id="maintenanceState" class="badge">Checking status…</span></div>
     <p>Temporarily replace the tracker for visitors without changing the live deployment. Your admin dashboard remains accessible.</p>
@@ -206,6 +216,6 @@
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script src="admin.js?v=11"></script>
+<script src="admin.js?v=12"></script>
 </body>
 </html>

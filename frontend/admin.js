@@ -596,6 +596,37 @@ function maintenanceDurationMinutes() {
     return Math.floor(hours * 60 + minutes);
 }
 
+async function androidVersionPolicy(save, version) {
+    const form = document.getElementById("androidVersionForm");
+    const input = document.getElementById("androidVersion");
+    const status = document.getElementById("androidVersionStatus");
+    for (const control of form.elements) control.disabled = true;
+    try {
+        let policy;
+        if (save) {
+            const response = await fetch(API + "/api/admin/android-version", {
+                method: "POST", headers: {...auth(), "Content-Type": "application/json"},
+                body: JSON.stringify({minimum_version: version})
+            });
+            policy = await response.json();
+            if (!response.ok) throw new Error(typeof policy.detail === "string" ? policy.detail : "Enter a version such as 1.9.0.");
+        } else {
+            policy = await request("/api/admin/android-version");
+        }
+        input.value = policy.minimum_version;
+        status.textContent = "Required: " + policy.minimum_version + " or later · Latest: " + policy.latest_version;
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        for (const control of form.elements) control.disabled = false;
+    }
+}
+document.getElementById("androidVersionForm").onsubmit = event => {
+    event.preventDefault();
+    androidVersionPolicy(true, document.getElementById("androidVersion").value.trim());
+};
+document.getElementById("androidDefault").onclick = () => androidVersionPolicy(true, null);
+
 async function loadMaintenance() {
     const state = document.getElementById("maintenanceState");
     const message = document.getElementById("maintenanceMessage");
@@ -671,6 +702,7 @@ function login() {
         document.getElementById("login").hidden = true;
         document.getElementById("dash").hidden = false;
         load();
+        androidVersionPolicy(false);
         loadMaintenance();
     }).catch(error => {
         sessionStorage.removeItem(KEY);
@@ -694,5 +726,6 @@ if (token) {
     document.getElementById("login").hidden = true;
     document.getElementById("dash").hidden = false;
     load();
+    androidVersionPolicy(false);
     loadMaintenance();
 }

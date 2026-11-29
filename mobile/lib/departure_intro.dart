@@ -17,7 +17,7 @@ class DepartureIntro extends StatefulWidget {
 
 class _DepartureIntroState extends State<DepartureIntro> with SingleTickerProviderStateMixin {
   late final AnimationController clock = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 1780),
+    vsync: this, duration: const Duration(milliseconds: 3000),
   );
   bool started = false;
 
@@ -94,6 +94,14 @@ class _Assembly extends CustomPainter {
     canvas.translate(size.width/2, size.height/2-20);
     canvas.scale(scale.toDouble());
     canvas.translate(-64,-64);
+    final orbit = 1-_phase(t,.08,.78,Curves.easeInOutCubic);
+    final projection = Matrix4.identity()
+      ..setEntry(3,2,.0026)
+      ..translate(64.0,68.0)
+      ..rotateY(-.86*orbit)
+      ..rotateX(.32*orbit)
+      ..translate(-64.0,-68.0);
+    canvas.transform(projection.storage);
     final span = size.width / scale / 2 + 90;
     final glide = _phase(t,0,.46,Curves.easeInOutCubic);
     final paint = Paint()..strokeCap=StrokeCap.round;
@@ -116,6 +124,13 @@ class _Assembly extends CustomPainter {
     canvas.save();
     canvas.translate(0,-55*(1-dock));
     final bodyAlpha = _phase(t,.15,.38);
+    // Offset slices form the flank while the camera swings to the launcher view.
+    for (var layer=7; layer>0; layer--) {
+      canvas.save();
+      canvas.translate(layer*orbit*1.6,layer*orbit*.85);
+      canvas.drawPath(chassis,paint..color=const Color(0xff307269).withValues(alpha:bodyAlpha));
+      canvas.restore();
+    }
     canvas.drawPath(chassis,paint..color=_mint.withValues(alpha:bodyAlpha));
     for(final pane in panes){canvas.drawPath(pane,paint..color=_navy);}
     canvas.drawPath(lamp,paint..color=_cream.withValues(alpha:bodyAlpha));

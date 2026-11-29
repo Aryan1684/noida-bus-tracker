@@ -13,7 +13,7 @@ void main() {
     expect(find.text('Nearby buses'), findsNothing);
     await tester.pump(const Duration(milliseconds: 800));
     expect(find.text('Noida Bus Tracker'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump(const Duration(milliseconds: 1600));
     expect(find.text('Nearby buses'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('Noida Bus Tracker'), findsNothing);

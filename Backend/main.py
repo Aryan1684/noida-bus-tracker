@@ -58,7 +58,7 @@ def _version_tuple(value):
     return tuple((parts + [0, 0, 0])[:3])
 
 
-def _get_mobile_version_policy():
+def _release_version_policy():
     now = time.monotonic()
     with _mobile_version_policy_lock:
         if now - _mobile_version_policy_cache["checked_at"] < MOBILE_VERSION_POLICY_CACHE_SECONDS:
@@ -82,6 +82,15 @@ def _get_mobile_version_policy():
 
         _mobile_version_policy_cache["checked_at"] = now
         return dict(_mobile_version_policy_cache)
+
+
+def _get_mobile_version_policy():
+    policy = _release_version_policy()
+    configured = get_cached_maintenance_settings().get("android_minimum")
+    if configured and _version_tuple(configured) > _version_tuple(policy["minimum_version"]):
+        policy["minimum_version"] = configured
+        policy["message"] = f"Install Android version {configured} or later to continue."
+    return policy
 
 
 MAINTENANCE_DEFAULT_MESSAGE = "We are making a few improvements. Please check back shortly."
@@ -318,6 +327,7 @@ def _ensure_maintenance_table(connection):
                 )
             """)
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS expires_at BIGINT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_minimum VARCHAR(32)")
             cursor.execute("ALTER TABLE public.maintenance_settings ENABLE ROW LEVEL SECURITY")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -334,6 +344,8 @@ def _ensure_maintenance_table(connection):
             )
         """)
         columns = {row[1] for row in connection.execute("PRAGMA table_info(maintenance_settings)").fetchall()}
+        if "android_minimum" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_minimum TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -357,7 +369,7 @@ def _maintenance_row():
     try:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -381,6 +393,7 @@ def _maintenance_row():
             "message": message,
             "updated_at": str(updated_at) if updated_at is not None else None,
             "expires_at": int(expires_at) if expires_at is not None else None,
+            "android_minimum": row[4],
         }
     finally:
         connection.close()
@@ -492,6 +505,51 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 @app.get("/api/maintenance")
 def public_maintenance_status():
     return read_maintenance_settings()
+
+
+class AndroidMinimum(BaseModel):
+    minimum_version: str | None = Field(..., pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
+
+
+@app.get("/api/admin/android-version")
+def read_android_minimum(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return _get_mobile_version_policy()
+
+
+@app.post("/api/admin/android-version")
+def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    release = _release_version_policy()
+    version = payload.minimum_version
+    if version and not (_version_tuple(release["minimum_version"]) <= _version_tuple(version) <= _version_tuple(release["latest_version"])):
+        raise HTTPException(status_code=400, detail="Choose a version between the release minimum and the latest release.")
+    if version:
+        # main may already describe an APK that CI has not published yet.
+        try:
+            response = requests.get("https://api.github.com/repos/Aryan1684/noida-bus-tracker/releases/tags/mobile-latest", timeout=5)
+            response.raise_for_status()
+            published = re.search(r"(?m)^App version: (\d+\.\d+\.\d+)", response.json().get("body", ""))
+            if not published:
+                raise ValueError("Missing release version")
+        except (requests.RequestException, ValueError):
+            raise HTTPException(status_code=503, detail="Could not verify the published APK. Please retry.")
+        if _version_tuple(version) > _version_tuple(published[1]):
+            raise HTTPException(status_code=400, detail="That APK has not been published yet.")
+    init_analytics_db()
+    connection = analytics_connect()
+    try:
+        _ensure_maintenance_schema_once(connection)
+        with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+            marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            cursor.execute(f"UPDATE maintenance_settings SET android_minimum = {marker} WHERE id = 1", (version,))
+        connection.commit()
+    finally:
+        connection.close()
+    refresh_maintenance_cache()
+    return _get_mobile_version_policy()
 
 
 @app.get("/api/admin/maintenance")
