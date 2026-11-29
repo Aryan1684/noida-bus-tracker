@@ -1,6 +1,6 @@
 {
-  "latest_version": "1.7.0",
+  "latest_version": "1.8.0",
   "minimum_version": "1.0.0",
-  "message": "The app now includes the website\u2019s Electric Fleet Map with the same map controls, 3D coach renderer and bus animations.",
+  "message": "A new Noida Bus Tracker logo across the launcher, animated startup and app.",
   "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk"
 }

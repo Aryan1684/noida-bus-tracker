@@ -102,7 +102,7 @@ class _StartupSplashState extends State<StartupSplash>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF121326),
+      backgroundColor: const Color(0xFF192342),
       body: SafeArea(
         child: AnimatedBuilder(
           animation: Listenable.merge([intro, travel]),
@@ -141,31 +141,10 @@ class _StartupSplashState extends State<StartupSplash>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Container(
-                            width: 118,
-                            height: 118,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF101722),
-                              borderRadius: BorderRadius.circular(34),
-                              border: Border.all(
-                                color: const Color(0xFFAFA8FF)
-                                    .withOpacity(.72),
-                                width: 1.4,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFFAFA8FF)
-                                      .withOpacity(.10 + (.10 * logoFade)),
-                                  blurRadius: 34,
-                                  spreadRadius: 5 + (9 * logoFade),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.directions_bus_rounded,
-                              color: Color(0xFFAFA8FF),
-                              size: 61,
-                            ),
+                          Transform.translate(
+                            offset: Offset(-16 * (1 - logoFade), 0),
+                            child: Image.asset('assets/brand.png', width: 118, height: 118,
+                              semanticLabel: 'Noida Bus Tracker'),
                           ),
                           const SizedBox(height: 26),
                           Opacity(
@@ -191,7 +170,7 @@ class _StartupSplashState extends State<StartupSplash>
                               'LIVE ELECTRIC BUS TRACKING',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: Color(0xFFAFA8FF),
+                                color: Color(0xFF72F2BD),
                                 fontSize: 10,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 2.15,
@@ -277,7 +256,7 @@ class SplashRoutePainter extends CustomPainter {
     canvas.drawPath(path, routePaint);
 
     final dotPaint = Paint()
-      ..color = const Color(0xFFAFA8FF).withOpacity(.7 * progress);
+      ..color = const Color(0xFF72F2BD).withOpacity(.7 * progress);
 
     for (final t in const <double>[.08, .22, .36, .50, .64, .78, .92]) {
       final point = _point(start, control, end, t);
@@ -288,47 +267,12 @@ class SplashRoutePainter extends CustomPainter {
     final busPoint = _point(start, control, end, busT);
 
     final glow = Paint()
-      ..color = const Color(0xFFAFA8FF).withOpacity(.12 * progress)
+      ..color = const Color(0xFF72F2BD).withOpacity(.12 * progress)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 15);
 
     canvas.drawCircle(busPoint, 22, glow);
 
-    final busPaint = Paint()..color = const Color(0xFFAFA8FF);
-    final bus = RRect.fromRectAndRadius(
-      Rect.fromCenter(
-        center: busPoint,
-        width: 39,
-        height: 23,
-      ),
-      const Radius.circular(7),
-    );
-
-    canvas.drawRRect(bus, busPaint);
-
-    final windowPaint = Paint()..color = const Color(0xFF111827);
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset(busPoint.dx, busPoint.dy - 3),
-          width: 27,
-          height: 9,
-        ),
-        const Radius.circular(2),
-      ),
-      windowPaint,
-    );
-
-    canvas.drawCircle(
-      Offset(busPoint.dx - 11, busPoint.dy + 12),
-      3.2,
-      windowPaint,
-    );
-    canvas.drawCircle(
-      Offset(busPoint.dx + 11, busPoint.dy + 12),
-      3.2,
-      windowPaint,
-    );
+    canvas.drawCircle(busPoint, 5, Paint()..color = const Color(0xFFFF785D));
 
     final sweepProgress = (.08 + (progress * .92)) % 1;
     final sweepPoint = _point(start, control, end, sweepProgress);
@@ -336,7 +280,7 @@ class SplashRoutePainter extends CustomPainter {
     final sweep = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.4
-      ..color = const Color(0xFFAFA8FF).withOpacity(.22 * progress);
+      ..color = const Color(0xFF72F2BD).withOpacity(.22 * progress);
 
     canvas.drawCircle(sweepPoint, 12, sweep);
   }
@@ -1837,8 +1781,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   return Scaffold(
     appBar: AppBar(
       leading: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 0, 8),
-        child: DecoratedBox(decoration: BoxDecoration(color: const Color(0xff5144ad), borderRadius: BorderRadius.circular(13)),
-          child: const Icon(Icons.directions_bus_filled_rounded, color: Colors.white))),
+        child: Image.asset('assets/brand.png', fit: BoxFit.contain, excludeFromSemantics: true)),
       titleSpacing: 12,
       title: const Text(
         'Noida Bus Tracker',
