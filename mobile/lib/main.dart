@@ -1,7 +1,6 @@
 import 'coach_view.dart';
 import 'dart:async';
 import 'transit_ui.dart';
-import 'fleet_screen.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;import 'package:flutter/material.dart';
@@ -1002,15 +1001,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } catch (_) {}
  }
 
- void _openFleet() {
+ Future<void> _openFleet() async {
   unawaited(_analytics('fleet_map_opened'));
-  Navigator.of(context).push(MaterialPageRoute<void>(
-    settings: const RouteSettings(name: '/fleet'),
-    builder: (_) => FleetScreen(api: api, catalogue: () async {
-      if (routeData.isEmpty) await _loadRoutes();
-      return routeData;
-    }),
-  ));
+  try {
+    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open');
+  } on PlatformException {
+    if (mounted) _info('The fleet map could not open. Please try again.');
+  }
  }
 
  Future<void> _openRoutes() async {

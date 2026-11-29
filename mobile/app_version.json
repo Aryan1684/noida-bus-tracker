@@ -1,6 +1,6 @@
 {
-  "latest_version": "1.6.0",
+  "latest_version": "1.7.0",
   "minimum_version": "1.0.0",
-  "message": "Nearby and Fleet maps now open in perspective with zoom-scaled 3D electric coaches, wheels, windows and roof direction arrows.",
+  "message": "The app now includes the website\u2019s Electric Fleet Map with the same map controls, 3D coach renderer and bus animations.",
   "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk"
 }

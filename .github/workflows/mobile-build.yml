@@ -6,10 +6,12 @@ on:
       - main
     paths:
       - "mobile/**"
+      - "frontend/**"
       - ".github/workflows/mobile-build.yml"
   pull_request:
     paths:
       - "mobile/**"
+      - "frontend/**"
       - ".github/workflows/mobile-build.yml"
   workflow_dispatch:
 
@@ -37,6 +39,16 @@ jobs:
         working-directory: mobile
         run: flutter create --platforms=android --org com.noidabus .
 
+      - name: Package the shared fleet renderer
+        run: |
+          dest=mobile/android/app/src/main/assets/fleet
+          mkdir -p "$dest/assets" "$dest/vendor"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,site-status.js,analytics.js,manifest.json} "$dest/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
+          for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
+            curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
+          done
+
       - name: Resolve dependencies
         working-directory: mobile
         run: flutter pub get
@@ -52,6 +64,15 @@ jobs:
       - name: Build release APK
         working-directory: mobile
         run: flutter build apk --release
+
+      - name: Verify packaged fleet assets and APK size
+        run: |
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          test "$(stat -c %s "$apk")" -lt 150000000
+          cd mobile/android/app/src/main/assets/fleet
+          for file in $(find . -type f); do
+            unzip -p "$GITHUB_WORKSPACE/$apk" "assets/fleet/${file#./}" | cmp - "$file"
+          done
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
