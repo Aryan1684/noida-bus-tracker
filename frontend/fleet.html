@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#112a2a">
+  <meta name="theme-color" content="#201d44">
   <meta name="description" content="Explore electric buses, stops and routes across Noida and Greater Noida. Follow recent GPS positions on an interactive fleet map.">
   <title>Noida Bus Tracker · Electric fleet map</title>
   <link rel="canonical" href="https://noidabus.netlify.app/fleet.html">
@@ -16,8 +16,9 @@
   <script defer src="fleet-routes.js"></script>
   <script defer src="analytics.js?v=5"></script>
   <script type="module" src="fleet-map.mjs"></script>
+<link rel="stylesheet" href="departure.css">
 </head>
-<body>
+<body class="view-fleet">
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
     <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></symbol>
     <symbol id="i-bus" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="3"/><path d="M5 11h14M8 19v2m8-2v2M8 15h1m6 0h1"/></symbol>

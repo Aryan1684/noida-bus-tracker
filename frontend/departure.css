@@ -1,0 +1,119 @@
+/* A night-time departure board, with the coral from the app icon. */
+.view-nearby {
+  --bg: #f5f4fa;
+  --primary: #30264f;
+  --accent: #5b49aa;
+  --accentSoft: #f0ebff;
+}
+.view-nearby.dark { --primary: #eee7ff; --accent: #afa1ff; --accentSoft: #302946; }
+.finder-actions .fleet-entry, .view-nearby .get-app-button {
+  color: white; background: #44336e; border-color: #44336e;
+}
+.finder-actions .fleet-entry:hover { background: #312452; }
+.get-app-button .beta-nav-label { display: inline !important; }
+.beta-launch {
+  position: relative; isolation: isolate; overflow: hidden; display: grid;
+  grid-template-columns: 1fr minmax(260px,.85fr); align-items: center;
+  margin-bottom: 22px; padding: clamp(20px,3vw,38px); border-radius: 22px;
+  color: #fff8ef; background: radial-gradient(ellipse at 84% 25%,#584780 0,transparent 48%),linear-gradient(110deg,#18192f,#302547);
+}
+.beta-copy { position: relative; z-index: 1; }
+.beta-copy .beta-kicker {
+  display: flex; gap: 10px; align-items: center; color: #e0d9ee;
+  font-size: 10px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase;
+}
+.beta-kicker span { padding: 4px 8px; color: #ffd4c9; border: 1px solid #a77479; border-radius: 5px; }
+.beta-copy h2 { margin: 10px 0 8px; font-size: clamp(32px,4.3vw,64px); line-height: 1; letter-spacing: -.055em; }
+.beta-copy h2 em { color: #ffad95; font-family: Georgia,serif; font-weight: 500; }
+.beta-copy > p:not(.beta-kicker) { max-width: 46ch; font-size: 14px; line-height: 1.5; color: #e1dbe9; }
+.beta-download {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  margin-top: 15px; padding: 0 18px; border-radius: 10px; color: #261823;
+  background: #ffa78d; font-size: 14px; font-weight: 800; text-decoration: none;
+}
+.beta-download:hover { background: #ffbda9; }
+.beta-download:focus-visible { outline: 3px solid #a89aff; outline-offset: 3px; }
+.beta-download[aria-disabled="true"] { opacity: .76; }
+.beta-copy small { display: block; margin-top: 6px; color: #d4ccdd; font-size: 11px; }
+.beta-modal-download { width: 100%; }
+.departure-stage { position: relative; display: grid; place-items: center; height: 194px; perspective: 760px; pointer-events: none; }
+.departure-stage::before {
+  content: ""; position: absolute; bottom: 4%; width: 80%; height: 28%; border-radius: 50%;
+  background: radial-gradient(ellipse,#ac86fa65,transparent 70%); transform: rotate(-8deg);
+}
+.departure-phone {
+  position: relative; width: min(85%,310px); aspect-ratio: 1.85; padding: 6px; border: 1px solid #e1d9fd;
+  border-radius: 21px; background: #171624; transform-style: preserve-3d;
+  transform: rotateX(29deg) rotateY(-19deg) rotateZ(-11deg);
+  box-shadow: -1px 2px #ad9fc8,-2px 4px #837498,-3px 6px #645671,-4px 8px #40374e,-9px 21px 22px #100c2399;
+}
+.departure-screen { position: absolute; inset: 5px; border-radius: 16px; background: #27274c url("assets/departure-grid.svg") center/cover; transform-style: preserve-3d; }
+.departure-app { position: absolute; top: 9%; left: 5%; display: flex; align-items: center; gap: 5px; color: #fff9ef; font: 750 10px/1 system-ui; }
+.departure-app img { width: 22px; height: 22px; border-radius: 5px; }
+.departure-road { position: absolute; left: 10%; top: 64%; width: 79%; height: 5px; background: #ffad93; box-shadow: 0 0 8px #ffae9266; transform-origin: left; transform: rotateZ(-12deg); transform-style: preserve-3d; }
+.departure-road::before,.departure-road::after { content: ""; position: absolute; top: -3px; width: 10px; height: 10px; border: 2px solid #ffac94; background: #fff4dc; border-radius: 50%; box-sizing: border-box; }
+.departure-road::after { right: 0; }
+.departure-coach {
+  position: absolute; left: 0; top: -7px; width: 39px; height: 16px; border: 1px solid #ffe6c9;
+  border-radius: 4px; background: #ffad93; transform: translateX(76px) translateZ(6px); transform-style: preserve-3d;
+  box-shadow: 0 6px 4px #0c091a99;
+}
+.departure-coach::before { content: ""; position: absolute; inset: auto 0 -5px; height: 6px; transform-origin: top; transform: skewX(-16deg); border-radius: 1px 2px 3px 3px; background: repeating-linear-gradient(90deg,#27243d 0 6px,#d98270 6px 8px); border-bottom: 2px solid #ef947c; }
+.departure-coach b { position: absolute; inset: 3px 6px; background: #553541; clip-path: polygon(0 35%,65% 35%,65% 0,100% 50%,65% 100%,65% 65%,0 65%); }
+.departure-stop { position: absolute; color: #fff2e7; font: 650 9px/1 system-ui; text-shadow: 0 1px 3px #151323; }
+.stop-west { left: 8%; top: 72%; } .stop-east { right: 8%; top: 48%; }
+.app-coming-soon-card .departure-stage { background: radial-gradient(ellipse at 60% 10%,#514375,#211e39); border-radius: 14px; height: 132px; margin: 12px 0; }
+.app-coming-soon-card .departure-phone { width: 176px; }
+.view-fleet { --green: #5846a1; --mint: #e0d8ff; --tint: #f5f3fa; --ink: #27243d; }
+.view-fleet .masthead { background: #201d44; }
+.view-fleet .masthead nav .active { background: #453c69; }
+.view-info .legal-hero, .view-admin .login-panel { border-top: 3px solid #8574c0; }
+@keyframes phone-arrival {
+  from { opacity: .15; transform: translate3d(35px,16px,-60px) rotateX(57deg) rotateY(-34deg) rotateZ(-18deg); }
+  65% { transform: translateY(-4px) rotateX(22deg) rotateY(-15deg) rotateZ(-9deg); }
+}
+@keyframes ride-expressway { from { transform: translateX(5px) translateZ(6px); } to { transform: translateX(var(--trip,140px)) translateZ(6px); } }
+@keyframes platform-arrival { from { opacity: .35; translate: 0 9px; } }
+@keyframes panel-open { from { opacity: .35; transform: perspective(800px) rotateX(-6deg) translateY(8px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .departure-phone { animation: phone-arrival 1.35s cubic-bezier(.2,.7,.2,1) both; }
+  .departure-coach { animation: ride-expressway 3.2s .2s cubic-bezier(.45,.04,.25,1) both; }
+  .departure-stage:hover .departure-phone, .beta-launch:focus-within .departure-phone { rotate: 0 1 0 5deg; }
+  .departure-phone { transition: rotate .55s ease; }
+  .workspace-heading, .beta-copy, .legal-hero, .legal-card, .view-admin .panel, .explorer-head, .view-maintenance h1, .feedback-note { animation: platform-arrival .48s ease-out; }
+  #routeWarning[open], .app-coming-soon-modal:not(.hidden) .app-coming-soon-card { animation: panel-open .36s ease-out; }
+  @supports (animation-timeline: view()) {
+    .legal-card, .info-card, .view-admin .panel, .feedback-note {
+      animation: platform-arrival linear both; animation-timeline: view(); animation-range: entry 0% entry 65%;
+    }
+  }
+  :where(.finder-actions,.top-actions,.masthead,.legal-actions,.map-tools,.tabs,.login-row,.feedback-note) :is(a,button), .beta-download {
+    transition: translate .18s ease, background-color .18s ease;
+  }
+  @media (hover:hover) {
+    :where(.finder-actions,.top-actions,.masthead,.legal-actions,.map-tools,.tabs,.login-row,.feedback-note) :is(a,button):hover, .beta-download:hover { translate: 0 -2px; }
+    .beta-launch:hover .departure-phone { rotate: 0 1 0 5deg; }
+  }
+  .beta-download:active { translate: 0 1px; }
+}
+@media(max-width:700px) {
+  .beta-launch { grid-template-columns: 1fr; padding: 18px; gap: 5px; }
+  .beta-launch .departure-stage { grid-row: 1; height: 113px; }
+  .beta-launch .departure-phone { width: 183px; }
+  .beta-launch h2 { font-size: clamp(32px,8vw,44px); }
+  .departure-coach { --trip: 90px; }
+}
+.app-coming-soon-card .departure-coach { --trip: 80px; }
+@media(max-height:650px) { .app-coming-soon-card .departure-stage { height: 84px; } .app-coming-soon-card .departure-phone { width: 132px; } }
+/* Begin the departure when the welcome notice clears on a first visit. */
+.view-nearby:has(#warningModal:not(.hidden)) .beta-launch :is(.departure-phone,.departure-coach) {
+  animation: none;
+}
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation-duration: .14s; }
+  ::view-transition-new(root) { animation: platform-arrival .27s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}

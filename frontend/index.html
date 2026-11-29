@@ -41,27 +41,11 @@
             .workspace-heading > div:first-child, .finder-actions #locationBtn { display:none; }
             .finder-actions .fleet-entry { width:100%; justify-content:center; }
         }
-        .beta-launch { position:relative; isolation:isolate; overflow:hidden; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:24px; margin:0 0 18px; padding:clamp(18px,3vw,32px); border-radius:20px; background:linear-gradient(115deg,#092b31,#075849 75%,#16765c); color:#fff; box-shadow:0 12px 30px #07584926; }
-        .beta-launch:after { content:""; position:absolute; z-index:-1; width:260px; height:260px; right:-70px; top:-100px; border:1px solid #b7f4d54d; border-radius:50%; box-shadow:0 0 0 28px #b7f4d510,0 0 0 56px #b7f4d50a; }
-        .beta-kicker { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:800; letter-spacing:1px; color:#c2f9df; text-transform:uppercase; }
-        .beta-tag { padding:4px 8px; border-radius:6px; background:#dcfce7; color:#14532d; letter-spacing:.5px; font-size:10px; }
-        .beta-launch h2 { margin:9px 0; font-size:clamp(23px,3vw,36px); line-height:1.12; letter-spacing:-.7px; }
-        .beta-launch p { max-width:55ch; color:#d6eee5; font-size:13px; line-height:1.5; }
-        .beta-features { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; font-size:11px; }
-        .beta-features span { padding:5px 9px; border:1px solid #b7f4d54d; border-radius:999px; }
-        .beta-actions { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:210px; }
-        .beta-download { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:0 18px; border-radius:12px; background:#d9ff8c; color:#123b20; font-size:14px; font-weight:850; text-decoration:none; text-align:center; border:0; }
-        .beta-download:hover { background:#edffc6; }
-        .beta-download:focus-visible { outline:3px solid #fbbf24; outline-offset:3px; }
-        .beta-download[aria-disabled="true"] { opacity:.65; cursor:not-allowed; pointer-events:none; }
-        .beta-actions small { font-size:11px; text-align:center; color:#d6eee5; }
-        .beta-modal-download { width:100%; margin-top:14px; }
-        .get-app-button .beta-nav-label { display:inline!important; }
-        @media(max-width:700px){ .beta-launch { grid-template-columns:1fr; gap:14px; } .beta-actions { align-items:stretch; min-width:0; } .get-app-button { padding:0 8px; } }
     </style>
     <script src="beta-download.js?v=1" defer></script>
+<link rel="stylesheet" href="departure.css">
 </head>
-<body>
+<body class="view-nearby">
     <header class="topbar">
         <div class="topbar-inner">
             <a class="brand" href="./">
@@ -80,16 +64,22 @@
 
     <main>
         <section class="beta-launch" aria-labelledby="beta-launch-title">
-            <div>
-                <p class="beta-kicker"><span class="beta-tag">Public beta</span> Noida Bus Tracker · Android</p>
-                <h2 id="beta-launch-title">Your electric buses, in your pocket.</h2>
-                <p>Discover nearby electric buses, explore the live fleet map and follow bus movement from the Android app. Built for Noida and Greater Noida.</p>
-                <div class="beta-features"><span>Nearby buses</span><span>Live fleet map</span><span>Custom themes</span></div>
-            </div>
-            <div class="beta-actions">
+            <div class="beta-copy">
+                <p class="beta-kicker"><span>Public beta</span> Android app</p>
+                <h2 id="beta-launch-title">Your bus, <em>in motion.</em></h2>
+                <p>Find nearby electric buses and follow your ride across Noida and Greater Noida on the 3D fleet map.</p>
                 <a class="beta-download" data-beta-download aria-disabled="true">Checking APK availability…</a>
                 <small data-beta-status role="status">Android only · Free public beta</small>
-                <small>GPS data and predictions may be delayed or inaccurate.</small>
+            </div>
+            <div class="departure-stage" aria-hidden="true">
+                <div class="departure-phone">
+                    <div class="departure-screen">
+                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
+                        <div class="departure-stop stop-west">Noida</div>
+                        <div class="departure-stop stop-east">Greater Noida</div>
+                    </div>
+                </div>
             </div>
         </section>
         <section class="workspace-heading">
@@ -368,18 +358,15 @@
     <div id="appComingSoonModal" class="app-coming-soon-modal hidden" role="dialog" aria-modal="true" aria-labelledby="appComingSoonTitle">
         <div class="app-coming-soon-card">
             <button id="appComingSoonClose" class="app-coming-soon-close" type="button" aria-label="Close">×</button>
-            <div class="app-coming-soon-visual" aria-hidden="true">
-                <div class="app-orbit orbit-one"></div>
-                <div class="app-orbit orbit-two"></div>
-                <div class="app-bus-icon">
-                    <span></span>
-                    <i></i>
-                    <b></b>
-                    <em></em>
+            <div class="departure-stage" aria-hidden="true">
+                <div class="departure-phone">
+                    <div class="departure-screen">
+                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
+                        <div class="departure-stop stop-west">Noida</div>
+                        <div class="departure-stop stop-east">Greater Noida</div>
+                    </div>
                 </div>
-                <div class="app-spark spark-one">+</div>
-                <div class="app-spark spark-two">+</div>
-                <div class="app-spark spark-three">+</div>
             </div>
             <p class="eyebrow">ANDROID APP · PUBLIC BETA</p>
             <h2 id="appComingSoonTitle">Meet Noida Bus Tracker for Android.</h2>
