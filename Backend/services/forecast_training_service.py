@@ -630,12 +630,13 @@ def _load_model():
         return _model_cache
 
 
-def predict_three_minute(history, packet_heading=None):
+def predict_three_minute(history, packet_heading=None, cached_only=False):
     cleaned = _clean_history(history or [])
     if len(cleaned) < LAG_COUNT + 1:
         return None
 
-    bundle = _load_model()
+    # A cache miss must not block a public bus request on PostgreSQL.
+    bundle = _model_cache if cached_only else _load_model()
     if not bundle:
         return None
 

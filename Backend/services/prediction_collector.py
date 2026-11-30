@@ -36,7 +36,8 @@ def _run_forecast_training():
     print("Forecast model trainer thread started", flush=True)
     while not _training_stop_event.is_set():
         try:
-            from services.forecast_training_service import train_forecast_model, forecast_model_status
+            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model
+            _load_model()
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
             if not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):

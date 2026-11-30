@@ -360,6 +360,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         bus = {
             "bus_id": bus_id,
             "depot_name": item.get("depot_name"),
+            "fuel_type": item.get("fuel_type"),
             "latitude": latitude,
             "longitude": longitude,
             "speed": max(0.0, speed) if math.isfinite(speed) else 0.0,
@@ -457,6 +458,7 @@ def get_cached_direct_live_buses():
         bus["snapshot_stale"] = snapshot_stale
         if snapshot_stale or bus["gps_age_seconds"] is None or bus["gps_age_seconds"] + age > 120:
             bus["gps_heading"] = bus["heading"] = None
+            bus["data_stale"] = True
         if snapshot_stale:
             bus["is_stale"] = True
             bus["data_stale"] = True

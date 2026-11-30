@@ -26,6 +26,12 @@ class ValidationServiceTests(unittest.TestCase):
         self.assertEqual(result["stats"]["accepted"], 1)
         self.assertEqual(result["stats"]["rejected"], 0)
 
+    def test_missing_speed_does_not_abort_fleet(self):
+        result = validate_gps_batch([point(speed=None)])
+        self.assertEqual(result["stats"]["accepted"], 1)
+        self.assertEqual(result["accepted"][0]["speed"], 0.0)
+        self.assertFalse(result["accepted"][0]["speed_valid"])
+
     def test_duplicate_is_rejected(self):
         result = validate_gps_batch([point(), point()])
         self.assertEqual(result["stats"]["accepted"], 1)
