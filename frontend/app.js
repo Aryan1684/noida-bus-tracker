@@ -2002,7 +2002,8 @@ function renderSelectedBusSpeedChart(bus) {
         return;
     }
     if (window.NoidaBusSpeedChart && typeof window.NoidaBusSpeedChart.mount === "function") {
-        const chartBus = Array.isArray(bus.speed_history) && bus.history_window_minutes ? {...bus, prediction_history: [], speed: null} : bus;
+        // Preserve current speed as a separate observation, not a fabricated history point.
+        const chartBus = {...bus, prediction_history: []};
         window.NoidaBusSpeedChart.mount(
             mountNode,
             chartBus,

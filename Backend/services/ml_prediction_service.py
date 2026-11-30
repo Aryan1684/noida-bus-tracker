@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
 from services.history_config import GPS_HISTORY_SECONDS
+from services.gps_timestamp import parse_gps_timestamp
 
 from sklearn.ensemble import IsolationForest
 from sklearn.linear_model import Ridge
@@ -153,25 +154,7 @@ def _connect():
 
 
 def _parse_timestamp(value):
-    if not value:
-        return None
-
-    raw = str(value).strip()
-
-    try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-
-        if raw.upper().endswith("Z") and parsed.timestamp() > time.time() + 300:
-            local_value = raw[:-1].strip()
-            local_parsed = datetime.fromisoformat(local_value)
-            parsed = local_parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-
-        return parsed.timestamp()
-    except (TypeError, ValueError):
-        return None
+    return parse_gps_timestamp(value)
 
 
 def _safe_float(value, default=0.0):
@@ -515,7 +498,8 @@ def record_positions(buses, cleanup=False):
         lon = _safe_float(bus.get("longitude"), math.nan)
         speed = _safe_float(bus.get("speed"), math.nan)
         stamp = str(bus.get("source_timestamp") or bus.get("timestamp") or "").strip()
-        event_time = _parse_timestamp(stamp)
+        # Persist the exact normalized timestamp accepted by the collector.
+        event_time = _parse_timestamp(bus.get("time")) if bus.get("time") is not None else _parse_timestamp(stamp)
         if (not bus_id or event_time is None or not now - GPS_HISTORY_SECONDS <= event_time <= now + 120
             or not -90 <= lat <= 90 or not -180 <= lon <= 180 or not 0 <= speed <= 120
             or bus.get("speed_valid") is False or bus.get("vehicle_status") == "no_signal"):

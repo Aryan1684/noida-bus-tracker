@@ -17,6 +17,7 @@ import dns.resolver
 from services.direction_service import calculate_bearing, moving_packet_heading
 from services.validation_service import is_local_electric_bus
 from services.history_config import GPS_HISTORY_SECONDS
+from services.gps_timestamp import parse_gps_timestamp
 from utils.distance import calculate_distance
 
 GPS_API_URL = "https://margdarshi.upsrtcvlt.com/php/getGpsLiveData.php"
@@ -110,25 +111,7 @@ def _in_noida_region(latitude, longitude):
 
 
 def _parse_timestamp(value):
-    if not value:
-        return None
-
-    raw = str(value).strip()
-
-    try:
-        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
-
-        if raw.upper().endswith("Z") and parsed.timestamp() > time.time() + 300:
-            local_value = raw[:-1].strip()
-            local_parsed = datetime.fromisoformat(local_value)
-            parsed = local_parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-
-        return parsed.timestamp()
-    except (TypeError, ValueError):
-        return None
+    return parse_gps_timestamp(value)
 
 
 def _fix_age_seconds(timestamp, now=None):
@@ -249,7 +232,7 @@ def _record_direct_history(buses):
             try:
                 latitude = float(bus.get("latitude"))
                 longitude = float(bus.get("longitude"))
-                speed = max(0.0, float(bus.get("speed") or 0.0))
+                speed = float(bus.get("speed"))
             except (TypeError, ValueError):
                 continue
 
@@ -329,6 +312,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         raise RuntimeError("Unexpected MARGDARSHI response")
 
     latest = {}
+    genuine_packets = []
     for item in data:
         if not isinstance(item, dict):
             continue
@@ -384,6 +368,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
             "source_vehicle_status": item.get("vehicle_status"),
             "timestamp": source_timestamp,
             "source_timestamp": source_timestamp,
+            "gps_fix_time": _parse_timestamp(source_timestamp),
             "gps_age_seconds": age_seconds,
             "gps_freshness": freshness,
             "is_stale": freshness in {"stale", "unknown"} or vehicle_status == "no_signal",
@@ -399,6 +384,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
 
         bus["gps_heading"] = bus["heading"] = moving_packet_heading(bus, min_speed=2)
 
+        genuine_packets.append(bus)
         old = latest.get(bus_id)
         if old is None:
             latest[bus_id] = bus
@@ -409,7 +395,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
                 latest[bus_id] = bus
 
     buses = list(latest.values())
-    _record_direct_history(buses)
+    _record_direct_history(genuine_packets)
     histories = get_direct_bus_histories(latest, limit=2)
     for bus in buses:
         history = histories.get(bus["bus_id"], [])

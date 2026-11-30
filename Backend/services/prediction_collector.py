@@ -51,12 +51,13 @@ def _run_processing(enrich):
 def _run_history_sync():
     from services.ml_prediction_service import record_positions, load_histories
     committed = set()
-    hydrated = False
+    last_hydrated = 0.0
     while not _stop_event.is_set():
         try:
-            if not hydrated:
+            # Rehydrate periodically, including after a database outage or worker restart.
+            if time.monotonic() - last_hydrated >= 120 or last_hydrated == 0:
                 merge_persisted_history(load_histories())
-                hydrated = True
+                last_hydrated = time.monotonic()
         except Exception as error:
             print(f"GPS history hydration failed: {type(error).__name__}", flush=True)
         try:
