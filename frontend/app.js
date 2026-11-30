@@ -645,13 +645,8 @@ async function refreshBuses() {
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        return await fetch(resource, { ...options, signal: controller.signal });
-    } finally {
-        window.clearTimeout(timer);
-    }
+    // Keep the deadline active while the caller reads the response body.
+    return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
 }
 
 async function loadNearbyBuses(
@@ -711,7 +706,7 @@ async function loadNearbyBuses(
             if (response.status === 503) {
                 const body = await response.clone().json().catch(() => null);
                 if (body && body.maintenance === true) {
-                    location.replace("./maintenance.html");
+                    window.location.replace("./maintenance.html");
                     return;
                 }
             }
@@ -730,7 +725,7 @@ async function loadNearbyBuses(
             if (fallbackResponse.status === 503) {
                 const body = await fallbackResponse.clone().json().catch(() => null);
                 if (body && body.maintenance === true) {
-                    location.replace("./maintenance.html");
+                    window.location.replace("./maintenance.html");
                     return;
                 }
             }
