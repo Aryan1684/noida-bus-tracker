@@ -6,3 +6,9 @@
 /fleet-data/api/routes            https://noida-bus-tracker.onrender.com/api/routes            200
 /fleet-data/api/location-label    https://noida-bus-tracker.onrender.com/api/location-label    200
 /fleet-data/api/search-location   https://noida-bus-tracker.onrender.com/api/search-location   200
+
+/fleet-data/api/analytics/event            https://noida-bus-tracker.onrender.com/api/analytics/event            200
+/fleet-data/api/analytics/location-demand  https://noida-bus-tracker.onrender.com/api/analytics/location-demand  200
+/fleet-data/api/analytics/location         https://noida-bus-tracker.onrender.com/api/analytics/location         200
+
+/fleet-data/api/analytics/search-area https://noida-bus-tracker.onrender.com/api/analytics/search-area 200

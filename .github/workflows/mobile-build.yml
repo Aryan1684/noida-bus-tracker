@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "mobile/**"
+      - "!mobile/app_version.json"
       - "frontend/**"
       - "!frontend/downloads/**"
       - ".github/workflows/mobile-build.yml"
@@ -66,9 +67,49 @@ jobs:
         working-directory: mobile
         run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart
 
-      - name: Build release APK
+      - name: Determine next release version
+        id: version
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          pubspec = Path("mobile/pubspec.yaml").read_text()
+          match = re.search(r"^version: (\d+\.\d+\.\d+)\+(\d+)$", pubspec, re.M)
+          assert match, "Invalid pubspec version"
+          desired = tuple(map(int, match[1].split(".")))
+          number = int(match[2])
+          published = json.loads(Path("frontend/downloads/android.json").read_text())
+          previous = tuple(map(int, published["version"].split(".")))
+          if desired <= previous:
+              desired = (*previous[:2], previous[2]+1)
+              number += 1
+          number = max(number, int(published.get("build_number", 0))+1)
+          version = ".".join(map(str, desired))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"version={version}", file=out)
+              print(f"build_number={number}", file=out)
+          PY
+
+      - name: Build release APK (retry transient SDK failures)
         working-directory: mobile
-        run: flutter build apk --release
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD: ${{ steps.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if flutter build apk --release --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"; then exit 0; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            # Gradle can leave an incomplete NDK directory after a truncated download.
+            if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+              for ndk in "$ANDROID_HOME"/ndk/*; do
+                if [ -d "$ndk" ] && [ ! -f "$ndk/source.properties" ]; then rm -rf "$ndk"; fi
+              done
+            fi
+            sleep 15
+          done
 
       - name: Verify packaged fleet assets and APK size
         run: |
@@ -87,15 +128,81 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish APK to stable GitHub Release
+      - name: Publish direct website APK and version manifest
+        id: publish
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          BYTES="$(stat -c %s "$APK")"
+          test "$BYTES" -lt 95000000
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          export BYTES SHA256
+          for attempt in 1 2 3; do
+            git fetch origin main
+            # Backend-only changes need not cancel a valid app build.
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile frontend .github/workflows/mobile-build.yml ':!mobile/app_version.json' ':!frontend/downloads'; then
+              echo "App or web inputs changed; the newer build must publish instead."
+              exit 0
+            fi
+            PUBLISH="$(mktemp -d)"
+            export PUBLISH
+            git worktree add --detach "$PUBLISH" origin/main
+            mkdir -p "$PUBLISH/frontend/downloads"
+            cp "$APK" "$PUBLISH/frontend/downloads/noida-bus-tracker.apk"
+            if ! python3 - <<'PY'
+          import json, os, re, sys
+          from pathlib import Path
+          root = Path(os.environ["PUBLISH"])
+          version = os.environ["VERSION"]
+          number = int(os.environ["BUILD_NUMBER"])
+          path = root / "frontend/downloads/android.json"
+          previous = json.loads(path.read_text())
+          key = lambda v: tuple(map(int, v.split(".")))
+          if key(previous["version"]) >= key(version) or int(previous.get("build_number", 0)) >= number:
+              sys.exit(2)
+          release = {"version":version,"build_number":number,"bytes":int(os.environ["BYTES"]),"sha256":os.environ["SHA256"]}
+          path.write_text(json.dumps(release, indent=2)+"\n")
+          pubspec = root / "mobile/pubspec.yaml"
+          pubspec.write_text(re.sub(r"^version: .+$", f"version: {version}+{number}", pubspec.read_text(), count=1, flags=re.M))
+          policy_path = root / "mobile/app_version.json"
+          policy = json.loads(policy_path.read_text())
+          policy.update(latest_version=version, download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy_path.write_text(json.dumps(policy, indent=2)+"\n")
+          PY
+            then
+              git worktree remove --force "$PUBLISH"
+              echo "Publication rejected: release version/build is not newer."
+              exit 1
+            fi
+            (
+              cd "$PUBLISH"
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add -f frontend/downloads/noida-bus-tracker.apk frontend/downloads/android.json mobile/app_version.json mobile/pubspec.yaml
+              test "$(git cat-file -s :frontend/downloads/noida-bus-tracker.apk)" = "$BYTES"
+              git commit -m "Publish Android beta $VERSION to website"
+              git push origin HEAD:main
+            ) && { echo "published=true" >> "$GITHUB_OUTPUT"; git worktree remove --force "$PUBLISH"; exit 0; }
+            git worktree remove --force "$PUBLISH"
+            sleep 5
+          done
+          exit 1
+
+      - name: Publish APK to stable GitHub Release
+        if: steps.publish.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           APK="mobile/build/app/outputs/flutter-apk/app-release.apk"
           RELEASE_APK="mobile/build/app/outputs/flutter-apk/noida-bus-tracker.apk"
           cp "$APK" "$RELEASE_APK"
-          VERSION="$(sed -n 's/^version: *\([^+]*\)+.*/\1/p' mobile/pubspec.yaml)"
+
           NOTES="App version: $VERSION
 
           Latest Android APK for Noida Bus Tracker. Download noida-bus-tracker.apk and install it to update the app."
@@ -115,43 +222,3 @@ jobs:
             gh release create mobile-latest "$RELEASE_APK" --title "Noida Bus Tracker for Android" --notes "$NOTES"
           fi
 
-      - name: Publish direct website APK and version manifest
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
-          VERSION="$(awk '/^version:/{split($2,a,"+");print a[1]}' mobile/pubspec.yaml)"
-          BYTES="$(stat -c %s "$APK")"
-          test "$BYTES" -lt 95000000
-          git fetch origin main
-          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
-            echo "Main advanced while building; the newer build should publish instead."
-            exit 0
-          fi
-          PUBLISH="$(mktemp -d)"
-          git worktree add --detach "$PUBLISH" origin/main
-          mkdir -p "$PUBLISH/frontend/downloads"
-          cp "$APK" "$PUBLISH/frontend/downloads/noida-bus-tracker.apk"
-          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
-          export VERSION BYTES SHA256 PUBLISH
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          root = Path(os.environ["PUBLISH"])
-          version = os.environ["VERSION"]
-          release = {"version": version, "bytes": int(os.environ["BYTES"]), "sha256": os.environ["SHA256"]}
-          (root / "frontend/downloads/android.json").write_text(json.dumps(release, indent=2) + "\n")
-          policy_path = root / "mobile/app_version.json"
-          policy = json.loads(policy_path.read_text())
-          policy.update(latest_version=version, message="Public Android beta: animated transit loading, background GPS history and progressive predictions.", download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
-          policy_path.write_text(json.dumps(policy, indent=2) + "\n")
-          PY
-          cd "$PUBLISH"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f frontend/downloads/noida-bus-tracker.apk frontend/downloads/android.json mobile/app_version.json
-          test "$(git cat-file -s :frontend/downloads/noida-bus-tracker.apk)" = "$BYTES"
-          if git diff --cached --quiet; then exit 0; fi
-          git commit -m "Publish Android beta $VERSION to website"
-          git push origin HEAD:main

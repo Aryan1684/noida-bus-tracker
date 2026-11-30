@@ -1134,7 +1134,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
 }
 
- Future<void> _pick(dynamic x)async{await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
+ Future<void> _recordSearchArea(double lat,double lon) async {
+  if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
+  double cell(double v)=>(v/.05).round()*5/100;
+  try {
+    await http.post(Uri.parse(api+'/api/analytics/search-area'),
+      headers: {'Content-Type':'application/json'},
+      body:jsonEncode({'latitude':cell(lat),'longitude':cell(lon),'source':'android'})).timeout(const Duration(seconds:5));
+  } catch (_) {}
+ }
+ Future<void> _pick(dynamic x)async{await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
  void _tap(TapPosition _,LatLng p){
   if(movePin){
     _set(p,'Selected map location',true);

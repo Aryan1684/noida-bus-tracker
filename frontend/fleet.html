@@ -11,11 +11,11 @@
   <link rel="manifest" href="manifest.json">
   <script src="site-status.js"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-  <link rel="stylesheet" href="fleet-map.css">
+  <link rel="stylesheet" href="fleet-map.css?v=2">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="fleet-routes.js"></script>
-  <script defer src="analytics.js?v=6"></script>
-  <script type="module" src="fleet-map.mjs"></script>
+  <script defer src="analytics.js?v=8"></script>
+  <script type="module" src="fleet-map.mjs?v=2"></script>
 <link rel="stylesheet" href="departure.css">
 </head>
 <body class="view-fleet">
@@ -66,6 +66,7 @@
           <button id="zoomIn" title="Zoom in" aria-label="Zoom in">+</button><button id="zoomOut" title="Zoom out" aria-label="Zoom out">−</button>
         </div>
         <div class="tool-group"><button id="fit" title="Show all buses" aria-label="Show all buses"><svg><use href="#i-fit"/></svg></button><button id="mapLocateBtn" title="My location" aria-label="My location"><svg><use href="#i-locate"/></svg></button></div>
+        <fieldset class="fleet-area-opt-in"><legend>Optional analytics</legend><label><input type="checkbox" data-demand-consent> Share broad area (~5 km) when using My location</label> <a href="privacy.html#area-analytics">Privacy</a></fieldset>
         <fieldset id="layers" hidden><legend>Map layers</legend><label><input type="checkbox" value="routes" checked>Route corridors</label><label><input type="checkbox" value="stops" checked>Mapped stops</label><label><input type="checkbox" value="buses" checked>Electric buses</label></fieldset>
       </div>
       <div id="mapNotice" class="map-notice" role="status" hidden></div>
