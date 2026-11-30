@@ -66,6 +66,13 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
+ bool shareGpsArea = false;
+ static const _gpsAreaPreference = 'consented_broad_gps_area_v2';
+ Future<void> _setGpsAreaSharing(bool enabled) async {
+   if (!mounted) return;
+   setState(() => shareGpsArea = enabled);
+   await (await SharedPreferences.getInstance()).setBool(_gpsAreaPreference, enabled);
+ }
  late String analyticsSessionId;
  String analyticsAppVersion='1.1.0';
  Map<String,Object> analyticsDeviceMetadata={};
@@ -106,6 +113,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     favs = (prefs.getStringList('favs') ?? []).toSet();
     dontShowNotice = prefs.getBool('dont_show_notice') ?? false;
     nearbyAlerts = prefs.getBool('nearby_alerts') ?? false;
+    shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
   });
 
   if (!dontShowNotice) {
@@ -809,9 +817,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         timeLimit: Duration(seconds: 15),
       ),
     );
-    await _analytics('current_location_used');
+    if (!mounted) return;
+    unawaited(_analytics('current_location_used'));
+    unawaited(_shareDemandFromFix(position.latitude, position.longitude));
     await _set(LatLng(position.latitude, position.longitude), 'Current location', true);
-    if (mounted) unawaited(_shareDemandFromFix(position.latitude, position.longitude));
   } on TimeoutException {
     if (mounted) {
       setState(() { locationLabel = 'GPS fix timed out'; error = 'Try again outdoors or check GPS.'; });
@@ -1265,85 +1274,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
 
  Future<void> _shareDemandFromFix(double lat, double lon) async {
+  // No extra dialog or notification: use an explicit saved preference.
+  if (!mounted || !shareGpsArea || _wasBackgrounded || !lat.isFinite ||
+      !lon.isFinite || lat.abs()>90 || lon.abs()>180) return;
   try {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Help improve bus coverage'),
-        content: const Text('Share only your broad area (about 5 km) with admin analytics? Counts from 1 upward may be shown on the area map. This is optional and does not affect bus tracking.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Share area')),
-        ],
-      ),
-    );
     final visitor = analyticsVisitorId;
-    if (accepted != true || !mounted || visitor == null || visitor.isEmpty) return;
-    double cell(double v) => (v / 0.05).round() * 0.05;
+    if (visitor == null || visitor.isEmpty) return;
+    double cell(double v) => (v / .05).round() * 5 / 100;
+    final headers = await _appHeaders({'Content-Type': 'application/json'});
+    if (!mounted || !shareGpsArea || _wasBackgrounded) return;
     await http.post(Uri.parse(api + '/api/analytics/location-demand'),
-      headers: await _appHeaders({'Content-Type': 'application/json'}),
+      headers: headers,
       body: jsonEncode({'latitude': cell(lat), 'longitude': cell(lon),
         'visitor_id': visitor, 'source': 'android', 'consent': true}),
     ).timeout(const Duration(seconds: 10));
   } catch (_) {}
- }
-
- Future<void> _shareApproximateLocation() async {
-  final accepted = await showDialog<bool>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: const Text('Help improve this area'),
-      content: const Text(
-        'Share your current location once? The app sends coordinates to the tracker backend, which rounds them to an approximate area. Admin analytics only shows aggregated areas with at least 3 unique visitor identifiers. This is optional and is not required to track buses.',
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Not now')),
-        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Share area')),
-      ],
-    ),
-  );
-  if (accepted != true || !mounted) return;
-
-  try {
-    await _initAnalytics();
-    if (!await Geolocator.isLocationServiceEnabled()) {
-      _info('Turn on Location/GPS before sharing an approximate area.');
-      return;
-    }
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-    if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-      _info('Location permission was not granted. You can still use the tracker without sharing an area.');
-      return;
-    }
-    final position = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.low,
-        timeLimit: Duration(seconds: 12),
-      ),
-    );
-    final response = await http.post(
-      Uri.parse(api + '/api/analytics/location'),
-      headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
-      body: jsonEncode({
-        'latitude': position.latitude,
-        'longitude': position.longitude,
-        'path': '/mobile',
-        'session_id': analyticsSessionId,
-        'visitor_id': analyticsVisitorId,
-        'source': 'android',
-      }),
-    ).timeout(const Duration(seconds: 12));
-    final data = jsonDecode(response.body);
-    if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
-      throw Exception('Area sharing failed');
-    }
-    if (mounted) _info('Thanks. Your location was rounded into an approximate area for aggregate demand analytics.');
-  } catch (_) {
-    if (mounted) _info('Could not share the approximate area right now. You can continue using the tracker without it.');
-  }
  }
 
  Future<void> _feedback() async {
@@ -1459,6 +1404,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   var currentDark = widget.dark;
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
+  var areaEnabled = shareGpsArea;
 
   showModalBottomSheet<void>(
     context: context,
@@ -1537,13 +1483,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     _feedback();
                   },
                 ),
-                ListTile(
-                  leading: const Icon(Icons.location_searching_outlined),
-                  title: const Text('Help improve this area'),
-                  subtitle: const Text('Optional one-time approximate location share'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _shareApproximateLocation();
+                SwitchListTile(
+                  secondary: const Icon(Icons.location_searching_outlined),
+                  title: const Text('Share approximate GPS area'),
+                  subtitle: const Text('Optional: share a broad ~5 km area for coverage analytics when using current location. No background location tracking.'),
+                  value: areaEnabled,
+                  onChanged: (value) async {
+                    setSheetState(() => areaEnabled = value);
+                    await _setGpsAreaSharing(value);
                   },
                 ),
                 ListTile(
@@ -1773,6 +1720,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   : const Icon(Icons.my_location_rounded),
               label: Text(locating ? 'Finding your location…' : 'Use current location'),
             ),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: shareGpsArea,
+            title: const Text('Share broad GPS area for bus coverage (optional)', style: TextStyle(fontSize: 12)),
+            subtitle: const Text('About 5 km, only when you use current location.', style: TextStyle(fontSize: 11)),
+            onChanged: locating ? null : (value) => _setGpsAreaSharing(value == true),
           ),
           if (permissionBlocked)
             Padding(
