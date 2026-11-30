@@ -6,6 +6,18 @@ let busMarkers = [];
 let selectedBusId = null;
 let followedBusId = null;
 let refreshInterval = null;
+let enrichmentTimer = null;
+let enrichmentAttempts = 0;
+function scheduleEnrichmentRefresh(pending, location, radius) {
+    clearTimeout(enrichmentTimer);
+    if (!pending || enrichmentAttempts >= 12) return;
+    enrichmentTimer = setTimeout(() => {
+        if (document.hidden || !confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
+        if (isLoading) { scheduleEnrichmentRefresh(true, location, radius); return; }
+        enrichmentAttempts++;
+        loadNearbyBuses(confirmedLocation, true, true);
+    }, 5000);
+}
 const busMarkerAnimations = new Map();
 const BUS_MARKER_ANIMATION_MS = 4200;
 let isLoading = false;
@@ -646,18 +658,19 @@ async function refreshBuses() {
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-    try {
-        return await fetch(resource, { ...options, signal: controller.signal });
-    } finally {
-        window.clearTimeout(timer);
+    // Keep the deadline active while the caller reads the response body.
+    if (typeof AbortSignal.timeout === "function") {
+        return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
     }
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(resource, { ...options, signal: controller.signal });
 }
 
 async function loadNearbyBuses(
     location,
-    automaticRefresh = false
+    automaticRefresh = false,
+    enrichmentOnly = false
 ) {
     if (
         !location ||
@@ -667,6 +680,8 @@ async function loadNearbyBuses(
     }
 
     isLoading = true;
+    clearTimeout(enrichmentTimer);
+    if (!enrichmentOnly) enrichmentAttempts = 0;
 
     const radius =
         document.getElementById(
@@ -712,7 +727,7 @@ async function loadNearbyBuses(
             if (response.status === 503) {
                 const body = await response.clone().json().catch(() => null);
                 if (body && body.maintenance === true) {
-                    location.replace("./maintenance.html");
+                    window.location.replace("./maintenance.html");
                     return;
                 }
             }
@@ -731,7 +746,7 @@ async function loadNearbyBuses(
             if (fallbackResponse.status === 503) {
                 const body = await fallbackResponse.clone().json().catch(() => null);
                 if (body && body.maintenance === true) {
-                    location.replace("./maintenance.html");
+                    window.location.replace("./maintenance.html");
                     return;
                 }
             }
@@ -760,7 +775,8 @@ async function loadNearbyBuses(
                 }),
                 count: 0,
                 total_buses: allBuses.length,
-                fallback: true
+                fallback: true,
+                enrichment_pending: fallbackData.enrichment_pending === true
             };
             data.count = data.buses.length;
             console.warn("Using client-side nearby filtering fallback.", {total: data.total_buses, nearby: data.count});
@@ -768,7 +784,9 @@ async function loadNearbyBuses(
         const { eligibleBus } = await import("./fleet-motion.mjs");
         data.buses = (data.buses || []).filter(eligibleBus);
         data.count = data.buses.length;
+        if (!confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
         displayBuses(data.buses);
+        scheduleEnrichmentRefresh(data.buses.some(bus => bus.enrichment_status === "pending"), location, radius);
 
         updateLastRefreshed();
 
@@ -784,7 +802,7 @@ async function loadNearbyBuses(
             );
         } else {
             updateLocationMessage(
-                `${data.count} electric buses found within ${radius} km.`
+                `${data.count} electric buses found within ${radius} km.` + (data.buses.some(bus => bus.enrichment_status === "pending") ? " Route and ML estimates are updating…" : "")
             );
         }
 
@@ -794,6 +812,10 @@ async function loadNearbyBuses(
             error
         );
 
+        if (enrichmentOnly) {
+            scheduleEnrichmentRefresh(true, location, radius);
+            return;
+        }
         const busList =
             document.getElementById(
                 "busList"
@@ -801,7 +823,7 @@ async function loadNearbyBuses(
 
         if (
             automaticRefresh &&
-            busList.children.length > 0
+            currentBuses.length > 0
         ) {
             document.getElementById(
                 "lastRefreshed"
@@ -812,7 +834,7 @@ async function loadNearbyBuses(
                 "Unable to refresh bus data. Showing the previous results."
             );
         } else {
-            const message = error.name === "AbortError"
+            const message = ["AbortError", "TimeoutError"].includes(error.name)
                 ? "The bus server is waking up or taking longer than usual. Please tap Try again."
                 : error.message === "BUS_DATA_WARMING"
                 ? "Bus data is warming up after a restart. Please retry in a few seconds."
@@ -852,6 +874,7 @@ function displayBuses(buses) {
         return compareBusRanking(a, b);
     });
 
+    window.noidaMergeServerHistory?.(buses);
     currentBuses = buses.slice();
     busCount.textContent = buses.length + " buses";
     hideAllStates();
@@ -1117,7 +1140,7 @@ function createBusCard(bus, rankIndex = 0) {
     const historyHtml = Number.isFinite(historyCount) && historyCount > 0
         ? "<span class='bus-meta'>History " + Math.round(historyCount) + " recent points</span>"
         : "";
-    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(etaLabel) + "</p>";
+    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? "Route and ML estimates updating…" : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : "");
 
     card.innerHTML =
         "<div class='bus-card-top'>" +
@@ -1965,15 +1988,7 @@ async function resolveSelectedBusPlace(bus) {
 }
 
 function getLocalSpeedHistoryForBus(busId) {
-    if (!busId) return [];
-    try {
-        const raw = localStorage.getItem("noidaBusFeatureHistory");
-        const parsed = raw ? JSON.parse(raw) : {};
-        const entries = parsed && parsed[String(busId)];
-        return Array.isArray(entries) ? entries : [];
-    } catch (_) {
-        return [];
-    }
+    return window.noidaGetServerHistory?.(busId) || [];
 }
 
 function renderSelectedBusSpeedChart(bus) {
@@ -1986,9 +2001,10 @@ function renderSelectedBusSpeedChart(bus) {
         return;
     }
     if (window.NoidaBusSpeedChart && typeof window.NoidaBusSpeedChart.mount === "function") {
+        const chartBus = Array.isArray(bus.speed_history) && bus.history_window_minutes ? {...bus, prediction_history: [], speed: null} : bus;
         window.NoidaBusSpeedChart.mount(
             mountNode,
-            bus,
+            chartBus,
             getLocalSpeedHistoryForBus(bus.bus_id),
             positionSelectedBusPanel
         );

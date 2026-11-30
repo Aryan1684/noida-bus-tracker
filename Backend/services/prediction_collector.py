@@ -2,7 +2,8 @@ import os
 import threading
 import time
 
-from services.gps_service import refresh_noida_electric_buses
+from services.gps_service import refresh_noida_electric_buses, capture_live_snapshot, get_direct_bus_histories, merge_persisted_history
+from services.history_config import GPS_HISTORY_SECONDS
 
 INTERVAL_SECONDS = max(30, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "60")))
 FORECAST_TRAIN_CHECK_SECONDS = max(300, int(os.getenv("FORECAST_TRAIN_CHECK_SECONDS", "300")))
@@ -11,39 +12,79 @@ _stop_event = threading.Event()
 _training_stop_event = threading.Event()
 _thread = None
 _training_thread = None
+_history_thread = None
+_processing_thread = None
+_snapshot_ready = threading.Event()
+_snapshot_lock = threading.Lock()
+_latest_capture = None
 
 
-def _run():
-    print("Live GPS collector thread started", flush=True)
-
+def _run(enrich=None):
+    global _latest_capture
     while not _stop_event.is_set():
-        started = time.time()
-
+        started = time.monotonic()
         try:
-            print("GPS snapshot collector fetching live feed", flush=True)
-            buses = refresh_noida_electric_buses()
-            print(f"GPS snapshot collector refreshed {len(buses)} buses", flush=True)
+            captured = capture_live_snapshot()
+            with _snapshot_lock:
+                _latest_capture = captured
+                _snapshot_ready.set()
         except Exception as error:
-            print(f"Live GPS collector error: {error}", flush=True)
+            print(f"GPS capture failed: {type(error).__name__}", flush=True)
+        _stop_event.wait(max(1, INTERVAL_SECONDS - (time.monotonic() - started)))
 
-        # Run even if the feed failed or no vehicles were returned.
+
+def _run_processing(enrich):
+    while not _stop_event.is_set():
+        if not _snapshot_ready.wait(timeout=1):
+            continue
+        with _snapshot_lock:
+            captured = _latest_capture
+            _snapshot_ready.clear()
+        if captured is None:
+            continue
         try:
-            from services.ml_prediction_service import cleanup_expired_positions
-            cleanup_expired_positions()
+            refresh_noida_electric_buses(enrich=enrich, captured=captured)
         except Exception as error:
-            print(f"GPS history cleanup failed: {type(error).__name__}", flush=True)
+            print(f"GPS enrichment failed: {type(error).__name__}", flush=True)
 
-        elapsed = time.time() - started
-        _stop_event.wait(max(1, INTERVAL_SECONDS - elapsed))
 
-    print("Prediction collector thread stopped", flush=True)
+def _run_history_sync():
+    from services.ml_prediction_service import record_positions, load_histories
+    committed = set()
+    hydrated = False
+    while not _stop_event.is_set():
+        try:
+            if not hydrated:
+                merge_persisted_history(load_histories())
+                hydrated = True
+        except Exception as error:
+            print(f"GPS history hydration failed: {type(error).__name__}", flush=True)
+        try:
+            cutoff = time.time() - GPS_HISTORY_SECONDS
+            committed = {key for key in committed if key[1] >= cutoff}
+            pending = []
+            keys = set()
+            for bus_id, points in get_direct_bus_histories().items():
+                for point in points:
+                    if not point.get("source_timestamp"):
+                        continue
+                    key = (bus_id, point["time"])
+                    if key not in committed:
+                        pending.append({**point, "bus_id": bus_id, "timestamp": point["source_timestamp"]})
+                        keys.add(key)
+            record_positions(pending, cleanup=True)
+            committed.update(keys)
+        except Exception as error:
+            print(f"GPS history persistence failed: {type(error).__name__}", flush=True)
+        _stop_event.wait(30)
 
 
 def _run_forecast_training():
     print("Forecast model trainer thread started", flush=True)
     while not _training_stop_event.is_set():
         try:
-            from services.forecast_training_service import train_forecast_model, forecast_model_status
+            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model
+            _load_model()
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
             if not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):
@@ -54,8 +95,8 @@ def _run_forecast_training():
         _training_stop_event.wait(FORECAST_TRAIN_CHECK_SECONDS)
 
 
-def start_collector():
-    global _thread, _training_thread
+def start_collector(enrich=None):
+    global _thread, _training_thread, _processing_thread, _history_thread
 
     _stop_event.clear()
     _training_stop_event.clear()
@@ -63,10 +104,18 @@ def start_collector():
     if not (_thread and _thread.is_alive()):
         _thread = threading.Thread(
             target=_run,
+            args=(enrich,),
             name="live-gps-collector",
             daemon=True,
         )
         _thread.start()
+
+    if not (_processing_thread and _processing_thread.is_alive()):
+        _processing_thread = threading.Thread(target=_run_processing, args=(enrich,), name="gps-enrichment", daemon=True)
+        _processing_thread.start()
+    if not (_history_thread and _history_thread.is_alive()):
+        _history_thread = threading.Thread(target=_run_history_sync, name="gps-history-sync", daemon=True)
+        _history_thread.start()
 
     if not (_training_thread and _training_thread.is_alive()):
         _training_thread = threading.Thread(

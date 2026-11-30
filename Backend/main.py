@@ -10,6 +10,8 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
+from services.validation_service import is_local_electric_bus
 
 from dotenv import load_dotenv
 
@@ -22,7 +24,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
 
-from services.history_config import GPS_HISTORY_MINUTES, GPS_HISTORY_SECONDS
 from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
@@ -259,7 +260,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 
 @app.on_event("startup")
 def startup_live_gps_collector():
-    start_collector()
+    start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
 
 
@@ -855,36 +856,59 @@ def admin_ingestion(
     return get_ingestion_stats()
 
 def get_processed_buses():
+    # The background collector owns upstream fetching and database work.
+    # Public requests must not block on a database outage or concurrent refresh.
     snapshot = get_direct_snapshot_status()
     if snapshot["state"] == "empty":
         return []
+    direct = get_cached_direct_live_buses()
+    if direct:
+        processed_by_id = {
+            bus["bus_id"]: bus for bus in get_noida_electric_buses()
+            if is_local_electric_bus(bus) and bus.get("bus_id")
+        }
+        result = []
+        for raw in direct:
+            if not is_local_electric_bus(raw):
+                continue
+            processed = processed_by_id.get(raw["bus_id"])
+            # Enrichment must refer to the same GPS fix, never replace newer live coordinates.
+            if (processed and not raw.get("snapshot_stale")
+                and processed.get("timestamp") == raw.get("timestamp")
+                and processed.get("latitude") == raw.get("latitude")
+                and processed.get("longitude") == raw.get("longitude")):
+                bus = {**raw, **processed}
+                for key in ("bus_id", "depot_name", "fuel_type", "latitude", "longitude",
+                            "timestamp", "source_timestamp", "gps_age_seconds", "snapshot_age_seconds",
+                            "snapshot_stale", "is_stale"):
+                    if key in raw:
+                        bus[key] = raw[key]
+                bus["data_stale"] = bool(raw.get("data_stale") or raw.get("is_stale") or processed.get("data_stale"))
+                bus["enrichment_status"] = processed.get("enrichment_status", "unavailable")
+                if bus["data_stale"]:
+                    bus["forecast_3m"] = None
+                    bus["forecast_3m_available"] = False
+                    bus["prediction_applied"] = False
+                result.append(bus)
+            else:
+                result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
+        histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
+        for bus in result:
+            points = histories.get(bus["bus_id"], [])
+            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for point in points]
+            bus["history_window_minutes"] = GPS_HISTORY_MINUTES
+            bus["history_points_used"] = len(points)
+        return result
 
-    processed = get_noida_electric_buses()
-    direct_buses = get_cached_direct_live_buses()
-    if snapshot["state"] not in {"warming", "expired"} and processed:
-        return processed
-
-    if snapshot["state"] in {"warming", "expired"} or not (processed or direct_buses):
-        try:
-            buses = refresh_noida_electric_buses()
-        except Exception as error:
-            print(f"Live GPS pipeline refresh failed: {error}", flush=True)
-            buses = get_noida_electric_buses() or get_cached_direct_live_buses()
-
-        if buses:
-            return buses
-
-        snapshot = get_direct_snapshot_status()
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": snapshot["state"],
-                "message": "Live bus data is temporarily unavailable. Please retry shortly.",
-                "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
-            },
-        )
-
-    return processed or direct_buses
+    raise HTTPException(
+        status_code=503,
+        detail={
+            "code": snapshot["state"],
+            "message": "Live bus data is temporarily unavailable. Please retry shortly.",
+            "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
+        },
+        headers={"Retry-After": "5"},
+    )
 
 
 @app.get("/api/buses")
@@ -894,6 +918,7 @@ def get_buses():
     return {
         "count": len(buses),
         "feed_state": get_direct_snapshot_status()["state"],
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in buses),
         "buses": buses
     }
 
@@ -919,42 +944,16 @@ def _recent_bus_history(bus, stored_history):
     history = []
     for point in stored_history or []:
         try:
-            point_time = float(point.get("time"))
-            point_lat = float(point.get("latitude"))
-            point_lon = float(point.get("longitude"))
-            point_speed = max(0.0, float(point.get("speed") or 0.0))
-        except (TypeError, ValueError, AttributeError):
+            point_time = float(point["time"])
+            point_lat = float(point["latitude"])
+            point_lon = float(point["longitude"])
+            point_speed = float(point["speed"])
+        except (TypeError, ValueError, KeyError):
             continue
-
-        if not all(math.isfinite(value) for value in (point_time, point_lat, point_lon, point_speed)):
-            continue
-        if not (-90 <= point_lat <= 90 and -180 <= point_lon <= 180):
-            continue
-        if sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 5:
-            history.append({
-                "time": point_time,
-                "latitude": point_lat,
-                "longitude": point_lon,
-                "speed": point_speed,
-            })
-
-    history.sort(key=lambda point: point["time"])
-    current_fix_time = sample_time - age_seconds if age_seconds is not None else None
-    current_point = {
-        "time": current_fix_time if current_fix_time is not None else sample_time,
-        "latitude": latitude,
-        "longitude": longitude,
-        "speed": speed,
-    }
-
-    if not history:
-        history.append(current_point)
-    elif current_fix_time is not None and current_fix_time > history[-1]["time"] + 1:
-        history.append(current_point)
-    elif current_fix_time is not None and abs(current_fix_time - history[-1]["time"]) <= 1:
-        history[-1] = current_point
-
-    return history, sample_time
+        if (sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 120
+            and -90 <= point_lat <= 90 and -180 <= point_lon <= 180 and 0 <= point_speed <= 120):
+            history.append({"time": point_time, "latitude": point_lat, "longitude": point_lon, "speed": point_speed})
+    return sorted(history, key=lambda point: point["time"]), sample_time
 
 
 def _set_eta_estimate(bus, history):
@@ -1058,29 +1057,15 @@ def _enrich_nearby_buses_with_history(buses):
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
     histories = get_direct_bus_histories(bus_ids)
-    try:
-        from services.ml_prediction_service import load_histories
-        stored_histories = load_histories(bus_ids)
-        for bus_id, points in stored_histories.items():
-            combined = {}
-            for point in list(histories.get(bus_id, [])) + list(points or []):
-                key = (
-                    round(float(point.get("time", 0)), 1),
-                    round(float(point.get("latitude", 0)), 6),
-                    round(float(point.get("longitude", 0)), 6),
-                )
-                combined[key] = point
-            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))
-    except Exception as error:
-        print(f"Stored GPS history unavailable; using in-memory recent fixes: {error}", flush=True)
-
     for bus in buses:
         bus_id = str(bus.get("bus_id") or "").strip().upper()
-        history, _sample_time = _recent_bus_history(bus, histories.get(bus_id, []))
+        from services.gps_service import _parse_timestamp
+        fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
+        history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time])
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
         bus["speed_history"] = [
-            {"time": round(point["time"], 1), "speed": round(point["speed"], 1)}
+            {"time": point["time"], "speed": point["speed"], "latitude": point["latitude"], "longitude": point["longitude"]}
             for point in history
         ]
 
@@ -1107,10 +1092,11 @@ def _enrich_nearby_buses_with_history(buses):
         bus["last_passed_stop"] = bus.get("last_passed_stop") or bus.get("last_stop")
         bus["likely_next_stop"] = bus.get("likely_next_stop") or bus.get("likely_towards")
         packet_heading = bus["heading"] if bus.get("heading_source") == "gps_packet" else None
-        forecast = predict_three_minute(history, packet_heading=packet_heading)
+        forecast = None if bus.get("data_stale") or bus.get("is_stale") else predict_three_minute(history, packet_heading=packet_heading, cached_only=True)
         bus["forecast_3m"] = forecast
         bus["forecast_3m_available"] = forecast is not None
         _set_eta_estimate(bus, history)
+        bus["enrichment_status"] = "complete"
 
     return buses
 
@@ -1292,11 +1278,11 @@ def get_nearby_buses(
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)
-            bus["prediction_enabled"] = False
+            bus["prediction_enabled"] = bool(bus.get("forecast_3m_available") or bus.get("prediction_available"))
             nearby_buses.append(bus)
 
     nearby_buses.sort(key=lambda bus: bus["distance_km"])
-    nearby_buses = _enrich_nearby_buses_with_history(nearby_buses)
+    # Read already-published background enrichment only: never run ML or SQL here.
 
     return {
         "count": len(nearby_buses),
@@ -1304,7 +1290,8 @@ def get_nearby_buses(
         "feed_state": get_direct_snapshot_status()["state"],
         "radius_km": radius,
         "data_source": "MARGDARSHI",
-        "prediction_enabled": False,
+        "prediction_enabled": any(bus.get("prediction_enabled") for bus in nearby_buses),
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in nearby_buses),
         "buses": nearby_buses
     }
 

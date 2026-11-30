@@ -74,6 +74,10 @@ export function observation(bus, now = Date.now()) {
         depot: String(bus.depot_name).trim(),
         route: bus.route_id || null,
         routePath: bus.route_path_id || null,
+        enrichmentStatus: bus.enrichment_status || null,
+        forecast: bus.forecast_3m_available === true ? bus.forecast_3m : null,
+        eta: bus.eta_label || null,
+        nextStop: bus.likely_next_stop || null,
     };
 }
 

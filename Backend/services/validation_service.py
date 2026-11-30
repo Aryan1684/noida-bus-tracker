@@ -227,12 +227,14 @@ def validate_gps_batch(raw_buses, previous_points=None):
         stages.append("plausible_transition")
 
         normalized = {
+            "depot_name": bus["depot_name"],
+            "fuel_type": bus.get("fuel_type"),
             "bus_id": bus_id,
             "upstream_id": bus.get("bus_id"),
             "latitude": latitude,
             "longitude": longitude,
-            "speed": round(speed, 1),
-            "speed_valid": True,
+            "speed": round(max(0.0, speed), 1) if speed is not None else 0.0,
+            "speed_valid": speed is not None and speed >= 0,
             "gps_heading": bus.get("heading"),
             "timestamp": timestamp,
             "timestamp_status": timestamp_status,

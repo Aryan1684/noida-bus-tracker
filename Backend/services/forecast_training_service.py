@@ -12,7 +12,7 @@ from services.table_security import secure_tracker_table
 from sklearn.ensemble import RandomForestRegressor
 
 from services.ml_prediction_service import DATABASE_URL, _connect
-from services.history_config import GPS_HISTORY_MINUTES, GPS_HISTORY_SECONDS
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 
 MODEL_KEY = "noida_bus_forecast_3m_v1"
 FEATURE_VERSION = 1
@@ -357,9 +357,8 @@ def build_training_samples(histories):
 def _load_training_histories():
     connection = _connect()
     try:
-        now = time.time()
-        cutoff = now - LOOKBACK_SECONDS
-        end = now + 120
+        cutoff = time.time() - LOOKBACK_SECONDS
+        end = time.time() + 120
         if DATABASE_URL:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -530,7 +529,6 @@ def train_forecast_model(force=False):
 
         unique_times = sorted({sample["time"] for sample in samples})
         cutoff = unique_times[max(1, min(int(len(unique_times) * 0.8), len(unique_times) - 1))]
-        # Training targets must precede validation prediction origins.
         training_pool = [sample for sample in samples if sample["time"] < cutoff]
         validation_pool = [sample for sample in samples if sample["origin_time"] >= cutoff]
         training_samples = _even_sample(training_pool, MAX_TRAINING_SAMPLES)
@@ -648,12 +646,13 @@ def _load_model():
         return _model_cache
 
 
-def predict_three_minute(history, packet_heading=None):
+def predict_three_minute(history, packet_heading=None, cached_only=False):
     cleaned = _clean_history(history or [])
     if len(cleaned) < LAG_COUNT + 1:
         return None
 
-    bundle = _load_model()
+    # A cache miss must not block a public bus request on PostgreSQL.
+    bundle = _model_cache if cached_only else _load_model()
     if not bundle:
         return None
 

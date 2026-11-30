@@ -888,6 +888,8 @@ def _group_mobile_versions(rows):
 
 def dashboard(days=30, hours=None):
     rows = _read_rows(days=days, hours=hours)
+    demand = demand_cells_by_platform(rows)
+    rows = [row for row in rows if row["event_name"] != "location_demand"]
     period_label = f"Last {hours} hours" if hours is not None else f"Last {days} days"
     latest_event_at = rows[-1]["event_time"] if rows else None
     series_granularity = "hour" if hours is not None else "week" if days > 60 else "day"
@@ -1110,7 +1112,7 @@ def dashboard(days=30, hours=None):
         "daily": _traffic_series(rows, days=days, hours=hours),
         "hourly": _hourly_counts(rows),
         "location_cells": safe_locations[:100],
-        "demand_cells_by_platform": demand_cells_by_platform(rows),
+        "demand_cells_by_platform": demand,
         "recent_events": recent,
     }
 

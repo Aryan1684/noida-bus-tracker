@@ -568,7 +568,7 @@ async function load() {
             recentTable(analytics.recent_events);
             demandData = analytics.demand_cells_by_platform || {};
             legacyDemandData = analytics.location_cells || [];
-            const demandSelect = document.getElementById("demandPlatform");
+            const demandSelect = document.getElementById('demandPlatform');
             if (demandSelect) demandSelect.onchange = renderSelectedDemand;
             renderSelectedDemand();
 

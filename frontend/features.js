@@ -4,7 +4,7 @@
     var FAVORITES_KEY = "noidaBusFavorites";
     var FAVORITE_PLACES_KEY = "noidaBusFavoritePlaces";
     var ALERT_KEY = "noidaNearbyAlert";
-    var historyLimit = 30 * 60 * 1000;
+    var historyLimit = 45 * 60 * 1000;
     var buses = [];
     var trail = null;
     var playbackTimer = null;
@@ -54,22 +54,8 @@
     }
 
     function savePositions(items) {
-        var data = readHistory();
-        var now = Date.now();
-        (items || []).forEach(function (bus) {
-            if (!bus.bus_id) return;
-            data[bus.bus_id] = data[bus.bus_id] || [];
-            data[bus.bus_id].push({
-                latitude: Number(bus.latitude),
-                longitude: Number(bus.longitude),
-                speed: Number(bus.speed) || 0,
-                time: now
-            });
-            data[bus.bus_id] = data[bus.bus_id].filter(function (p) {
-                return now - p.time <= historyLimit;
-            });
-        });
-        writeHistory(data);
+        // Server supplies genuine GPS timestamps; never treat a page refresh as a fix.
+        if (window.noidaMergeServerHistory) window.noidaMergeServerHistory(items);
     }
 
     function busHistory(id) {
@@ -480,7 +466,7 @@
         if (trail && typeof map !== "undefined") { map.removeLayer(trail); trail = null; }
         var h = busHistory(bus.bus_id);
         if (h.length < 2) {
-            showFeaturePopup("Not enough history", "Keep the tracker open for a couple of refreshes to build a trail for " + escapeHtml(String(bus.bus_id)) + ".");
+            showFeaturePopup("Not enough history", "The GPS feed has not yet supplied enough recent fixes for " + escapeHtml(String(bus.bus_id)) + ".");
             return;
         }
         trail = L.polyline(h.map(function (p) { return [p.latitude, p.longitude]; }), { weight: 5, color: "#0f766e" }).addTo(map);
@@ -781,7 +767,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=26").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=29").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;
