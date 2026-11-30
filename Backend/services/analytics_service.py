@@ -32,6 +32,7 @@ ALLOWED_EVENTS = {
     "refresh",
     "location_used",
     "location_demand",
+    "search_area_demand",
     "place_search",
     "bus_selected",
     "bus_shared",
@@ -436,6 +437,32 @@ def record_location_demand(latitude, longitude, *, visitor_id, source):
                         metadata={"location_mode": "consented_broad_demand_v1"})
 
 
+def record_search_area(latitude, longitude, *, source):
+    if source not in {"web", "android", "installed_app", "ios"} or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        return False
+    # Selected search destination, NOT the visitor's GPS position.
+    # No visitor/session identifiers, search text, device metadata or precise coordinates.
+    lat = round(round(float(latitude) / 0.05) * 0.05, 2)
+    lon = round(round(float(longitude) / 0.05) * 0.05, 2)
+    return _write_event("search_area_demand", source=source, coarse_lat=lat, coarse_lon=lon)
+
+
+def search_cells_by_platform(rows):
+    groups = {"web": Counter(), "app": Counter()}
+    for row in rows:
+        if row.get("event_name") != "search_area_demand" or row.get("visitor_id") or row.get("session_id"):
+            continue
+        source = row.get("source")
+        platform = "web" if source == "web" else "app" if source in {"android", "installed_app", "ios"} else None
+        if platform is None or row.get("coarse_lat") is None or row.get("coarse_lon") is None:
+            continue
+        groups[platform][(float(row["coarse_lat"]), float(row["coarse_lon"]))] += 1
+    return {platform: [
+        {"latitude": lat, "longitude": lon, "shares": count}
+        for (lat, lon), count in sorted(cells.items(), key=lambda item: (-item[1], item[0]))
+    ] for platform, cells in groups.items()}
+
+
 def demand_cells_by_platform(rows):
     groups = {"web": defaultdict(set), "app": defaultdict(set)}
     for row in rows:
@@ -768,7 +795,7 @@ def _mobile_distribution(rows, field):
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
-        if str(row.get("source") or "").strip().lower() == "android" and row.get("event_name") != "location_demand"
+        if str(row.get("source") or "").strip().lower() == "android" and row.get("event_name") not in {"location_demand", "search_area_demand"}
     ]
     first_opens = _read_mobile_install_rows()
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}
@@ -889,7 +916,8 @@ def _group_mobile_versions(rows):
 def dashboard(days=30, hours=None):
     rows = _read_rows(days=days, hours=hours)
     demand = demand_cells_by_platform(rows)
-    rows = [row for row in rows if row["event_name"] != "location_demand"]
+    search_demand = search_cells_by_platform(rows)
+    rows = [row for row in rows if row["event_name"] not in {"location_demand", "search_area_demand"}]
     period_label = f"Last {hours} hours" if hours is not None else f"Last {days} days"
     latest_event_at = rows[-1]["event_time"] if rows else None
     series_granularity = "hour" if hours is not None else "week" if days > 60 else "day"
@@ -1113,6 +1141,7 @@ def dashboard(days=30, hours=None):
         "hourly": _hourly_counts(rows),
         "location_cells": safe_locations[:100],
         "demand_cells_by_platform": demand,
+        "search_cells_by_platform": search_demand,
         "recent_events": recent,
     }
 

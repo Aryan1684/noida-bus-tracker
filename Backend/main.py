@@ -24,7 +24,7 @@ from services.gps_service import get_cached_direct_live_buses, get_direct_bus_hi
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
-from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
+from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
 from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
 
@@ -597,6 +597,8 @@ class AnalyticsLocation(BaseModel):
 
 @app.post("/api/analytics/event")
 def analytics_event(payload: AnalyticsEvent):
+    if payload.event_name in {"location_demand", "search_area_demand"}:
+        raise HTTPException(status_code=400, detail="Use the dedicated area endpoint")
     accepted = record_event(
         payload.event_name,
         path=payload.path,
@@ -649,6 +651,19 @@ def analytics_location_demand(payload: DemandLocation):
         raise HTTPException(status_code=400, detail="Invalid coordinates")
     return {"success": record_location_demand(payload.latitude, payload.longitude,
         visitor_id=payload.visitor_id, source=payload.source)}
+
+
+class SearchArea(BaseModel):
+    latitude: float
+    longitude: float
+    source: str = Field(max_length=30)
+
+
+@app.post("/api/analytics/search-area")
+def analytics_search_area(payload: SearchArea):
+    if payload.source not in {"web", "android", "installed_app", "ios"} or not (-90 <= payload.latitude <= 90 and -180 <= payload.longitude <= 180):
+        raise HTTPException(status_code=400, detail="Invalid search area")
+    return {"success": record_search_area(payload.latitude, payload.longitude, source=payload.source)}
 
 
 @app.get("/api/admin/analytics")

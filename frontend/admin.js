@@ -161,11 +161,12 @@ function hourlyChart(items) {
 }
 
 let demandData = {};
+let searchDemandData = {};
 let legacyDemandData = [];
 let demandHeat = null;
 function renderSelectedDemand() {
     const mode = document.getElementById("demandPlatform")?.value || "web";
-    demandMap(mode === "legacy" ? legacyDemandData : demandData[mode], mode);
+    demandMap(mode === "legacy" ? legacyDemandData : mode.startsWith("search_") ? searchDemandData[mode.slice(7)] : demandData[mode], mode);
 }
 function demandMap(cells, mode = "legacy") {
     const summary = document.getElementById("heatmapSummary");
@@ -187,6 +188,7 @@ function demandMap(cells, mode = "legacy") {
         const shares = Number(x.shares);
         return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= (mode === "legacy" ? 3 : 1);
     });
+    const metric = mode.startsWith("search_") ? "selected place searches" : "unique consenting identifiers";
     const maxShares = Math.max(1, ...valid.map(x => Number(x.shares)));
     valid.forEach(x => {
         const lat = Number(x.latitude);
@@ -196,21 +198,21 @@ function demandMap(cells, mode = "legacy") {
         points.push([lat, lon]);
         if (mode !== "legacy") {
             const label = shares > 9 ? "9+" : String(shares);
-            L.marker([lat, lon], {icon: L.divIcon({className: "demand-count", html: '<span style="display:grid;place-items:center;background:' + (mode === "web" ? "#2563eb" : "#9333ea") + ';color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;font-weight:bold;box-shadow:0 2px 7px #0005">' + label + '</span>', iconSize: [30,30], iconAnchor: [15,15]})}).bindPopup("Broad area · " + shares + " unique consenting identifiers").addTo(layer);
+            L.marker([lat, lon], {icon: L.divIcon({className: "demand-count", html: '<span style="display:grid;place-items:center;background:' + (mode.endsWith("web") ? "#2563eb" : "#9333ea") + ';color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;font-weight:bold;box-shadow:0 2px 7px #0005">' + label + '</span>', iconSize: [30,30], iconAnchor: [15,15]})}).bindPopup("Broad area · " + shares + " " + metric).addTo(layer);
         }
         if (typeof L.heatLayer !== "function") {
             L.circle([lat, lon], {
                 radius: 350 + Math.min(800, shares * 25),
                 weight: 1,
                 fillOpacity: 0.2 + intensity * 0.3
-            }).bindPopup("Approximate area · " + shares + " consented location shares").addTo(layer);
+            }).bindPopup("Approximate area · " + shares + " " + metric).addTo(layer);
         } else {
             L.circleMarker([lat, lon], {
                 radius: Math.min(18, 5 + Math.sqrt(shares) * 2),
                 weight: 1,
                 fillOpacity: 0.18,
                 opacity: 0.35
-            }).bindPopup("Approximate area · " + shares + " consented location shares").addTo(layer);
+            }).bindPopup("Approximate area · " + shares + " " + metric).addTo(layer);
         }
     });
     if (typeof L.heatLayer === "function" && valid.length) {
@@ -228,9 +230,9 @@ function demandMap(cells, mode = "legacy") {
     }
     if (points.length) {
         map.fitBounds(points, { padding: [20, 20], maxZoom: 13 });
-        if (summary) summary.textContent = valid.length + " high-level areas shown. Stronger hotspots indicate more consented location shares in the selected reporting window.";
+        if (summary) summary.textContent = valid.length + " areas shown · " + metric + " in selected reporting window.";
     } else if (summary) {
-        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : "No consented GPS demand in this reporting window yet.";
+        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : (mode.startsWith("search_") ? "No selected search areas in this reporting window yet." : "No consented GPS demand in this reporting window yet.");
     }
     window.setTimeout(() => map && map.invalidateSize(), 100);
 }
@@ -567,6 +569,7 @@ async function load() {
             tableRows("referrerTable", analytics.referrers, "name");
             recentTable(analytics.recent_events);
             demandData = analytics.demand_cells_by_platform || {};
+            searchDemandData = analytics.search_cells_by_platform || {};
             legacyDemandData = analytics.location_cells || [];
             const demandSelect = document.getElementById('demandPlatform');
             if (demandSelect) demandSelect.onchange = renderSelectedDemand;

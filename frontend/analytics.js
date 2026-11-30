@@ -195,6 +195,17 @@
         }).catch(() => {});
     }
 
+    function recordSearchArea(lat, lon) {
+        // This is a selected destination, not the user's current position.
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
+        const cell = value => Math.round(Math.round(value / 0.05) * 5) / 100;
+        fetch(API + "/api/analytics/search-area", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({latitude: cell(lat), longitude: cell(lon), source: sourceName()}),
+            keepalive: true, cache: "no-store"
+        }).catch(() => {});
+    }
+
     function shareApproximateLocation() {
         if (!navigator.geolocation) {
             alert("Location sharing is not supported by this browser.");
@@ -323,6 +334,7 @@
         track: track,
         shareApproximateLocation: shareApproximateLocation,
         shareDemandFromFix: shareDemandFromFix,
+        recordSearchArea: recordSearchArea,
         getVisitorId: visitorId,
         getSessionId: sessionId
     };

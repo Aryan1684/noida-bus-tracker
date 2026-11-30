@@ -1734,6 +1734,7 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
             const refreshButton = document.getElementById("refreshBtn");
             if (refreshButton) refreshButton.disabled = false;
 
+            window.noidaBusAnalytics?.recordSearchArea(lat, lon);
             updateLocationMessage("Place selected. Finding nearby electric buses...");
             loadNearbyBuses(confirmedLocation);
             startAutoRefresh();
