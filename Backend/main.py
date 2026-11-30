@@ -10,6 +10,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.validation_service import is_local_electric_bus
 
 from dotenv import load_dotenv
@@ -809,7 +810,7 @@ def admin_fleet(
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
-        "prediction_history_points_per_bus": 10,
+        "prediction_history_minutes": GPS_HISTORY_MINUTES,
     }
 
 
@@ -873,6 +874,12 @@ def get_processed_buses():
                 result.append(bus)
             else:
                 result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
+        histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
+        for bus in result:
+            points = histories.get(bus["bus_id"], [])
+            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for point in points]
+            bus["history_window_minutes"] = GPS_HISTORY_MINUTES
+            bus["history_points_used"] = len(points)
         return result
 
     raise HTTPException(
@@ -919,42 +926,16 @@ def _recent_bus_history(bus, stored_history):
     history = []
     for point in stored_history or []:
         try:
-            point_time = float(point.get("time"))
-            point_lat = float(point.get("latitude"))
-            point_lon = float(point.get("longitude"))
-            point_speed = max(0.0, float(point.get("speed") or 0.0))
-        except (TypeError, ValueError, AttributeError):
+            point_time = float(point["time"])
+            point_lat = float(point["latitude"])
+            point_lon = float(point["longitude"])
+            point_speed = float(point["speed"])
+        except (TypeError, ValueError, KeyError):
             continue
-
-        if not all(math.isfinite(value) for value in (point_time, point_lat, point_lon, point_speed)):
-            continue
-        if not (-90 <= point_lat <= 90 and -180 <= point_lon <= 180):
-            continue
-        if sample_time - 1800 <= point_time <= sample_time + 5:
-            history.append({
-                "time": point_time,
-                "latitude": point_lat,
-                "longitude": point_lon,
-                "speed": point_speed,
-            })
-
-    history.sort(key=lambda point: point["time"])
-    current_fix_time = sample_time - age_seconds if age_seconds is not None else None
-    current_point = {
-        "time": current_fix_time if current_fix_time is not None else sample_time,
-        "latitude": latitude,
-        "longitude": longitude,
-        "speed": speed,
-    }
-
-    if not history:
-        history.append(current_point)
-    elif current_fix_time is not None and current_fix_time > history[-1]["time"] + 1:
-        history.append(current_point)
-    elif current_fix_time is not None and abs(current_fix_time - history[-1]["time"]) <= 1:
-        history[-1] = current_point
-
-    return history[-60:], sample_time
+        if (sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 120
+            and -90 <= point_lat <= 90 and -180 <= point_lon <= 180 and 0 <= point_speed <= 120):
+            history.append({"time": point_time, "latitude": point_lat, "longitude": point_lon, "speed": point_speed})
+    return sorted(history, key=lambda point: point["time"]), sample_time
 
 
 def _set_eta_estimate(bus, history):
@@ -1057,27 +1038,16 @@ def _enrich_nearby_buses_with_history(buses):
         return buses
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
-    histories = get_direct_bus_histories(bus_ids, limit=60)
-    # Persisted history is read by the collector, not by public requests.
-    # Merge its already-processed fixes with in-memory raw history where available.
+    histories = get_direct_bus_histories(bus_ids)
     for bus in buses:
         bus_id = str(bus.get("bus_id") or "").strip().upper()
-        combined = {float(point["time"]): point for point in histories.get(bus_id, [])}
-        for point in bus.get("prediction_history") or []:
-            try:
-                stamp = datetime.fromisoformat(str(point["time"]).replace("Z", "+00:00")).timestamp()
-                combined.setdefault(stamp, {**point, "time": stamp})
-            except (ValueError, TypeError, KeyError, OverflowError):
-                continue
-        histories[bus_id] = sorted(combined.values(), key=lambda point: point["time"])[-60:]
-
-    for bus in buses:
-        bus_id = str(bus.get("bus_id") or "").strip().upper()
-        history, _sample_time = _recent_bus_history(bus, histories.get(bus_id, []))
+        from services.gps_service import _parse_timestamp
+        fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
+        history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time])
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
         bus["speed_history"] = [
-            {"time": round(point["time"], 1), "speed": round(point["speed"], 1)}
+            {"time": point["time"], "speed": point["speed"], "latitude": point["latitude"], "longitude": point["longitude"]}
             for point in history
         ]
 

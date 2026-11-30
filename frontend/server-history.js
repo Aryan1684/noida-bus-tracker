@@ -1,80 +1,27 @@
 (function () {
+    const memory = Object.create(null);
     function mergeServerHistory(items) {
-        var data = {};
-        var cutoff = Date.now() - 30 * 60 * 1000;
-
-        try {
-            data = JSON.parse(localStorage.getItem("noidaBusFeatureHistory") || "{}");
-        } catch (_) {}
-
-        (items || []).forEach(function (bus) {
-            if (!bus || !bus.bus_id) return;
-            var speedHistory = Array.isArray(bus.speed_history) ? bus.speed_history : [];
-            var predHistory = Array.isArray(bus.prediction_history) ? bus.prediction_history : [];
-            var existing = Array.isArray(data[bus.bus_id]) ? data[bus.bus_id] : [];
-            var combined = existing.concat(predHistory, speedHistory);
-            if (!combined.length) return;
-
-            var bySecond = {};
-            combined.forEach(function (point) {
-                if (!point) return;
-                var rawTime = point.time;
-                var timeMs = typeof rawTime === "number"
-                    ? (rawTime < 1e12 ? rawTime * 1000 : rawTime)
-                    : (rawTime ? new Date(rawTime).getTime() : NaN);
-                var speed = Number(point.speed);
-                if (!Number.isFinite(timeMs) || timeMs < cutoff) return;
-                if (!Number.isFinite(speed) || speed < 0) return;
-                var bucket = Math.round(timeMs / 5000);
-                var lat = Number(point.latitude);
-                var lon = Number(point.longitude);
-                bySecond[bucket] = {
-                    latitude: Number.isFinite(lat) ? lat : null,
-                    longitude: Number.isFinite(lon) ? lon : null,
-                    speed: speed,
-                    time: timeMs
-                };
-            });
-
-            var merged = Object.keys(bySecond)
-                .map(function (k) { return bySecond[k]; })
-                .sort(function (a, b) { return a.time - b.time; })
-                .slice(-90);
-
-            if (merged.length) {
-                data[bus.bus_id] = merged;
+        const cutoff = Date.now() - 45 * 60000;
+        for (const bus of items || []) {
+            if (!bus || !bus.bus_id) continue;
+            const id = String(bus.bus_id);
+            const byTime = new Map();
+            // Only genuine server history; older browser refresh samples are untrusted.
+            for (const point of [...(memory[id] || []), ...(bus.speed_history || [])]) {
+                const time = typeof point.time === "number" ? (point.time < 1e12 ? point.time * 1000 : point.time) : Date.parse(point.time);
+                if (point.speed == null || point.latitude == null || point.longitude == null) continue;
+                const speed = Number(point.speed), latitude = Number(point.latitude), longitude = Number(point.longitude);
+                if (!Number.isFinite(time) || time < cutoff || time > Date.now() + 120000 || !Number.isFinite(speed) || speed < 0 || speed > 120 || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude)>90 || Math.abs(longitude)>180) continue;
+                byTime.set(time, {time, speed, latitude, longitude});
             }
-        });
-
-        try {
-            localStorage.setItem("noidaBusFeatureHistory", JSON.stringify(data));
-        } catch (_) {}
+            memory[id] = [...byTime.values()].sort((a,b)=>a.time-b.time);
+        }
+        for (const id of Object.keys(memory)) {
+            memory[id] = memory[id].filter(p=>p.time>=cutoff);
+            if (!memory[id].length) delete memory[id];
+        }
+        try { localStorage.setItem("noidaBusFeatureHistory", JSON.stringify(memory)); } catch (_) {}
     }
-
-    function bind() {
-        if (typeof window.displayBuses !== "function") return;
-
-        var original = window.displayBuses;
-        if (original.__serverHistoryWrapped) return;
-
-        var wrapped = function (items) {
-            mergeServerHistory(items);
-            return original.apply(this, arguments);
-        };
-
-        wrapped.__serverHistoryWrapped = true;
-        window.displayBuses = wrapped;
-    }
-
-    function start() {
-        bind();
-        setTimeout(bind, 100);
-        setTimeout(bind, 500);
-    }
-
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", start, {once: true});
-    } else {
-        start();
-    }
+    window.noidaMergeServerHistory = mergeServerHistory;
+    window.noidaGetServerHistory = id => (memory[String(id)] || []).slice();
 })();

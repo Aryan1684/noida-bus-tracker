@@ -71,7 +71,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool _wasBackgrounded=false;
  Timer? enrichmentTimer;
  int enrichmentAttempts=0;
- final Map<String,String> lastHistoryFix={};
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
@@ -888,13 +887,29 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final lon = double.tryParse(bus['longitude']?.toString() ?? '');
       if (id == null || lat == null || lon == null) continue;
 
-      final fix = "${bus['source_timestamp'] ?? bus['timestamp']}:$lat:$lon";
-      if (lastHistoryFix[id]==fix) continue;
-      lastHistoryFix[id]=fix;
-      history.putIfAbsent(id, () => []).add(LatLng(lat, lon));
-      historyTimes.putIfAbsent(id, () => []).add(DateTime.now());
-      if (history[id]!.length > 30) history[id]!.removeAt(0);
-      if (historyTimes[id]!.length > 30) historyTimes[id]!.removeAt(0);
+      final samples = <int,LatLng>{};
+      final existingPoints=history[id]??[];
+      final existingTimes=historyTimes[id]??[];
+      final cutoff=DateTime.now().subtract(const Duration(minutes:45)).millisecondsSinceEpoch;
+      for(var i=0;i<existingPoints.length&&i<existingTimes.length;i++){
+        final ms=existingTimes[i].millisecondsSinceEpoch;
+        if(ms>=cutoff)samples[ms]=existingPoints[i];
+      }
+      final server=bus['speed_history'];
+      if(server is List){
+        for(final point in server){
+          if(point is! Map)continue;
+          final stamp=double.tryParse(point['time']?.toString()??'');
+          final plat=double.tryParse(point['latitude']?.toString()??'');
+          final plon=double.tryParse(point['longitude']?.toString()??'');
+          if(stamp==null||!stamp.isFinite||plat==null||plon==null||!plat.isFinite||!plon.isFinite||plat.abs()>90||plon.abs()>180)continue;
+          final ms=(stamp*1000).round();
+          if(ms>=cutoff&&ms<=DateTime.now().millisecondsSinceEpoch+120000)samples[ms]=LatLng(plat,plon);
+        }
+      }
+      final times=samples.keys.toList()..sort();
+      history[id]=times.map((t)=>samples[t]!).toList();
+      historyTimes[id]=times.map((t)=>DateTime.fromMillisecondsSinceEpoch(t)).toList();
     }
 
     if (!mounted) return;
@@ -2010,6 +2025,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final destination=(b['likely_destination']??'').toString();
   final etaLabel=b['enrichment_status']=='pending'?'Route and ML estimates updating…':(b['eta_label']??'').toString();
   final forecast=b['forecast_3m'];
+  final speedFixCount=b['speed_history'] is List?(b['speed_history'] as List).where((p)=>p is Map && p['time'] is num && (p['time'] as num)*1000>=DateTime.now().subtract(const Duration(minutes:30)).millisecondsSinceEpoch).length:0;
   final etaMin=int.tryParse(b['eta_min']?.toString()??'');
   final etaMax=int.tryParse(b['eta_max']?.toString()??'');
   final positionConfidence=(b['confidence_label']??b['position_confidence']??b['gps_confidence']??'').toString();
@@ -2200,6 +2216,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       ),
                     if (!stale && b['forecast_3m_available']==true && forecast is Map && forecast['latitude'] is num && forecast['longitude'] is num)
                       Padding(padding: const EdgeInsets.only(top:5), child: Text('Estimated 3-min position · ${(forecast['latitude'] as num).toStringAsFixed(5)}, ${(forecast['longitude'] as num).toStringAsFixed(5)}', style: const TextStyle(fontSize:12))),
+                    Text('Speed history · $speedFixCount GPS fixes in last 30 min', style: const TextStyle(fontSize:12)),
                     if (etaLabel.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
