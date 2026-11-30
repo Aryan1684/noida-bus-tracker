@@ -4,6 +4,7 @@ let userLocation = null;
 let confirmedLocation = null;
 let busMarkers = [];
 let selectedBusId = null;
+let followedBusId = null;
 let refreshInterval = null;
 const busMarkerAnimations = new Map();
 const BUS_MARKER_ANIMATION_MS = 4200;
@@ -117,7 +118,7 @@ function initializeAppComingSoon() {
         document.body.style.overflow = "hidden";
         if (closeButton) closeButton.focus();
         if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
-            window.noidaBusAnalytics.track("pwa_install", {source:"android_app_button"});
+            window.noidaBusAnalytics.track("android_app_modal_opened", {source:"android_app_button"});
         }
     }
 
@@ -236,8 +237,7 @@ document.addEventListener(
             selectedFollowBtn.addEventListener("click", () => {
                 const bus = currentBuses.find(item => String(item.bus_id) === String(selectedBusId));
                 if (!bus) return;
-                selectBus(bus.bus_id);
-                updateLocationMessage("Selected " + bus.bus_id + ". Use the Follow action in the bus tools below.");
+                toggleFollowBus(bus.bus_id);
             });
         }
 
@@ -644,6 +644,16 @@ async function refreshBuses() {
     );
 }
 
+async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        return await fetch(resource, { ...options, signal: controller.signal });
+    } finally {
+        window.clearTimeout(timer);
+    }
+}
+
 async function loadNearbyBuses(
     location,
     automaticRefresh = false
@@ -697,7 +707,14 @@ async function loadNearbyBuses(
     try {
         let data;
         try {
-            const response = await fetch(url, { cache: "no-store", mode: "cors" });
+            const response = await fetchWithTimeout(url, { cache: "no-store" }, 15000);
+            if (response.status === 503) {
+                const body = await response.clone().json().catch(() => null);
+                if (body && body.maintenance === true) {
+                    location.replace("./maintenance.html");
+                    return;
+                }
+            }
             if (!response.ok) {
                 const detail = await response.text().catch(() => "");
                 throw new Error("Nearby API HTTP " + response.status + ": " + detail.slice(0, 250));
@@ -705,10 +722,18 @@ async function loadNearbyBuses(
             data = await response.json();
         } catch (nearbyError) {
             console.error("Nearby API failed; falling back to all-buses API:", nearbyError);
-            const fallbackResponse = await fetch(API_BASE_URL + "/api/buses?_refresh=" + Date.now(), {
-                cache: "no-store",
-                mode: "cors"
-            });
+            const fallbackResponse = await fetchWithTimeout(
+                API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
+                { cache: "no-store" },
+                15000
+            );
+            if (fallbackResponse.status === 503) {
+                const body = await fallbackResponse.clone().json().catch(() => null);
+                if (body && body.maintenance === true) {
+                    location.replace("./maintenance.html");
+                    return;
+                }
+            }
             if (!fallbackResponse.ok) {
                 const detail = await fallbackResponse.text().catch(() => "");
                 throw new Error("Nearby and all-buses APIs failed. Fallback HTTP " + fallbackResponse.status + ": " + detail.slice(0, 250));
@@ -786,7 +811,9 @@ async function loadNearbyBuses(
                 "Unable to refresh bus data. Showing the previous results."
             );
         } else {
-            const message = error.message === "BUS_DATA_WARMING"
+            const message = error.name === "AbortError"
+                ? "The bus server is waking up or taking longer than usual. Please tap Try again."
+                : error.message === "BUS_DATA_WARMING"
                 ? "Bus data is warming up after a restart. Please retry in a few seconds."
                 : error.message === "BUS_DATA_EXPIRED"
                 ? "Live bus data has not refreshed in time. The upstream feed may be unavailable; please retry shortly."
@@ -857,6 +884,15 @@ function displayBuses(buses) {
     });
 
     if (selectedBusId) highlightBus(selectedBusId);
+    if (followedBusId && map) {
+        const followedBus = currentBuses.find(item => String(item.bus_id) === String(followedBusId));
+        if (followedBus) {
+            const pos = getBusDisplayPosition(followedBus);
+            if (Number.isFinite(pos.latitude) && Number.isFinite(pos.longitude)) {
+                map.panTo([pos.latitude, pos.longitude], { animate: true, duration: 0.35 });
+            }
+        }
+    }
 }
 
 function getBusDisplayPosition(bus) {
@@ -1068,9 +1104,14 @@ function createBusCard(bus, rankIndex = 0) {
         ? "<div class='bus-terminal-stop'><small>PREVIOUS ROUTE LOCATION</small><strong>" + escapeHtml(lastPassedStop) + "</strong></div>"
         : "";
     const etaValue = String(bus && bus.eta_label || "").trim();
+    const etaNumeric = Number(bus && bus.eta_minutes);
     const etaLabel = /disabled/i.test(etaValue)
         ? "ETA unavailable while estimates refresh"
-        : etaValue || "ETA unavailable";
+        : etaValue || (String(bus && bus.eta_status || "").toLowerCase() === "arriving"
+            ? "Arriving soon"
+            : Number.isFinite(etaNumeric)
+            ? "Estimated arrival ~" + Math.round(etaNumeric) + " min"
+            : "ETA unavailable");
     const historyCount = Number(bus && bus.history_points_used);
     const historyHtml = Number.isFinite(historyCount) && historyCount > 0
         ? "<span class='bus-meta'>History " + Math.round(historyCount) + " recent points</span>"
@@ -1080,11 +1121,11 @@ function createBusCard(bus, rankIndex = 0) {
     card.innerHTML =
         "<div class='bus-card-top'>" +
             "<div class='bus-card-identity'>" +
-                "<h3>" + escapeHtml(bus.bus_id || "Unknown Bus") + "</h3>" +
+                "<button type='button' class='bus-select-title' aria-label='Select bus " + escapeHtml(bus.bus_id || "unknown") + "'><h3>" + escapeHtml(bus.bus_id || "Unknown Bus") + "</h3></button>" +
                 (route ? "<span class='route-badge'>" + escapeHtml(route) + "</span>" : "") +
             "</div>" +
             "<div class='bus-card-tools'>" +
-                "<button class='favorite-button' type='button' disabled aria-disabled='true' aria-label='Favorites coming soon'><span class='favorite-icon' aria-hidden='true'><svg viewBox='0 0 24 24' focusable='false'><path d='M6 3.5h12a1 1 0 0 1 1 1v16l-7-4.4-7 4.4v-16a1 1 0 0 1 1-1-1Z'></path></svg></span></button>" +
+                "<button class='favorite-button" + (isFavoriteBus(bus.bus_id) ? " is-favorite" : "") + "' type='button' aria-pressed='" + (isFavoriteBus(bus.bus_id) ? "true" : "false") + "' aria-label='" + (isFavoriteBus(bus.bus_id) ? "Remove bus " : "Save bus ") + escapeHtml(bus.bus_id || "") + " from favourites'><span class='favorite-icon' aria-hidden='true'><svg viewBox='0 0 24 24' focusable='false'><path d='M6 3.5h12a1 1 0 0 1 1 1v16l-7-4.4-7 4.4v-16a1 1 0 0 1 1-1Z'></path></svg></span></button>" +
                 "<span class='bus-rank'>#" + (rankIndex + 1) + "</span>" +
             "</div>" +
         "</div>" +
@@ -1102,19 +1143,26 @@ function createBusCard(bus, rankIndex = 0) {
         etaHtml +
         "<p class='updated'>" + escapeHtml(freshness.ageLabel) + " · " + escapeHtml(freshness.sourceLabel) + "</p>";
 
-    card.setAttribute("role", "button");
-    card.setAttribute("tabindex", "0");
-    card.setAttribute("aria-label", "Bus " + (bus.bus_id || "unknown") + " at " + (bus.distance_km ?? "unknown") + " kilometres");
     const openBus = () => {
         selectBus(bus.bus_id);
     };
-
-    card.addEventListener("click", openBus);
-    card.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
+    const titleButton = card.querySelector(".bus-select-title");
+    if (titleButton) {
+        titleButton.addEventListener("click", event => {
+            event.stopPropagation();
             openBus();
-        }
+        });
+    }
+    const favButton = card.querySelector(".favorite-button");
+    if (favButton) {
+        favButton.addEventListener("click", event => {
+            event.stopPropagation();
+            toggleFavoriteBus(bus.bus_id);
+        });
+    }
+    card.addEventListener("click", event => {
+        if (event.target.closest("button, a, input, select")) return;
+        openBus();
     });
 
     document.getElementById("busList").appendChild(card);
@@ -1327,11 +1375,45 @@ function isFavoriteBus(busId) {
 
 function toggleFavoriteBus(busId) {
     const id = String(busId);
-    if (favoriteBusIds.has(id)) favoriteBusIds.delete(id);
-    else favoriteBusIds.add(id);
+    const added = !favoriteBusIds.has(id);
+    if (added) favoriteBusIds.add(id);
+    else favoriteBusIds.delete(id);
     localStorage.setItem("noidaBusFavorites", JSON.stringify([...favoriteBusIds]));
+    updateLocationMessage(added ? "Saved " + id + " to favourites." : "Removed " + id + " from favourites.");
     displayBuses(currentBuses);
 }
+
+function toggleFollowBus(busId) {
+    const id = busId ? String(busId) : null;
+    followedBusId = id && followedBusId !== id ? id : null;
+    const bus = followedBusId
+        ? currentBuses.find(item => String(item.bus_id) === String(followedBusId))
+        : null;
+    if (followedBusId && bus && map) {
+        const pos = getBusDisplayPosition(bus);
+        if (Number.isFinite(pos.latitude) && Number.isFinite(pos.longitude)) {
+            map.setView([pos.latitude, pos.longitude], Math.max(map.getZoom() || 14, 15), { animate: true, duration: 0.35 });
+        }
+        updateLocationMessage("Following " + followedBusId + ". Map stays centred as new GPS updates arrive.");
+    } else {
+        updateLocationMessage("Bus follow mode stopped.");
+    }
+    document.querySelectorAll(".feature-actions button[data-f='follow']").forEach(button => {
+        const card = button.closest(".bus-card");
+        const active = Boolean(card && followedBusId && card.id === "bus-card-" + followedBusId);
+        button.textContent = active ? "Following" : "Follow";
+        button.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    const panelFollow = document.getElementById("selectedFollowBtn");
+    if (panelFollow && selectedBusId) {
+        const active = String(selectedBusId) === String(followedBusId);
+        panelFollow.textContent = active ? "Following" : "Follow bus";
+        panelFollow.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    return followedBusId;
+}
+window.toggleFollowBus = toggleFollowBus;
+window.getFollowedBusId = () => followedBusId;
 
 function highlightSelectedRoute(bus) {
     if (selectedRouteLayer) {
@@ -1881,12 +1963,44 @@ async function resolveSelectedBusPlace(bus) {
     }
 }
 
+function getLocalSpeedHistoryForBus(busId) {
+    if (!busId) return [];
+    try {
+        const raw = localStorage.getItem("noidaBusFeatureHistory");
+        const parsed = raw ? JSON.parse(raw) : {};
+        const entries = parsed && parsed[String(busId)];
+        return Array.isArray(entries) ? entries : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function renderSelectedBusSpeedChart(bus) {
+    const mountNode = document.getElementById("selectedBusSpeedChartMount");
+    if (!mountNode) return;
+    if (!bus) {
+        if (window.NoidaBusSpeedChart && typeof window.NoidaBusSpeedChart.unmount === "function") {
+            window.NoidaBusSpeedChart.unmount(mountNode);
+        }
+        return;
+    }
+    if (window.NoidaBusSpeedChart && typeof window.NoidaBusSpeedChart.mount === "function") {
+        window.NoidaBusSpeedChart.mount(
+            mountNode,
+            bus,
+            getLocalSpeedHistoryForBus(bus.bus_id),
+            positionSelectedBusPanel
+        );
+    }
+}
+
 function updateSelectedBusPanel(bus) {
     const panel = document.getElementById("selectedBusPanel");
     if (!panel) return;
 
     if (!bus) {
         selectedPlaceLookupToken += 1;
+        renderSelectedBusSpeedChart(null);
         panel.classList.add("hidden");
         return;
     }
@@ -2026,8 +2140,13 @@ function updateSelectedBusPanel(bus) {
     }
 
     resolveSelectedBusPlace(bus);
-    if (followButton) followButton.textContent = "Follow bus";
+    if (followButton) {
+        const isFollowed = Boolean(followedBusId && String(followedBusId) === String(bus.bus_id));
+        followButton.textContent = isFollowed ? "Following" : "Follow bus";
+        followButton.setAttribute("aria-pressed", isFollowed ? "true" : "false");
+    }
     panel.classList.remove("hidden");
+    renderSelectedBusSpeedChart(bus);
     requestAnimationFrame(positionSelectedBusPanel);
 }
 
@@ -2057,12 +2176,12 @@ function positionSelectedBusPanel() {
     const aboveTop = anchorY - panelHeight - 36;
     const below = aboveTop < 8;
     const top = below
-        ? Math.min(shellHeight - panelHeight - 8, anchorY + 36)
-        : anchorY - 36;
+        ? Math.max(8, Math.min(shellHeight - panelHeight - 12, anchorY + 34))
+        : Math.max(panelHeight + 8, Math.min(shellHeight - 12, anchorY - 36));
 
     panel.classList.toggle("panel-below", below);
     panel.style.left = left + "px";
-    panel.style.top = Math.max(8, top) + "px";
+    panel.style.top = top + "px";
     panel.style.bottom = "auto";
     panel.style.transform = below ? "translate(-50%, 0)" : "translate(-50%, -100%)";
 }

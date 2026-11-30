@@ -796,6 +796,11 @@ def refresh_noida_electric_buses():
             _latest_raw_electric_at = time.time()
 
         buses = _process_live_buses(data, upstream_latency_ms=upstream_latency_ms)
+        try:
+            from services.ml_prediction_service import record_positions
+            record_positions(buses)
+        except Exception as error:
+            print(f"Persistent forecast history write failed; live tracking will continue: {type(error).__name__}", flush=True)
 
         with _cache_lock:
             _ingestion_stats["last_upstream_latency_ms"] = upstream_latency_ms

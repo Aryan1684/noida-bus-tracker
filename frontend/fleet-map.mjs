@@ -507,7 +507,20 @@ function locate() {
 }
 async function init() {
     if (!(await trackerReady)) return;
-    $("routeWarning").showModal();
+    try {
+        if (localStorage.getItem("noidaFleetWarningAcknowledged") !== "true") {
+            $("routeWarning").showModal();
+        }
+    } catch (_) {
+        $("routeWarning").showModal();
+    }
+    $("routeWarning")?.addEventListener("close", () => {
+        try {
+            if ($("fleetWarningDontShow")?.checked) {
+                localStorage.setItem("noidaFleetWarningAcknowledged", "true");
+            }
+        } catch (_) {}
+    });
     $("sheetToggle").onclick = () => expand(!document.querySelector(".explorer").classList.contains("open"));
     document.querySelectorAll("[data-tab]").forEach(
         (button) =>

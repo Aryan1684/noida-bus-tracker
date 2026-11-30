@@ -1,4 +1,11 @@
-const API = "https://noida-bus-tracker.onrender.com";
+const USE_LOCAL_PROXY =
+    /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1" ||
+    /\.run\.app$/i.test(location.hostname);
+const API = typeof TRACKER_API === "string" && TRACKER_API
+    ? TRACKER_API
+    : (USE_LOCAL_PROXY ? "/fleet-data" : "https://noida-bus-tracker.onrender.com");
 const KEY = "noidaBusAdminToken";
 let token = sessionStorage.getItem(KEY) || "";
 let map = null;
@@ -397,6 +404,12 @@ function fleet(data) {
         data.average_prediction_confidence == null ? "—" : Math.round(Number(data.average_prediction_confidence) * 100) + "%";
     document.getElementById("collectorStatus").textContent =
         data.live_gps_collector_running ? "RUNNING" : "STOPPED";
+    const trustCounts = data.position_confidence_counts || {};
+    const trustEl = document.getElementById("fleetTrust");
+    if (trustEl) {
+        trustEl.textContent =
+            (trustCounts.high ?? 0) + "H / " + (trustCounts.medium ?? 0) + "M / " + (trustCounts.low ?? 0) + "L";
+    }
 
     const box = document.getElementById("fleetTable");
     box.innerHTML = "";
@@ -472,7 +485,8 @@ async function load() {
                 request("/api/admin/analytics?period=" + encodeURIComponent(days)),
                 request("/api/admin/fleet"),
                 request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/forecast-model")
+                request("/api/admin/forecast-model"),
+                request("/api/admin/ingestion")
             ]);
 
             if (results[0].status === "rejected") throw results[0].reason;
@@ -542,6 +556,12 @@ async function load() {
             recentTable(analytics.recent_events);
             demandMap(analytics.location_cells);
 
+            if (results[4] && results[4].status === "fulfilled") {
+                renderIngestion(results[4].value);
+            } else {
+                const badge = document.getElementById("ingestionHealth");
+                if (badge) badge.textContent = "UNAVAILABLE";
+            }
             if (results[3].status === "fulfilled") {
                 renderForecastModel(results[3].value);
             } else {
@@ -729,4 +749,20 @@ if (token) {
     load();
     androidVersionPolicy(false);
     loadMaintenance();
+}
+
+
+function renderIngestion(data) {
+    const badge = document.getElementById("ingestionHealth");
+    if (badge) badge.textContent = String(data.last_source_health || "unknown").toUpperCase();
+    document.getElementById("ingestCycles").textContent = data.cycles ?? "0";
+    document.getElementById("ingestReceived").textContent = data.buses_received ?? "0";
+    document.getElementById("ingestAccepted").textContent = data.buses_accepted ?? "0";
+    document.getElementById("ingestRejected").textContent = data.buses_rejected ?? "0";
+    document.getElementById("ingestAvgAge").textContent =
+        data.last_avg_gps_age_seconds == null ? "—" : data.last_avg_gps_age_seconds + " s";
+    document.getElementById("ingestLatency").textContent =
+        data.last_upstream_latency_ms == null ? "—" : data.last_upstream_latency_ms + " ms";
+    const reasons = Object.entries(data.reject_reasons || {}).map(([name, count]) => ({ name, count }));
+    tableRows("ingestRejectReasons", reasons, "name");
 }

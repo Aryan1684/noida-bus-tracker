@@ -1,5 +1,12 @@
 (function () {
-    const API = "https://noida-bus-tracker.onrender.com";
+    const USE_LOCAL_PROXY =
+        /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1" ||
+        /\.run\.app$/i.test(location.hostname);
+    const API = typeof TRACKER_API === "string" && TRACKER_API
+        ? TRACKER_API
+        : (USE_LOCAL_PROXY ? "/fleet-data" : "https://noida-bus-tracker.onrender.com");
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
     const LOCATION_CONSENT_KEY = "noidaBusApproxLocationConsent";

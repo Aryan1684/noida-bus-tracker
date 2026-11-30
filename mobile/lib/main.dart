@@ -76,9 +76,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  double lastSearchRadius=5;
  Map<String,LatLng> previousFixes={};
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
- final searchPlaces=const [['Botanical Garden',28.5640,77.3340],['Sector 37',28.5700,77.3450],['Noida City Center',28.5740,77.3560],['Sector 52',28.5890,77.3730],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4595,77.5082],['Chaar Murti',28.5650,77.4370],['Ek Murti',28.6040,77.4370],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5140,77.4830],['Kasna Village',28.4050,77.5060],['Sector 90',28.5340,77.4380],['Noida International Airport',28.5562,77.5849]];
+ final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
- @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:5),(_)=>_pollMaintenanceStatus());}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());}
  @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
 
  @override
@@ -530,6 +530,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final expiry = rawExpiry is num ? rawExpiry.toInt() : int.tryParse(rawExpiry?.toString() ?? '');
 
   refreshTimer?.cancel();
+  maintenanceTimer?.cancel();
+  maintenanceTimer = Timer.periodic(const Duration(seconds: 10), (_) => _pollMaintenanceStatus());
 
   if (!mounted) return;
   if (maintenanceMode && maintenanceMessage == message && maintenanceExpiresAt == expiry) return;
@@ -549,6 +551,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  void _disableMaintenance() {
   if (!mounted || !maintenanceMode) return;
+  maintenanceTimer?.cancel();
+  maintenanceTimer = Timer.periodic(const Duration(seconds: 60), (_) => _pollMaintenanceStatus());
   setState(() {
     maintenanceMode = false;
     maintenanceMessage = 'We are making a few improvements. Please check back shortly.';

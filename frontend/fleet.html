@@ -40,7 +40,7 @@
   <dialog id="routeWarning" aria-labelledby="routeWarningTitle" aria-describedby="routeWarningText">
     <h2 id="routeWarningTitle">About the fleet map</h2>
     <p id="routeWarningText">Routes and stop locations are approximate and may differ from the service in operation. Bus positions reflect the latest available GPS update. Please confirm your route and boarding point before travelling.</p>
-    <form method="dialog"><button class="follow" autofocus>Continue to fleet map</button></form>
+    <label class="route-warning-pref" style="display:flex;align-items:center;gap:8px;margin:10px 0 14px;font-size:13px"><input id="fleetWarningDontShow" type="checkbox"><span>Don’t show this notice again</span></label><form method="dialog"><button id="fleetWarningAccept" class="follow" autofocus>Continue to fleet map</button></form>
   </dialog>
   <main class="workspace">
     <aside class="explorer" aria-label="Fleet explorer">

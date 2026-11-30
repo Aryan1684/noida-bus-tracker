@@ -565,7 +565,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Final bus action button styling */
 .bus-card .feature-actions{
   display:grid!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
   gap:8px!important;
   margin-top:12px!important;
 }
@@ -1654,8 +1654,8 @@ body.dark .bus-card .bus-direction small{
 
 /* Correct popup anchoring: its bottom tip sits just above the selected marker */
 .selected-bus-panel{
-  width:min(300px,calc(100% - 20px));
-  padding:10px 11px 9px;
+  width:min(336px,calc(100% - 20px));
+  padding:10px 12px 10px;
   overflow:visible;
 }
 .selected-bus-panel .selected-bus-location-note{
@@ -1829,3 +1829,23 @@ body.dark .selected-bus-panel.panel-below::after{
 .tracker-warning-preference input{width:15px;height:15px;flex:0 0 15px;margin:0;accent-color:#15181d;cursor:pointer}
 .tracker-warning-preference:focus-within{outline:2px solid #a7b4c4;outline-offset:4px;border-radius:4px}
 @media(max-width:650px){.tracker-warning-preference{font-size:10px;margin-top:7px}}
+
+.bus-select-title{appearance:none;background:transparent;border:0;padding:0;margin:0;color:inherit;font:inherit;text-align:left;cursor:pointer}.bus-select-title h3{margin:0;font-size:inherit;font-weight:inherit}.bus-select-title:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:6px}
+.favorite-button:disabled{opacity:.5;cursor:not-allowed}
+#themeToggle{width:auto;min-width:36px;padding:0 11px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:10px;font-weight:850;white-space:nowrap}
+@media(max-width:430px){#themeToggle{width:auto;height:34px;padding:0 9px}.bus-card .feature-actions button{padding:0 6px!important;font-size:10px!important}}
+
+.selected-speed-chart-box{margin-top:9px}
+.selected-speed-chart-card{padding:8px 9px 6px;border:1px solid var(--line);border-radius:11px;background:var(--surface2)}
+.selected-speed-chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:4px}
+.selected-speed-chart-eyebrow{display:block;font-size:7px;font-weight:950;letter-spacing:.9px;color:var(--muted)}
+.selected-speed-chart-summary{display:block;margin-top:2px;font-size:11px;font-weight:800;color:var(--text)}
+.selected-speed-chart-badge{flex-shrink:0;padding:3px 7px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:8px;font-weight:800;white-space:nowrap}
+.selected-speed-chart-canvas{width:100%;height:106px;min-width:200px}
+.selected-speed-chart-empty{padding:10px 8px;border:1px dashed var(--line);border-radius:8px;background:var(--surface);color:var(--muted);font-size:9.5px;line-height:1.45;text-align:center}
+.speed-chart-tooltip{padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.97);color:#15181d;box-shadow:0 8px 20px rgba(0,0,0,.14);font-size:10px;line-height:1.35}
+.speed-chart-tooltip strong{display:block;font-size:11px;font-weight:850}
+.speed-chart-tooltip span{display:block;color:#5f6773;font-size:9px}
+.speed-chart-tooltip.is-dark{background:rgba(17,20,25,.97);border-color:#2f3741;color:#f4f5f7}
+.speed-chart-tooltip.is-dark span{color:#b2bac4}
+@media(max-width:700px){.selected-bus-panel{width:min(316px,calc(100% - 18px))}.selected-speed-chart-canvas{height:94px}}

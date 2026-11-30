@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
 
-from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, refresh_direct_snapshot
+from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
@@ -51,7 +51,7 @@ _mobile_version_policy_cache = {
     "latest_version": os.getenv("LATEST_MOBILE_APP_VERSION", "1.2.1"),
     "minimum_version": os.getenv("MINIMUM_MOBILE_APP_VERSION", "1.0.0"),
     "message": "Update Noida Bus Tracker to continue.",
-    "download_url": "https://github.com/Aryan1684/noida-bus-tracker/releases/download/mobile-latest/noida-bus-tracker.apk",
+    "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
 }
 
 
@@ -218,7 +218,10 @@ app.add_middleware(
         "http://127.0.0.1:5500",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
     ],
+    allow_origin_regex=r"https://.*\.run\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Cache-Control", "X-Admin-Token", "X-App-Version", "X-App-Platform"],
@@ -801,6 +804,7 @@ def admin_fleet(
         "gps_anomalies": anomalies,
         "predictions_available": predictions,
         "predictions_applied": corrected,
+        "average_prediction_confidence": average_prediction_confidence,
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
@@ -833,17 +837,20 @@ def admin_ingestion(
 
 def get_processed_buses():
     snapshot = get_direct_snapshot_status()
-    buses = get_cached_direct_live_buses()
-
     if snapshot["state"] == "empty":
         return []
 
-    if snapshot["state"] in {"warming", "expired"} or not buses:
+    processed = get_noida_electric_buses()
+    direct_buses = get_cached_direct_live_buses()
+    if snapshot["state"] not in {"warming", "expired"} and processed:
+        return processed
+
+    if snapshot["state"] in {"warming", "expired"} or not (processed or direct_buses):
         try:
-            buses = refresh_direct_snapshot()
+            buses = refresh_noida_electric_buses()
         except Exception as error:
-            print(f"Direct GPS refresh failed: {error}", flush=True)
-            buses = get_cached_direct_live_buses()
+            print(f"Live GPS pipeline refresh failed: {error}", flush=True)
+            buses = get_noida_electric_buses() or get_cached_direct_live_buses()
 
         if buses:
             return buses
@@ -858,7 +865,8 @@ def get_processed_buses():
             },
         )
 
-    return buses
+    return processed or direct_buses
+
 
 @app.get("/api/buses")
 def get_buses():
@@ -927,7 +935,7 @@ def _recent_bus_history(bus, stored_history):
     elif current_fix_time is not None and abs(current_fix_time - history[-1]["time"]) <= 1:
         history[-1] = current_point
 
-    return history[-36:], sample_time
+    return history[-60:], sample_time
 
 
 def _set_eta_estimate(bus, history):
@@ -1030,7 +1038,7 @@ def _enrich_nearby_buses_with_history(buses):
         return buses
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
-    histories = get_direct_bus_histories(bus_ids, limit=36)
+    histories = get_direct_bus_histories(bus_ids, limit=60)
     try:
         from services.ml_prediction_service import load_histories
         stored_histories = load_histories(bus_ids)
@@ -1043,7 +1051,7 @@ def _enrich_nearby_buses_with_history(buses):
                     round(float(point.get("longitude", 0)), 6),
                 )
                 combined[key] = point
-            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))[-36:]
+            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))[-60:]
     except Exception as error:
         print(f"Stored GPS history unavailable; using in-memory recent fixes: {error}", flush=True)
 
@@ -1052,6 +1060,10 @@ def _enrich_nearby_buses_with_history(buses):
         history, _sample_time = _recent_bus_history(bus, histories.get(bus_id, []))
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
+        bus["speed_history"] = [
+            {"time": round(point["time"], 1), "speed": round(point["speed"], 1)}
+            for point in history
+        ]
 
         latitude = _finite_bus_number(bus.get("latitude"))
         longitude = _finite_bus_number(bus.get("longitude"))

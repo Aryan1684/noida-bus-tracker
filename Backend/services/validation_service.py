@@ -94,9 +94,6 @@ def validate_gps_batch(raw_buses, previous_points=None):
             .replace(" ", "_")
             .replace("-", "_")
         )
-        if False:
-            rejected.append(_reject(bus, "no_signal"))
-            continue
         stages.append("signal_available")
 
         timestamp = bus.get("timestamp")

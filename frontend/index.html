@@ -8,6 +8,7 @@
     <title>Noida Electric Bus Tracker</title>
     <link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
     <link rel="canonical" href="https://noidabus.netlify.app/">
     <meta property="og:title" content="Noida Electric Bus Tracker">
     <meta property="og:description" content="Find nearby Noida electric buses using live GPS locations.">
@@ -58,7 +59,7 @@
             </a>
             <nav class="top-actions" aria-label="Site actions">
                 <button id="appComingSoonBtn" class="get-app-button" type="button"><span aria-hidden="true">↓</span><span class="beta-nav-label">App · Beta</span></button>
-                <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon">Dark</span></button>
+                <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeText">Dark</span></button>
             </nav>
         </div>
     </header>
@@ -188,6 +189,7 @@
                             <span>Estimated arrival</span>
                             <strong id="selectedBusEta">ETA unavailable</strong>
                         </div>
+                        <div id="selectedBusSpeedChartMount" class="selected-speed-chart-box" data-testid="selected-bus-speed-chart"></div>
                         <div class="selected-actions">
                             <button id="selectedFollowBtn" class="button button-primary" type="button">Follow bus</button>
                             <button id="selectedShareBtn" class="button button-secondary" type="button">Share</button>
@@ -309,6 +311,7 @@
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="fleet-routes.js" defer></script>
+    <script src="bus-speed-chart.js?v=1" defer></script>
     <script src="app.js?v=47" defer></script>
     <script src="analytics.js?v=5" defer></script>
     <script src="features.js?v=28" defer></script>

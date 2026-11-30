@@ -2,7 +2,7 @@ import os
 import threading
 import time
 
-from services.gps_service import refresh_direct_snapshot
+from services.gps_service import refresh_noida_electric_buses
 
 INTERVAL_SECONDS = max(30, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "60")))
 FORECAST_TRAIN_CHECK_SECONDS = max(300, int(os.getenv("FORECAST_TRAIN_CHECK_SECONDS", "300")))
@@ -21,7 +21,7 @@ def _run():
 
         try:
             print("GPS snapshot collector fetching live feed", flush=True)
-            buses = refresh_direct_snapshot()
+            buses = refresh_noida_electric_buses()
             print(f"GPS snapshot collector refreshed {len(buses)} buses", flush=True)
         except Exception as error:
             print(f"Live GPS collector error: {error}", flush=True)

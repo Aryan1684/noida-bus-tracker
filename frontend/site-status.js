@@ -1,4 +1,10 @@
-const TRACKER_API = /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname)
+const USE_LOCAL_PROXY =
+    /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1" ||
+    /\.run\.app$/i.test(location.hostname);
+
+const TRACKER_API = USE_LOCAL_PROXY
     ? "/fleet-data"
     : "https://noida-bus-tracker.onrender.com";
 
@@ -6,7 +12,7 @@ const TRACKER_API = /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location
 const trackerReady = (function () {
     let checking = false;
     async function check() {
-        if (checking) return false;
+        if (checking) return true;
         checking = true;
         try {
             const response = await fetch(TRACKER_API + "/api/maintenance", {
@@ -22,10 +28,8 @@ const trackerReady = (function () {
         } finally {
             checking = false;
         }
-        document.documentElement.style.visibility = "";
         return true;
     }
-    document.documentElement.style.visibility = "hidden";
     window.setInterval(check, 15000);
     return check();
 })();

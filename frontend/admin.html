@@ -192,7 +192,20 @@
       <div><span>AI corrected</span><b id="fleetCorrected">—</b></div>
       <div><span>Avg confidence</span><b id="fleetConfidence">—</b></div>
       <div><span>Collector</span><b id="collectorStatus">—</b></div>
+      <div><span>Position trust</span><b id="fleetTrust">—</b></div>
     </div>
+  </section>
+  <section class="panel" id="ingestionPanel">
+    <div class="panel-head"><div><span class="eyebrow">DATA TRUST PIPELINE</span><h2>GPS ingestion &amp; validation</h2></div><span id="ingestionHealth" class="badge">Checking…</span></div>
+    <div class="cards fleet">
+      <div><span>Cycles</span><b id="ingestCycles">—</b></div>
+      <div><span>Received</span><b id="ingestReceived">—</b></div>
+      <div><span>Accepted</span><b id="ingestAccepted">—</b></div>
+      <div><span>Rejected</span><b id="ingestRejected">—</b></div>
+      <div><span>Avg GPS age</span><b id="ingestAvgAge">—</b></div>
+      <div><span>Upstream latency</span><b id="ingestLatency">—</b></div>
+    </div>
+    <div id="ingestRejectReasons" class="table"></div>
   </section>
 
   <section class="panel" id="forecastModelPanel">

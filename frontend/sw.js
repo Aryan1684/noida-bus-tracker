@@ -1,1 +1,58 @@
-const CACHE_NAME = "noida-bus-tracker-v31";const APP_SHELL=["./","./index.html","./fleet.html","./site-status.js","./fleet-routes.js","./fleet-map.css","./fleet-map.mjs","./fleet-view.mjs","./coach-model.mjs","./fleet-motion.mjs","./assets/noida-network.json","./departure.css","./assets/departure-grid.svg","./style.css","./app.js","./features.js","./theme.js","./analytics.js","./server-history.js","./admin.html","./admin.css","./admin.js","./manifest.json","./icon.svg","./assets/noida-bus-tracker-mark.svg","./assets/noida-bus-tracker-mark-light.svg","./privacy.html","./terms.html","./cookies.html","./accessibility.html","./data-sources.html","./legal.css"];self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE_NAME).then(c=>c.addAll(APP_SHELL)));self.skipWaiting()});self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE_NAME).map(k=>caches.delete(k)))));self.clients.claim()});self.addEventListener("fetch",e=>{if(e.request.method!=="GET")return;if(new URL(e.request.url).pathname.endsWith("/sw.js"))return;const u=new URL(e.request.url);if(u.origin!==self.location.origin||(u.pathname.startsWith("/fleet-data/")||u.pathname.startsWith("/downloads/")))return;e.respondWith(fetch(e.request).then(r=>{const c=r.clone();caches.open(CACHE_NAME).then(x=>x.put(e.request,c));return r}).catch(()=>caches.match(e.request)))});self.addEventListener("notificationclick",e=>{e.notification.close();e.waitUntil(clients.openWindow("./"))});
+const CACHE_NAME = "noida-bus-shell-v26";
+const APP_SHELL = [
+  "./",
+  "./index.html",
+  "./fleet.html",
+  "./maintenance.html",
+  "./style.css?v=20",
+  "./finder.css",
+  "./fleet-map.css",
+  "./departure.css",
+  "./legal.css",
+  "./app.js?v=47",
+  "./features.js?v=28",
+  "./theme.js?v=9",
+  "./site-status.js",
+  "./manifest.json",
+  "./assets/noida-bus-tracker-mark.svg",
+  "./assets/app-icon-192.png",
+  "./assets/app-icon-512.png"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined)
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener("fetch", (event) => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/")) {
+    return;
+  }
+
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res && res.status === 200 && res.type === "basic") {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone)).catch(() => undefined);
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")))
+  );
+});
