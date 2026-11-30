@@ -1,6 +1,6 @@
 {
-  "latest_version": "2.1.1",
+  "latest_version": "2.1.2",
   "minimum_version": "1.0.0",
-  "message": "Public Android beta: readable GPS update ages and direct website downloads.",
+  "message": "Public Android beta: animated transit loading, background GPS history and progressive predictions.",
   "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk"
 }
