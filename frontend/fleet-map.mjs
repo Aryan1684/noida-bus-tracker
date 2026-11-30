@@ -440,6 +440,7 @@ let enrichmentAttempts = 0;
 async function refresh(enrichmentOnly = false) {
     if (pending || document.hidden) return;
     pending = true;
+    document.querySelector('.source').dataset.loading = 'true';
     clearTimeout(enrichmentTimer);
     if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
@@ -481,6 +482,7 @@ async function refresh(enrichmentOnly = false) {
         }
     } finally {
         pending = false;
+        document.querySelector('.source').dataset.loading = 'false';
         $("refreshBtn").disabled = false;
         sourceStatus();
         if (selection) renderDetail();
@@ -511,6 +513,7 @@ function locate() {
             locationPin = view.marker(node("span", "user-pin"), point);
             view.focus(point, 15);
             notice("Showing your location.");
+            window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(pos.coords.latitude, pos.coords.longitude), 0);
         },
         () => notice("Location unavailable. Search for a stop instead."),
         { timeout: 10000 },

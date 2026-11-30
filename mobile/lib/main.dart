@@ -1,4 +1,6 @@
 import 'nearby_visuals.dart';
+import 'transit_loader.dart';
+import 'speed_history_chart.dart';
 import 'update_gate.dart';
 import 'coach_view.dart';
 import 'dart:async';
@@ -1645,7 +1647,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: RefreshIndicator(
+    body: RefreshIndicator.noSpinner(
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -1668,10 +1670,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             _header(),
             if (error != null) _error(),
             if (loading && buses.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(30),
-                child: Center(child: CircularProgressIndicator()),
-              ),
+              const Padding(padding: EdgeInsets.all(20), child: Center(child: TransitLoader(label: 'Finding live electric buses…'))),
+            if (loading && buses.isNotEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 6),child: Center(child: TransitLoader(label: 'Refreshing bus positions', compact: true))),
             if (!loading && buses.isEmpty && error == null) _empty(),
             for (final bus in buses)
               RouteReveal(key: ValueKey(bus['bus_id']), child: _card(bus)),
@@ -1759,11 +1760,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             child: FilledButton.icon(
               onPressed: locating ? null : _location,
               icon: locating
-                  ? const SizedBox(
-                      width: 19,
-                      height: 19,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
+                  ? const TransitLoader(label: 'Finding your location', compact: true)
                   : const Icon(Icons.my_location_rounded),
               label: Text(locating ? 'Finding your location…' : 'Use current location'),
             ),
@@ -2241,7 +2238,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       ),
                     if (!stale && b['forecast_3m_available']==true && forecast is Map && forecast['latitude'] is num && forecast['longitude'] is num)
                       Padding(padding: const EdgeInsets.only(top:5), child: Text('Estimated 3-min position · ${(forecast['latitude'] as num).toStringAsFixed(5)}, ${(forecast['longitude'] as num).toStringAsFixed(5)}', style: const TextStyle(fontSize:12))),
-                    Text('Speed history · $speedFixCount GPS fixes in last 30 min', style: const TextStyle(fontSize:12)),
+                    if (isSelected) ...[const SizedBox(height:9), SpeedHistoryChart(samples:b['speed_history'])] else Text('Speed history · $speedFixCount GPS fixes in last 30 min', style: const TextStyle(fontSize:12)),
                     if (etaLabel.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),

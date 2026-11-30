@@ -342,9 +342,12 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         try:
             latitude = float(item.get("latitude"))
             longitude = float(item.get("longitude"))
-            speed = float(item.get("speed") or 0)
         except (TypeError, ValueError):
             continue
+        try:
+            speed = float(item.get("speed"))
+        except (TypeError, ValueError):
+            speed = math.nan
 
         if not math.isfinite(latitude) or not math.isfinite(longitude):
             continue
