@@ -1849,3 +1849,28 @@ body.dark .selected-bus-panel.panel-below::after{
 .speed-chart-tooltip.is-dark{background:rgba(17,20,25,.97);border-color:#2f3741;color:#f4f5f7}
 .speed-chart-tooltip.is-dark span{color:#b2bac4}
 @media(max-width:700px){.selected-bus-panel{width:min(316px,calc(100% - 18px))}.selected-speed-chart-canvas{height:94px}}
+
+@media(max-width:700px){
+  .view-nearby .topbar-inner{height:auto;min-height:58px;gap:8px;padding-top:env(safe-area-inset-top,0px);padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  .view-nearby .brand{min-width:0;gap:7px}
+  .view-nearby .brand > span{min-width:0}
+  .view-nearby .brand strong{font-size:13px;white-space:normal;line-height:1.2}
+  .view-nearby .top-actions{flex-shrink:0;gap:6px}
+  .view-nearby .top-actions button{min-height:44px;min-width:44px;white-space:nowrap}
+  .view-nearby #themeToggle{padding:0 8px}
+  .view-nearby .selected-bus-panel{left:8px;right:8px;bottom:8px;width:auto;max-width:none;max-height:60%;overflow:auto;overscroll-behavior:contain}
+  .view-nearby .selected-bus-close{width:44px;height:44px}
+  .view-nearby .selected-speed-chart-canvas{min-width:0;height:100px}
+  .view-nearby .selected-speed-chart-summary{font-size:12px}
+  .view-nearby .selected-speed-chart-eyebrow,.view-nearby .selected-speed-chart-badge{font-size:10px}
+  .view-nearby .app-coming-soon-modal{padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom));overflow:auto}
+  .view-nearby .app-coming-soon-card{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+  .view-nearby .app-coming-soon-close{width:44px;height:44px}
+  .view-nearby .app-coming-soon-note span{font-size:12px}
+  .view-nearby .app-coming-soon-points{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .view-nearby .app-coming-soon-points span{font-size:11px}
+  .view-nearby .app-coming-soon-okay,.view-nearby .beta-modal-download{min-height:48px}
+  .view-nearby footer{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+}
+@media(max-width:360px){.view-nearby #themeText{display:none}.view-nearby .brand small{display:none}}
+@media(max-height:520px) and (max-width:900px){.view-nearby .app-coming-soon-card .departure-stage{height:62px}.view-nearby .app-coming-soon-card h2{font-size:24px}}
