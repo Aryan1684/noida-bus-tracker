@@ -646,7 +646,12 @@ async function refreshBuses() {
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
     // Keep the deadline active while the caller reads the response body.
-    return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    if (typeof AbortSignal.timeout === "function") {
+        return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    }
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), timeoutMs);
+    return fetch(resource, { ...options, signal: controller.signal });
 }
 
 async function loadNearbyBuses(
@@ -795,7 +800,7 @@ async function loadNearbyBuses(
 
         if (
             automaticRefresh &&
-            busList.children.length > 0
+            currentBuses.length > 0
         ) {
             document.getElementById(
                 "lastRefreshed"
@@ -806,7 +811,7 @@ async function loadNearbyBuses(
                 "Unable to refresh bus data. Showing the previous results."
             );
         } else {
-            const message = error.name === "AbortError"
+            const message = ["AbortError", "TimeoutError"].includes(error.name)
                 ? "The bus server is waking up or taking longer than usual. Please tap Try again."
                 : error.message === "BUS_DATA_WARMING"
                 ? "Bus data is warming up after a restart. Please retry in a few seconds."
