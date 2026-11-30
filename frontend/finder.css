@@ -31,7 +31,7 @@
 .finder-track-art i::after { content: ""; position: absolute; bottom: -6px; left: 34%; width: 9px; height: 9px; border-radius: 50%; background: #fff3e4; box-shadow: 0 0 0 2px #403051; }
 .finder-search {
   display: grid; grid-template-columns: minmax(0,2fr) minmax(210px,.85fr);
-  grid-template-areas: "label label" "location filters" "status status";
+  grid-template-areas: "label label" "location filters" "consent consent" "status status";
   align-items: center; gap: 9px 12px; padding: 18px clamp(16px,2.5vw,32px);
   border-block-end: 1px solid var(--board-line);
 }
@@ -92,7 +92,7 @@
   .finder-content .map-panel { height: clamp(360px,54dvh,500px); min-height: 0; }
   .finder-jumps { display: flex; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--board-line); }
   .finder-jumps a { display: inline-flex; align-items: center; min-height: 42px; font-size: 12px; font-weight: 750; color: var(--board-ink); text-decoration-color: var(--board-route); text-underline-offset: 4px; }
-  .finder-search { grid-template-columns: 1fr; grid-template-areas: "label" "location" "filters" "status"; }
+  .finder-search { grid-template-columns: 1fr; grid-template-areas: "label" "location" "consent" "filters" "status"; }
 }
 @media(max-width:540px) {
   .finder-mast { flex-wrap: wrap; align-items: flex-start; padding: 20px; }
@@ -119,3 +119,40 @@
 }
 
 .area-opt-in{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;font-size:12px;line-height:1.45;margin:7px 0 9px;color:inherit}.area-opt-in label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:inherit;font-weight:500}.area-opt-in input,.fleet-area-opt-in input{flex-shrink:0;accent-color:#16866d;width:16px;height:16px}.area-opt-in a{color:inherit;text-decoration:underline}
+
+/* Keep the saved consent preference in a real grid row on all devices. */
+.finder-search .area-opt-in{grid-area:consent;min-width:0;margin:0;gap:4px 12px;color:var(--board-muted)}
+.finder-search .area-opt-in label{min-width:0;line-height:1.45;padding:5px 0}
+.finder-search .area-opt-in input{margin:0;flex:0 0 18px;width:18px;height:18px}
+.finder-search .area-opt-in a{font-weight:700;color:var(--board-route)}
+@media(max-width:700px){
+  .finder-board{border-radius:18px}
+  .finder-mast{border-radius:17px 17px 0 0}
+  .finder-search{padding:14px 12px;gap:10px}
+  .finder-search .location-picker{grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
+  .finder-search .search-wrap input{font-size:16px;height:48px;padding-right:44px}
+  .finder-search .location-use-button{width:100%;min-height:48px;justify-content:center;font-size:14px}
+  .finder-search .area-opt-in{padding:7px 10px;border:1px solid var(--board-line);border-radius:10px;background:var(--board-soft);align-items:center;font-size:12px}
+  .finder-search .area-opt-in label{flex:1 1 100%;min-height:44px;gap:10px}
+  .finder-search .area-opt-in input{width:20px;height:20px;flex-basis:20px}
+  .finder-search .area-opt-in a{min-height:32px;display:inline-flex;align-items:center}
+  .finder-search .area-opt-in span{flex:1;line-height:1.4;font-size:11px}
+  .finder-search .filter-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  .finder-search .filter-row > *{width:100%;min-height:46px}
+  .finder-search .select-shell select{font-size:16px}
+  .finder-jumps{gap:16px;padding:0 12px}
+  .finder-jumps a{min-height:44px;font-size:13px}
+  .finder-content .map-panel{height:clamp(340px,54dvh,520px)}
+  .finder-content .map-actions .small-button,.finder-content .map-actions .map-icon-button{min-height:44px;min-width:44px}
+  .finder-results{padding:12px}
+  .finder-results .bus-card{min-width:0;overflow-wrap:anywhere}
+  .finder-results .bus-card .feature-actions{flex-wrap:wrap;gap:6px}
+  .finder-results .bus-card .feature-actions button{min-height:44px}
+}
+@media(max-width:360px){
+  .finder-mast{padding:17px 13px}
+  .finder-mast h1{font-size:38px}
+  .finder-content{padding:6px}
+  .finder-content .map-panel-head{flex-wrap:wrap}
+  .finder-content .map-actions{justify-content:flex-start}
+}
