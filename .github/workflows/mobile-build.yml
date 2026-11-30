@@ -222,3 +222,45 @@ jobs:
             gh release create mobile-latest "$RELEASE_APK" --title "Noida Bus Tracker for Android" --notes "$NOTES"
           fi
 
+
+      - name: Trigger Netlify production build when hook is configured
+        if: steps.publish.outputs.published == 'true'
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$NETLIFY_BUILD_HOOK" ]; then
+            curl --fail --silent --show-error --max-time 30 -X POST "$NETLIFY_BUILD_HOOK" -o /dev/null
+          else
+            echo "No build hook configured; relying on Netlify Git auto-deploy."
+          fi
+
+      - name: Verify actual public website release
+        if: steps.publish.outputs.published == 'true'
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
+          EXPECTED_BUILD: ${{ steps.version.outputs.build_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=mobile/build/app/outputs/flutter-apk/app-release.apk
+          export EXPECTED_SHA="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          export EXPECTED_BYTES="$(stat -c %s "$APK")"
+          base=https://noidabus.netlify.app/downloads
+          manifest="$(mktemp)"
+          actual="$(mktemp)"
+          trap 'rm -f "$manifest" "$actual"' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' "$base/android.json?check=$(date +%s)" -o "$manifest" &&
+              python3 scripts/verify_android_release.py "$manifest"; then
+              if curl --fail --silent --show-error --max-time 180 -H 'Cache-Control: no-cache' "$base/noida-bus-tracker.apk?v=$EXPECTED_VERSION&sha=$EXPECTED_SHA" -o "$actual" &&
+                test "$(sha256sum "$actual" | cut -d ' ' -f 1)" = "$EXPECTED_SHA"; then
+                echo "Verified production APK and manifest for $EXPECTED_VERSION (build $EXPECTED_BUILD)"
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          echo "::error::APK committed to GitHub but Netlify production is not serving the matching release. Verify production branch main, deploy lock, build configuration and NETLIFY_BUILD_HOOK."
+          exit 1

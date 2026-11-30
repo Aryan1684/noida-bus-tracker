@@ -97,3 +97,7 @@ This is an independent project and is not affiliated with UPSRTC or any governme
 ## GPS history and area analytics
 
 The collector captures GPS independently of ML, persists a rolling 45-minute window (GPS_HISTORY_MINUTES=30–45), restores available history after restart, and publishes prediction enrichment asynchronously. The demand heatmap separates web and app opt-in broad-area shares. General analytics remains enabled; automatic IP geolocation is removed.
+
+## Android release → Netlify production
+
+The Android workflow publishes the APK, its SHA-256, bytes, version/build and app policy in one Git commit. Netlify must deploy `main` with `frontend` as the publish directory (relative to the repository root). Enable automatic production publishing and remove any deploy lock. If Git-triggered builds are unreliable, create a Netlify build hook for production branch `main` and save its URL as the GitHub Actions repository secret `NETLIFY_BUILD_HOOK`. Never commit the hook URL. The workflow then triggers Netlify and independently checks the public manifest and downloaded APK SHA-256; a stale production site fails the release check. Website version text follows only the actual served APK manifest, not an unpublished source version.
