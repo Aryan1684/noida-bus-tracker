@@ -513,6 +513,7 @@ function locate() {
             locationPin = view.marker(node("span", "user-pin"), point);
             view.focus(point, 15);
             notice("Showing your location.");
+            window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(pos.coords.latitude, pos.coords.longitude), 0);
         },
         () => notice("Location unavailable. Search for a stop instead."),
         { timeout: 10000 },

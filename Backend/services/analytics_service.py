@@ -768,7 +768,7 @@ def _mobile_distribution(rows, field):
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
-        if str(row.get("source") or "").strip().lower() == "android"
+        if str(row.get("source") or "").strip().lower() == "android" and row.get("event_name") != "location_demand"
     ]
     first_opens = _read_mobile_install_rows()
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}

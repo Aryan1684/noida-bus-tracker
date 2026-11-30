@@ -23,6 +23,14 @@ class DirectSnapshotTests(unittest.TestCase):
         self.assertEqual(len(buses), 1)
         self.assertEqual(buses[0]["bus_id"], "TEST-SNAPSHOT-001")
 
+    def test_bad_speed_keeps_bus_visible_but_not_in_speed_history(self):
+        stamp = datetime.now(timezone.utc).isoformat()
+        bus = {"bus_id": "INVALID-SPEED", "depot_name": "NOIDA ELECTRIC", "latitude": 28.5, "longitude": 77.4, "speed": "invalid", "timestamp": stamp}
+        result = get_direct_live_buses([bus])
+        self.assertEqual(len(result), 1)
+        self.assertFalse(result[0]['speed_valid'])
+        self.assertEqual(gps_service.get_direct_bus_histories(['INVALID-SPEED'])['INVALID-SPEED'], [])
+
     def test_only_local_electric_depots_enter_snapshot(self):
         base = {"latitude": 28.4652, "longitude": 77.508, "speed": 0}
         rows = [
