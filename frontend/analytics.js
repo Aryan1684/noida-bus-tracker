@@ -10,6 +10,29 @@
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
     const LOCATION_CONSENT_KEY = "noidaBusApproxLocationConsent";
+    const DEMAND_CONSENT_KEY = "noidaBusBroadAreaConsentV2";
+    let demandConsent = false;
+    function restoreDemandConsent() {
+        try { return localStorage.getItem(DEMAND_CONSENT_KEY) === "yes"; } catch (_) { return false; }
+    }
+    function bindDemandConsent() {
+        demandConsent = restoreDemandConsent();
+        const controls = document.querySelectorAll("[data-demand-consent]");
+        controls.forEach(control => {
+            control.checked = demandConsent;
+            control.addEventListener("change", () => {
+                demandConsent = control.checked === true;
+                try { localStorage.setItem(DEMAND_CONSENT_KEY, demandConsent ? "yes" : "no"); } catch (_) {}
+                controls.forEach(other => { other.checked = demandConsent; });
+            });
+        });
+        window.addEventListener("storage", event => {
+            if (event.key === DEMAND_CONSENT_KEY || event.key === null) {
+                demandConsent = restoreDemandConsent();
+                controls.forEach(control => { control.checked = demandConsent; });
+            }
+        });
+    }
 
     function makeId() {
         try {
@@ -160,8 +183,8 @@
     }
 
     function shareDemandFromFix(lat, lon) {
-        // This is separate from browser GPS permission and legacy 1 km sharing.
-        if (!confirm("Help improve bus coverage? Share only your broad area (~5 km) with admin analytics. Counts from 1 upward may be shown on the area map. Optional; declining does not affect tracking.")) return;
+        // A separate, explicit inline opt-in; GPS permission alone is not analytics consent.
+        if (!demandConsent || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
         const cell = value => Math.round(Number(value) / 0.05) * 0.05;
         fetch(API + "/api/analytics/location-demand", {
             method: "POST",
@@ -222,6 +245,7 @@
     }
 
     function bind() {
+        bindDemandConsent();
         const source = sourceName();
         track(source === "installed_app" ? "app_open" : "page_view", {
             title: document.title,
