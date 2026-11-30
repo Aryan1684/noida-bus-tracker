@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'transit_loader.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -87,7 +88,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
   }
   @override
   Widget build(BuildContext context) {
-    if (!ready) return const Scaffold(body:Center(child:CircularProgressIndicator()));
+    if (!ready) return const Scaffold(body:Center(child:TransitLoader(label: 'Checking app version…')));
     if (requiredVersion == null) return widget.child;
     return RequiredUpdateNotice(minimum: requiredVersion!, onClose: SystemNavigator.pop,
       onUpdate: () async {

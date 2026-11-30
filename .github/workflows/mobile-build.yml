@@ -64,7 +64,7 @@ jobs:
 
       - name: Test startup and reduced motion
         working-directory: mobile
-        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart
 
       - name: Build release APK
         working-directory: mobile
@@ -144,7 +144,7 @@ jobs:
           (root / "frontend/downloads/android.json").write_text(json.dumps(release, indent=2) + "\n")
           policy_path = root / "mobile/app_version.json"
           policy = json.loads(policy_path.read_text())
-          policy.update(latest_version=version, message="Public Android beta: readable GPS update ages and direct website downloads.", download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy.update(latest_version=version, message="Public Android beta: animated transit loading, background GPS history and progressive predictions.", download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
           policy_path.write_text(json.dumps(policy, indent=2) + "\n")
           PY
           cd "$PUBLISH"
