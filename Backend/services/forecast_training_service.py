@@ -36,7 +36,21 @@ _model_cache_lock = threading.Lock()
 _training_lock = threading.Lock()
 
 
+_schema_lock = threading.Lock()
+_postgres_schema_ready = False
+
+
 def _ensure_schema(connection):
+    global _postgres_schema_ready
+    if not DATABASE_URL:
+        return _initialize_schema(connection)
+    with _schema_lock:
+        if not _postgres_schema_ready:
+            _initialize_schema(connection)
+            _postgres_schema_ready = True
+
+
+def _initialize_schema(connection):
     if DATABASE_URL:
         with connection.cursor() as cursor:
             cursor.execute(

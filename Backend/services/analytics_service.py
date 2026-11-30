@@ -31,6 +31,7 @@ ALLOWED_EVENTS = {
     "settings_opened",
     "refresh",
     "location_used",
+    "location_demand",
     "place_search",
     "bus_selected",
     "bus_shared",
@@ -420,6 +421,38 @@ def record_consented_location(
         coarse_lat=latitude,
         coarse_lon=longitude,
     )
+
+
+def record_location_demand(latitude, longitude, *, visitor_id, source):
+    # Only store the center of a broad 0.05-degree cell (~5 km).
+    if source not in {"web", "android", "installed_app", "ios"} or not visitor_id:
+        return False
+    lat = round(round(float(latitude) / 0.05) * 0.05, 2)
+    lon = round(round(float(longitude) / 0.05) * 0.05, 2)
+    # A successful response means this event was committed, not merely queued.
+    return _write_event("location_demand", visitor_id=visitor_id,
+                        source=source, path="/mobile" if source == "android" else "/",
+                        coarse_lat=lat, coarse_lon=lon,
+                        metadata={"location_mode": "consented_broad_demand_v1"})
+
+
+def demand_cells_by_platform(rows):
+    groups = {"web": defaultdict(set), "app": defaultdict(set)}
+    for row in rows:
+        if row.get("event_name") != "location_demand" or not row.get("visitor_id"):
+            continue
+        if row.get("coarse_lat") is None or row.get("coarse_lon") is None:
+            continue
+        source = row.get("source")
+        platform = "web" if source == "web" else "app" if source in {"android", "installed_app", "ios"} else None
+        if platform is None:
+            continue
+        cell = (float(row["coarse_lat"]), float(row["coarse_lon"]))
+        groups[platform][cell].add((source, row["visitor_id"]))
+    return {platform: [
+        {"latitude": lat, "longitude": lon, "shares": len(visitors)}
+        for (lat, lon), visitors in sorted(cells.items(), key=lambda item: (-len(item[1]), item[0]))
+    ] for platform, cells in groups.items()}
 
 
 def _read_rows(days=30, hours=None):
@@ -1077,6 +1110,7 @@ def dashboard(days=30, hours=None):
         "daily": _traffic_series(rows, days=days, hours=hours),
         "hourly": _hourly_counts(rows),
         "location_cells": safe_locations[:100],
+        "demand_cells_by_platform": demand_cells_by_platform(rows),
         "recent_events": recent,
     }
 

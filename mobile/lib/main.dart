@@ -805,6 +805,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     );
     await _analytics('current_location_used');
     await _set(LatLng(position.latitude, position.longitude), 'Current location', true);
+    if (mounted) unawaited(_shareDemandFromFix(position.latitude, position.longitude));
   } on TimeoutException {
     if (mounted) {
       setState(() { locationLabel = 'GPS fix timed out'; error = 'Try again outdoors or check GPS.'; });
@@ -1210,6 +1211,30 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } catch (_) {
     if (mounted) _info('Could not open the page. Website address: ' + uri.toString());
   }
+ }
+
+ Future<void> _shareDemandFromFix(double lat, double lon) async {
+  try {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Help improve bus coverage'),
+        content: const Text('Share only your broad area (about 5 km) with admin analytics? Counts from 1 upward may be shown on the area map. This is optional and does not affect bus tracking.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Not now')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Share area')),
+        ],
+      ),
+    );
+    final visitor = analyticsVisitorId;
+    if (accepted != true || !mounted || visitor == null || visitor.isEmpty) return;
+    double cell(double v) => (v / 0.05).round() * 0.05;
+    await http.post(Uri.parse(api + '/api/analytics/location-demand'),
+      headers: await _appHeaders({'Content-Type': 'application/json'}),
+      body: jsonEncode({'latitude': cell(lat), 'longitude': cell(lon),
+        'visitor_id': visitor, 'source': 'android', 'consent': true}),
+    ).timeout(const Duration(seconds: 10));
+  } catch (_) {}
  }
 
  Future<void> _shareApproximateLocation() async {

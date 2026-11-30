@@ -169,6 +169,8 @@
     <div class="panel-head"><div><span class="eyebrow">DEMAND MAP</span><h2>Visitor area heat map</h2></div></div>
     <p>Hotter areas indicate more visitors who explicitly shared an approximate location. Coordinates are rounded to about 1 km and areas with fewer than 3 shares are hidden. This is an opt-in demand map, not silent GPS tracking.</p>
     <div class="heatmap-legend"><span class="heat-low"></span> Fewer shares <span class="heat-high"></span> More shares</div>
+    <label>Demand view <select id="demandPlatform"><option value="web">Website GPS demand</option><option value="app">App GPS demand</option><option value="legacy">Legacy shared areas (3+)</option></select></label>
+    <p>New GPS demand counts unique consenting visitor identifiers per broad ~5 km area, separately by platform. 9+ means 10 or more; exact totals appear in the popup. Older shares retain their original privacy threshold.</p>
     <div id="map"></div>
     <p id="heatmapSummary" class="muted">Waiting for location-sharing data…</p>
   </section>

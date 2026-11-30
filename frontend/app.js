@@ -451,6 +451,7 @@ function getUserLocation(buttonId = "locationBtn") {
                 }
             });
             setLocationButtonState(buttonId, "success");
+            window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(lat, lon), 0);
         },
         error => {
             console.error("Location error:", error);

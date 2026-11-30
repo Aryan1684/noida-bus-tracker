@@ -26,7 +26,7 @@ from services.gps_service import get_cached_direct_live_buses, get_direct_bus_hi
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
-from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
+from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
 from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
 
@@ -703,6 +703,24 @@ def analytics_location(payload: AnalyticsLocation):
             source=payload.source or "web",
         )
     }
+
+
+class DemandLocation(BaseModel):
+    latitude: float
+    longitude: float
+    visitor_id: str = Field(min_length=1, max_length=100)
+    source: str = Field(max_length=30)
+    consent: bool = False
+
+
+@app.post("/api/analytics/location-demand")
+def analytics_location_demand(payload: DemandLocation):
+    if not payload.consent or payload.source not in {"web", "android", "installed_app", "ios"}:
+        raise HTTPException(status_code=400, detail="Explicit area analytics consent required")
+    if not (-90 <= payload.latitude <= 90 and -180 <= payload.longitude <= 180):
+        raise HTTPException(status_code=400, detail="Invalid coordinates")
+    return {"success": record_location_demand(payload.latitude, payload.longitude,
+        visitor_id=payload.visitor_id, source=payload.source)}
 
 
 @app.get("/api/admin/analytics")

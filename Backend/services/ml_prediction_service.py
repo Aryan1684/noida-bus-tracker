@@ -181,17 +181,34 @@ def _safe_float(value, default=0.0):
 
 
 def _insert_positions(connection, rows):
+    # Preserve the first packet for each existing uniqueness key.
+    unique = {}
+    for row in rows:
+        unique.setdefault((row[0], row[1], row[3], row[4]), row)
+    rows = list(unique.values())
+    if not rows:
+        return
     if DATABASE_URL:
         with connection.cursor() as cursor:
-            cursor.executemany(
-                """
-                INSERT INTO bus_positions
-                (bus_id, source_timestamp, event_time, latitude, longitude, speed)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON CONFLICT (bus_id, source_timestamp, latitude, longitude) DO NOTHING
-                """,
-                rows,
-            )
+            for start in range(0, len(rows), 500):
+                batch = rows[start:start + 500]
+                cursor.execute(
+                    """
+                    INSERT INTO bus_positions
+                    (bus_id, source_timestamp, event_time, latitude, longitude, speed)
+                    SELECT p.bus_id, p.source_timestamp, p.event_time, p.latitude, p.longitude, p.speed
+                    FROM unnest(%s::varchar[], %s::text[], %s::double precision[],
+                                %s::double precision[], %s::double precision[], %s::double precision[])
+                    AS p(bus_id, source_timestamp, event_time, latitude, longitude, speed)
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM bus_positions b WHERE b.bus_id = p.bus_id
+                        AND b.source_timestamp = p.source_timestamp
+                        AND b.latitude = p.latitude AND b.longitude = p.longitude
+                    )
+                    ON CONFLICT (bus_id, source_timestamp, latitude, longitude) DO NOTHING
+                    """,
+                    tuple(list(column) for column in zip(*batch)),
+                )
     else:
         connection.executemany(
             """
@@ -599,25 +616,17 @@ def load_histories(bus_ids):
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    WITH ranked AS (
-                        SELECT
-                            bus_id,
-                            event_time,
-                            latitude,
-                            longitude,
-                            speed,
-                            ROW_NUMBER() OVER (
-                                PARTITION BY bus_id
-                                ORDER BY event_time DESC, id DESC
-                            ) AS position_rank
+                    SELECT p.bus_id, p.event_time, p.latitude, p.longitude, p.speed
+                    FROM unnest(%s::varchar[]) AS ids(bus_id)
+                    CROSS JOIN LATERAL (
+                        SELECT bus_id, event_time, latitude, longitude, speed, id
                         FROM bus_positions
-                        WHERE bus_id = ANY(%s)
+                        WHERE bus_id = ids.bus_id
                           AND event_time <= EXTRACT(EPOCH FROM NOW()) + 120
-                    )
-                    SELECT bus_id, event_time, latitude, longitude, speed
-                    FROM ranked
-                    WHERE position_rank <= %s
-                    ORDER BY bus_id, event_time ASC
+                        ORDER BY event_time DESC, id DESC
+                        LIMIT %s
+                    ) p
+                    ORDER BY p.bus_id, p.event_time ASC, p.id DESC
                     """,
                     (normalized_ids, MAX_HISTORY),
                 )

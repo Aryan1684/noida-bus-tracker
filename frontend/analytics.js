@@ -159,6 +159,19 @@
         }).catch(() => {});
     }
 
+    function shareDemandFromFix(lat, lon) {
+        // This is separate from browser GPS permission and legacy 1 km sharing.
+        if (!confirm("Help improve bus coverage? Share only your broad area (~5 km) with admin analytics. Counts from 1 upward may be shown on the area map. Optional; declining does not affect tracking.")) return;
+        const cell = value => Math.round(Number(value) / 0.05) * 0.05;
+        fetch(API + "/api/analytics/location-demand", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({latitude: cell(lat), longitude: cell(lon),
+                visitor_id: visitorId(), source: sourceName(), consent: true}),
+            keepalive: true
+        }).catch(() => {});
+    }
+
     function shareApproximateLocation() {
         if (!navigator.geolocation) {
             alert("Location sharing is not supported by this browser.");
@@ -285,6 +298,7 @@
     window.noidaBusAnalytics = {
         track: track,
         shareApproximateLocation: shareApproximateLocation,
+        shareDemandFromFix: shareDemandFromFix,
         getVisitorId: visitorId,
         getSessionId: sessionId
     };
