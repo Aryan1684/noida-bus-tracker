@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v33";
+const CACHE_NAME = "noida-bus-shell-v34";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,9 +10,9 @@ const APP_SHELL = [
   "./departure.css",
   "./legal.css",
   "./app.js?v=52",
-  "./analytics.js?v=8",
+  "./analytics.js?v=9",
   "./beta-download.js?v=2",
-  "./features.js?v=29",
+  "./features.js?v=30",
   "./server-history.js?v=2",
   "./theme.js?v=9",
   "./site-status.js",
@@ -26,16 +26,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined)
   );
-  self.skipWaiting();
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
+      Promise.all(keys.filter((key) => key.startsWith("noida-bus-shell-") && key !== CACHE_NAME).map((key) => caches.delete(key)))
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
@@ -48,7 +47,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(req)
+    fetch(req, {cache: "no-cache"})
       .then((res) => {
         if (res && res.status === 200 && res.type === "basic") {
           const clone = res.clone();
@@ -56,6 +55,12 @@ self.addEventListener("fetch", (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")))
+      .catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        if (req.mode === "navigate") return (await cache.match("./index.html")) || Response.error();
+        return Response.error();
+      })
   );
 });
