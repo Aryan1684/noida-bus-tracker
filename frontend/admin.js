@@ -295,7 +295,7 @@ function renderMobileAnalytics(data) {
     document.getElementById("mobileNewInstalls").textContent = data.tracked_first_opens_in_window ?? "0";
     document.getElementById("mobileFeatureEvents").textContent = data.feature_events ?? "0";
     document.getElementById("mobileTrackingNote").textContent = data.tracking_note ||
-        "First opens are a proxy for installation instances, not exact Play Store install counts or unique physical phones. Areas are approximate IP-derived first-open areas.";
+        "First opens are a proxy for installation instances, not exact Play Store install counts or unique physical phones. Area map contains historical IP-derived first-open aggregates only; use the GPS demand map for new consented areas.";
     dailyChartInto("mobileDailyChart", data.daily);
     tableRows("mobileBrandTable", data.brands, "name");
     tableRows("mobileManufacturerTable", data.manufacturers, "name");

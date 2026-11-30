@@ -75,7 +75,7 @@
 
   <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
     <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
-    <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Approximate area is inferred from the IP address at first app open, not GPS.</p>
+    <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
     <div class="cards mobile-summary">
       <div><span>Tracked first opens · all time</span><b id="mobileInstalls">—</b></div>
       <div><span>Active installations · selected period</span><b id="mobileActive">—</b></div>
@@ -105,7 +105,7 @@
 
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">FEATURE USAGE</span><h2>Events from the app</h2></div></div><div id="mobileEventTable" class="table"></div></section>
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">AREA OF FIRST OPEN</span><h2>Approximate install-area map</h2></div></div><p>Areas are inferred from the network IP at first app open. This can point to a carrier gateway or VPN rather than the person's actual location. Areas with fewer than 3 tracked installations are hidden.</p><div class="heatmap-legend"><span class="heat-low"></span> Fewer installations <span class="heat-high"></span> More installations</div><div id="mobileInstallMap"></div><p id="mobileInstallMapSummary" class="muted">Waiting for first-open location data…</p><div id="mobileInstallAreaTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">AREA OF FIRST OPEN</span><h2>Approximate install-area map</h2></div></div><p>Historical areas were inferred from network IP at first app open; new first-open events do not use IP geolocation. This can point to a carrier gateway or VPN rather than the person's actual location. Areas with fewer than 3 tracked installations are hidden.</p><div class="heatmap-legend"><span class="heat-low"></span> Fewer installations <span class="heat-high"></span> More installations</div><div id="mobileInstallMap"></div><p id="mobileInstallMapSummary" class="muted">Waiting for first-open location data…</p><div id="mobileInstallAreaTable" class="table"></div></section>
   </section>
 
   <section class="cols">
@@ -232,6 +232,6 @@
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script src="admin.js?v=14"></script>
+<script src="admin.js?v=15"></script>
 </body>
 </html>
