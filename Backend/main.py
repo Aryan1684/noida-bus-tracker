@@ -22,6 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
 
+from services.history_config import GPS_HISTORY_MINUTES, GPS_HISTORY_SECONDS
 from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
@@ -826,7 +827,7 @@ def admin_fleet(
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
-        "prediction_history_points_per_bus": 10,
+        "prediction_history_minutes": GPS_HISTORY_MINUTES,
     }
 
 
@@ -929,7 +930,7 @@ def _recent_bus_history(bus, stored_history):
             continue
         if not (-90 <= point_lat <= 90 and -180 <= point_lon <= 180):
             continue
-        if sample_time - 1800 <= point_time <= sample_time + 5:
+        if sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 5:
             history.append({
                 "time": point_time,
                 "latitude": point_lat,
@@ -953,7 +954,7 @@ def _recent_bus_history(bus, stored_history):
     elif current_fix_time is not None and abs(current_fix_time - history[-1]["time"]) <= 1:
         history[-1] = current_point
 
-    return history[-60:], sample_time
+    return history, sample_time
 
 
 def _set_eta_estimate(bus, history):
@@ -1056,7 +1057,7 @@ def _enrich_nearby_buses_with_history(buses):
         return buses
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
-    histories = get_direct_bus_histories(bus_ids, limit=60)
+    histories = get_direct_bus_histories(bus_ids)
     try:
         from services.ml_prediction_service import load_histories
         stored_histories = load_histories(bus_ids)
@@ -1069,7 +1070,7 @@ def _enrich_nearby_buses_with_history(buses):
                     round(float(point.get("longitude", 0)), 6),
                 )
                 combined[key] = point
-            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))[-60:]
+            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))
     except Exception as error:
         print(f"Stored GPS history unavailable; using in-memory recent fixes: {error}", flush=True)
 

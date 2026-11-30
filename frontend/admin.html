@@ -212,7 +212,7 @@
 
   <section class="panel" id="forecastModelPanel">
     <div class="panel-head"><div><span class="eyebrow">SUPERVISED MACHINE LEARNING</span><h2>Three-minute GPS forecast model</h2></div><span id="forecastModelStatus" class="badge">Checking model…</span></div>
-    <p id="forecastModelNote">The model trains on persisted GPS history and is promoted only when it beats a simple motion baseline on a later time window. Predictions remain unavailable until enough useful history has accumulated.</p>
+    <p id="forecastModelNote">The model trains on the available rolling GPS history (45 minutes by default; configurable from 30 to 45 minutes), without a position quota per bus, and is promoted only when it beats a simple motion baseline on a later time window. Predictions remain unavailable until enough useful history has accumulated.</p>
     <div class="cards fleet">
       <div><span>Model</span><b id="forecastModelType">Random Forest</b></div>
       <div><span>Training samples</span><b id="forecastTrainingSamples">—</b></div>

@@ -26,6 +26,13 @@ def _run():
         except Exception as error:
             print(f"Live GPS collector error: {error}", flush=True)
 
+        # Run even if the feed failed or no vehicles were returned.
+        try:
+            from services.ml_prediction_service import cleanup_expired_positions
+            cleanup_expired_positions()
+        except Exception as error:
+            print(f"GPS history cleanup failed: {type(error).__name__}", flush=True)
+
         elapsed = time.time() - started
         _stop_event.wait(max(1, INTERVAL_SECONDS - elapsed))
 

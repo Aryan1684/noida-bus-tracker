@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
+from services.history_config import GPS_HISTORY_SECONDS, GPS_FUTURE_TOLERANCE_SECONDS
 
 from sklearn.ensemble import IsolationForest
 from sklearn.linear_model import Ridge
@@ -15,9 +16,8 @@ from utils.distance import calculate_distance
 DATABASE_URL = os.getenv("DATABASE_URL")
 ALLOW_SQLITE_DEV = os.getenv("ALLOW_SQLITE_DEV", "").strip().lower() in {"1", "true", "yes"}
 SQLITE_PATH = os.getenv("PREDICTION_DB_PATH", "/tmp/noidabus_prediction_history.sqlite3")
-MAX_HISTORY = 10
-PERSISTED_HISTORY_LIMIT = max(180, min(360, int(os.getenv("PERSISTED_GPS_HISTORY_POINTS", "180"))))
-MODEL_HISTORY = 10
+# The trajectory estimator uses recent movement, not the entire route.
+TRAJECTORY_LOOKBACK_SECONDS = 5 * 60
 MAX_VALIDATION_LOG_ROWS = 1000
 MAX_INGESTION_LOG_ROWS = 300
 MIN_MODEL_POINTS = 3
@@ -56,6 +56,7 @@ def _connect():
                 cursor.execute(
                     "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
                 )
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
                 cursor.execute(
                     """
                     CREATE TABLE IF NOT EXISTS gps_validation_log (
@@ -114,6 +115,7 @@ def _connect():
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
         )
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS gps_validation_log (
@@ -341,54 +343,30 @@ def record_ingestion_log(
         connection.close()
 
 
-def _prune_positions(connection, bus_ids):
-    if not bus_ids:
-        return
-
+def _prune_positions(connection, now=None):
+    """Expire fixes for every bus, including buses absent from the latest feed."""
+    now = time.time() if now is None else now
+    bounds = (now - GPS_HISTORY_SECONDS, now + GPS_FUTURE_TOLERANCE_SECONDS)
     if DATABASE_URL:
         with connection.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM bus_positions WHERE bus_id = ANY(%s) AND event_time > EXTRACT(EPOCH FROM NOW()) + 120",
-                (bus_ids,),
+                "DELETE FROM bus_positions WHERE event_time < %s OR event_time > %s",
+                bounds,
             )
-            cursor.execute(
-                """
-                WITH ranked AS (
-                    SELECT id, ROW_NUMBER() OVER (
-                        PARTITION BY bus_id
-                        ORDER BY event_time DESC, id DESC
-                    ) AS position_rank
-                    FROM bus_positions
-                    WHERE bus_id = ANY(%s)
-                )
-                DELETE FROM bus_positions
-                WHERE id IN (
-                    SELECT id FROM ranked WHERE position_rank > %s
-                )
-                """,
-                (bus_ids, PERSISTED_HISTORY_LIMIT),
-            )
-        return
+    else:
+        connection.execute(
+            "DELETE FROM bus_positions WHERE event_time < ? OR event_time > ?",
+            bounds,
+        )
 
-    for bus_id in bus_ids:
-        connection.execute(
-            "DELETE FROM bus_positions WHERE bus_id = ? AND event_time > CAST(strftime('%s', 'now') AS REAL) + 120",
-            (bus_id,),
-        )
-        connection.execute(
-            """
-            DELETE FROM bus_positions
-            WHERE bus_id = ?
-              AND id NOT IN (
-                  SELECT id
-                  FROM bus_positions
-                  WHERE bus_id = ?
-                  ORDER BY event_time DESC, id DESC
-                  LIMIT ?
-              )
-            """,
-            (bus_id, bus_id, PERSISTED_HISTORY_LIMIT),
-        )
+
+def cleanup_expired_positions():
+    connection = _connect()
+    try:
+        _prune_positions(connection)
+        connection.commit()
+    finally:
+        connection.close()
 
 
 def _latest_event_time(connection, bus_id):
@@ -559,39 +537,39 @@ def load_recent_points(bus_ids, limit=10):
     return points
 
 def record_positions(buses):
-    connection = _connect()
     rows = []
     seen = set()
+    now = time.time()
 
+    for bus in buses:
+        bus_id = str(bus.get("bus_id") or "").strip().upper()
+        latitude = _safe_float(bus.get("latitude"), math.nan)
+        longitude = _safe_float(bus.get("longitude"), math.nan)
+        source_timestamp = str(bus.get("timestamp") or "").strip()
+        event_time = _parse_timestamp(source_timestamp)
+
+        if (
+            not bus_id
+            or not math.isfinite(latitude)
+            or not math.isfinite(longitude)
+            or event_time is None
+            or not (now - GPS_HISTORY_SECONDS <= event_time <= now + GPS_FUTURE_TOLERANCE_SECONDS)
+        ):
+            continue
+
+        key = (bus_id, source_timestamp, latitude, longitude)
+        if key in seen:
+            continue
+
+        seen.add(key)
+        speed = _safe_float(bus.get("speed"), 0.0)
+        rows.append((bus_id, source_timestamp, event_time, latitude, longitude, speed))
+
+    if not rows:
+        return
+    connection = _connect()
     try:
-        for bus in buses:
-            bus_id = str(bus.get("bus_id") or "").strip().upper()
-            latitude = _safe_float(bus.get("latitude"), math.nan)
-            longitude = _safe_float(bus.get("longitude"), math.nan)
-            source_timestamp = str(bus.get("timestamp") or "").strip()
-            event_time = _parse_timestamp(source_timestamp)
-
-            if (
-                not bus_id
-                or not math.isfinite(latitude)
-                or not math.isfinite(longitude)
-                or event_time is None
-            ):
-                continue
-
-            key = (bus_id, source_timestamp, latitude, longitude)
-            if key in seen:
-                continue
-
-            seen.add(key)
-            speed = _safe_float(bus.get("speed"), 0.0)
-            rows.append((bus_id, source_timestamp, event_time, latitude, longitude, speed))
-
-        if not rows:
-            return
-
         _insert_positions(connection, rows)
-        _prune_positions(connection, sorted({row[0] for row in rows}))
         connection.commit()
     finally:
         connection.close()
@@ -600,70 +578,45 @@ def record_positions(buses):
 
 def load_histories(bus_ids):
     normalized_ids = sorted({
-        str(bus_id).strip().upper()
-        for bus_id in bus_ids
-        if str(bus_id).strip()
+        str(bus_id).strip().upper() for bus_id in bus_ids if str(bus_id).strip()
     })
     histories = {bus_id: [] for bus_id in normalized_ids}
-
     if not normalized_ids:
         return histories
-
+    now = time.time()
+    bounds = (now - GPS_HISTORY_SECONDS, now + GPS_FUTURE_TOLERANCE_SECONDS)
     connection = _connect()
-
     try:
         if DATABASE_URL:
             with connection.cursor() as cursor:
                 cursor.execute(
                     """
-                    SELECT p.bus_id, p.event_time, p.latitude, p.longitude, p.speed
-                    FROM unnest(%s::varchar[]) AS ids(bus_id)
-                    CROSS JOIN LATERAL (
-                        SELECT bus_id, event_time, latitude, longitude, speed, id
-                        FROM bus_positions
-                        WHERE bus_id = ids.bus_id
-                          AND event_time <= EXTRACT(EPOCH FROM NOW()) + 120
-                        ORDER BY event_time DESC, id DESC
-                        LIMIT %s
-                    ) p
-                    ORDER BY p.bus_id, p.event_time ASC, p.id DESC
+                    SELECT bus_id, event_time, latitude, longitude, speed
+                    FROM bus_positions
+                    WHERE bus_id = ANY(%s) AND event_time >= %s AND event_time <= %s
+                    ORDER BY bus_id, event_time ASC, id ASC
                     """,
-                    (normalized_ids, MAX_HISTORY),
+                    (normalized_ids, *bounds),
                 )
                 rows = cursor.fetchall()
-            for row in rows:
-                histories[row[0]].append({
-                    "time": float(row[1]),
-                    "latitude": float(row[2]),
-                    "longitude": float(row[3]),
-                    "speed": float(row[4] or 0.0),
-                })
         else:
-            for bus_id in normalized_ids:
-                rows = connection.execute(
-                    """
-                    SELECT event_time, latitude, longitude, speed
-                    FROM bus_positions
-                    WHERE bus_id = ?
-                      AND event_time <= CAST(strftime('%s', 'now') AS REAL) + 120
-                    ORDER BY event_time DESC, id DESC
-                    LIMIT ?
-                    """,
-                    (bus_id, MAX_HISTORY),
-                ).fetchall()
-                rows.reverse()
-                histories[bus_id] = [
-                    {
-                        "time": float(row[0]),
-                        "latitude": float(row[1]),
-                        "longitude": float(row[2]),
-                        "speed": float(row[3] or 0.0),
-                    }
-                    for row in rows
-                ]
+            placeholders = ",".join("?" for _ in normalized_ids)
+            rows = connection.execute(
+                f"""
+                SELECT bus_id, event_time, latitude, longitude, speed
+                FROM bus_positions
+                WHERE bus_id IN ({placeholders}) AND event_time >= ? AND event_time <= ?
+                ORDER BY bus_id, event_time ASC, id ASC
+                """,
+                (*normalized_ids, *bounds),
+            ).fetchall()
+        for bus_id, timestamp, lat, lon, speed in rows:
+            histories[bus_id].append({
+                "time": float(timestamp), "latitude": float(lat),
+                "longitude": float(lon), "speed": float(speed or 0.0),
+            })
     finally:
         connection.close()
-
     return histories
 
 
@@ -753,7 +706,10 @@ def _trajectory_prediction(history):
     if len(history) < MIN_MODEL_POINTS:
         return None
 
-    points = history[-MODEL_HISTORY:]
+    cutoff = history[-1]["time"] - TRAJECTORY_LOOKBACK_SECONDS
+    points = [point for point in history if point["time"] >= cutoff]
+    if len(points) < MIN_MODEL_POINTS:
+        return None
     first_time = points[0]["time"]
     x_values = [[(point["time"] - first_time) / 60.0] for point in points]
     span_minutes = x_values[-1][0] - x_values[0][0]
@@ -1033,7 +989,7 @@ def _analyze_single(bus, history, anomaly_model):
                     timezone.utc,
                 ).isoformat(),
             }
-            for point in history[-MAX_HISTORY:]
+            for point in history
         ],
         "prediction_updated_at": datetime.now(timezone.utc).isoformat(),
     }

@@ -229,8 +229,9 @@ def _post_with_dns_fallback(url, headers, timeout=(4, 8)):
         raise last_error
 
 
-DIRECT_HISTORY_LIMIT = 36
-DIRECT_HISTORY_MAX_AGE_SECONDS = 1800
+from services.history_config import GPS_HISTORY_SECONDS
+
+DIRECT_HISTORY_MAX_AGE_SECONDS = GPS_HISTORY_SECONDS
 
 
 def _record_direct_history(buses):
@@ -270,8 +271,6 @@ def _record_direct_history(buses):
                 continue
 
             history.append(point)
-            if len(history) > DIRECT_HISTORY_LIMIT:
-                del history[:-DIRECT_HISTORY_LIMIT]
 
         stale_before = now - DIRECT_HISTORY_MAX_AGE_SECONDS
         for bus_id in list(_direct_history):
@@ -281,19 +280,21 @@ def _record_direct_history(buses):
                 _direct_history.pop(bus_id, None)
 
 
-def get_direct_bus_histories(bus_ids, limit=DIRECT_HISTORY_LIMIT):
+def get_direct_bus_histories(bus_ids, limit=None):
     normalized_ids = {
         str(bus_id or "").strip().upper()
         for bus_id in bus_ids
         if str(bus_id or "").strip()
     }
-    safe_limit = max(2, min(int(limit), DIRECT_HISTORY_LIMIT))
-
+    cutoff = time.time() - DIRECT_HISTORY_MAX_AGE_SECONDS
     with _cache_lock:
-        return {
-            bus_id: [dict(point) for point in _direct_history.get(bus_id, [])[-safe_limit:]]
+        histories = {
+            bus_id: [dict(point) for point in _direct_history.get(bus_id, []) if point["time"] >= cutoff]
             for bus_id in normalized_ids
         }
+    if limit is not None:
+        return {bus_id: points[-max(1, int(limit)):] for bus_id, points in histories.items()}
+    return histories
 
 
 def get_direct_live_buses(data=None, include_persisted_history=False):
