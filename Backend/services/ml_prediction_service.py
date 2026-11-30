@@ -597,27 +597,20 @@ def load_histories(bus_ids):
     try:
         if DATABASE_URL:
             with connection.cursor() as cursor:
+                cursor.execute("SET LOCAL statement_timeout = '3s'")
                 cursor.execute(
                     """
-                    WITH ranked AS (
-                        SELECT
-                            bus_id,
-                            event_time,
-                            latitude,
-                            longitude,
-                            speed,
-                            ROW_NUMBER() OVER (
-                                PARTITION BY bus_id
-                                ORDER BY event_time DESC, id DESC
-                            ) AS position_rank
+                    SELECT requested.bus_id, fix.event_time, fix.latitude, fix.longitude, fix.speed
+                    FROM unnest(%s::text[]) AS requested(bus_id)
+                    CROSS JOIN LATERAL (
+                        SELECT event_time, latitude, longitude, speed, id
                         FROM bus_positions
-                        WHERE bus_id = ANY(%s)
+                        WHERE bus_id = requested.bus_id
                           AND event_time <= EXTRACT(EPOCH FROM NOW()) + 120
-                    )
-                    SELECT bus_id, event_time, latitude, longitude, speed
-                    FROM ranked
-                    WHERE position_rank <= %s
-                    ORDER BY bus_id, event_time ASC
+                        ORDER BY event_time DESC, id DESC
+                        LIMIT %s
+                    ) AS fix
+                    ORDER BY requested.bus_id, fix.event_time, fix.id
                     """,
                     (normalized_ids, MAX_HISTORY),
                 )
