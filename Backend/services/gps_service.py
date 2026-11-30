@@ -772,7 +772,7 @@ def get_ingestion_stats():
 
 
 
-def refresh_noida_electric_buses():
+def refresh_noida_electric_buses(enrich=None):
     global _last_good_buses, _last_good_at
     global _latest_processed_buses, _latest_processed_at
     global _latest_raw_electric_buses, _latest_raw_electric_at
@@ -798,11 +798,15 @@ def refresh_noida_electric_buses():
             _latest_raw_electric_at = time.time()
 
         buses = _process_live_buses(data, upstream_latency_ms=upstream_latency_ms)
-        try:
-            from services.ml_prediction_service import record_positions
-            record_positions(buses)
-        except Exception as error:
-            print(f"Persistent forecast history write failed; live tracking will continue: {type(error).__name__}", flush=True)
+        if enrich and buses:
+            try:
+                from services.forecast_training_service import _load_model
+                _load_model()
+                buses = enrich(buses)
+            except Exception as error:
+                print(f"Background enrichment unavailable: {type(error).__name__}", flush=True)
+                for bus in buses:
+                    bus.setdefault("enrichment_status", "unavailable")
 
         with _cache_lock:
             _ingestion_stats["last_upstream_latency_ms"] = upstream_latency_ms
@@ -818,6 +822,13 @@ def refresh_noida_electric_buses():
                 _latest_processed_at = now
                 _last_good_buses = [dict(bus) for bus in buses]
                 _last_good_at = now
+
+        try:
+            from services.ml_prediction_service import record_positions
+            record_positions(buses)
+        except Exception as error:
+            print(f"Persistent forecast history write failed; live tracking will continue: {type(error).__name__}", flush=True)
+
 
         return buses
 

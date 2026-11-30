@@ -259,7 +259,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 
 @app.on_event("startup")
 def startup_live_gps_collector():
-    start_collector()
+    start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
 
 
@@ -865,9 +865,14 @@ def get_processed_buses():
                     if key in raw:
                         bus[key] = raw[key]
                 bus["data_stale"] = bool(raw.get("data_stale") or raw.get("is_stale") or processed.get("data_stale"))
+                bus["enrichment_status"] = processed.get("enrichment_status", "unavailable")
+                if bus["data_stale"]:
+                    bus["forecast_3m"] = None
+                    bus["forecast_3m_available"] = False
+                    bus["prediction_applied"] = False
                 result.append(bus)
             else:
-                result.append(raw)
+                result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
         return result
 
     raise HTTPException(
@@ -888,6 +893,7 @@ def get_buses():
     return {
         "count": len(buses),
         "feed_state": get_direct_snapshot_status()["state"],
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in buses),
         "buses": buses
     }
 
@@ -1098,10 +1104,11 @@ def _enrich_nearby_buses_with_history(buses):
         bus["last_passed_stop"] = bus.get("last_passed_stop") or bus.get("last_stop")
         bus["likely_next_stop"] = bus.get("likely_next_stop") or bus.get("likely_towards")
         packet_heading = bus["heading"] if bus.get("heading_source") == "gps_packet" else None
-        forecast = predict_three_minute(history, packet_heading=packet_heading, cached_only=True)
+        forecast = None if bus.get("data_stale") or bus.get("is_stale") else predict_three_minute(history, packet_heading=packet_heading, cached_only=True)
         bus["forecast_3m"] = forecast
         bus["forecast_3m_available"] = forecast is not None
         _set_eta_estimate(bus, history)
+        bus["enrichment_status"] = "complete"
 
     return buses
 
@@ -1283,15 +1290,11 @@ def get_nearby_buses(
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)
-            bus["prediction_enabled"] = False
+            bus["prediction_enabled"] = bool(bus.get("forecast_3m_available") or bus.get("prediction_available"))
             nearby_buses.append(bus)
 
     nearby_buses.sort(key=lambda bus: bus["distance_km"])
-    # Optional predictions must not make the underlying verified GPS positions unavailable.
-    try:
-        nearby_buses = _enrich_nearby_buses_with_history(nearby_buses)
-    except Exception as error:
-        print(f"Nearby prediction enrichment unavailable: {type(error).__name__}", flush=True)
+    # Read already-published background enrichment only: never run ML or SQL here.
 
     return {
         "count": len(nearby_buses),
@@ -1299,7 +1302,8 @@ def get_nearby_buses(
         "feed_state": get_direct_snapshot_status()["state"],
         "radius_km": radius,
         "data_source": "MARGDARSHI",
-        "prediction_enabled": False,
+        "prediction_enabled": any(bus.get("prediction_enabled") for bus in nearby_buses),
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in nearby_buses),
         "buses": nearby_buses
     }
 

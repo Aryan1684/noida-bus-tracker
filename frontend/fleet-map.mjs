@@ -342,6 +342,10 @@ function renderDetail() {
             ),
             node("p", "detail-body", "Depot · " + e.fix.depot),
         );
+        if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
+        if (e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
+        if (e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
+        if (status !== "Last known" && e.fix.forecast && Number.isFinite(e.fix.forecast.latitude) && Number.isFinite(e.fix.forecast.longitude)) nodes.push(node("p", "detail-body", "Estimated 3-min position · " + e.fix.forecast.latitude.toFixed(5) + ", " + e.fix.forecast.longitude.toFixed(5)));
         if (view && status !== "Last known") {
             const follow = node("button", "follow", following ? "Stop following" : "Follow bus");
             follow.setAttribute("aria-pressed", String(following));
@@ -431,9 +435,13 @@ async function readFleet(path) {
     return body;
 }
 
-async function refresh() {
+let enrichmentTimer = null;
+let enrichmentAttempts = 0;
+async function refresh(enrichmentOnly = false) {
     if (pending || document.hidden) return;
     pending = true;
+    clearTimeout(enrichmentTimer);
+    if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
     try {
         network = await loadNetwork();
@@ -456,6 +464,9 @@ async function refresh() {
                 e.marker?.remove();
                 fleet.delete(id);
             }
+        if (body.enrichment_pending === true && enrichmentAttempts < 12) {
+            enrichmentTimer = setTimeout(() => { enrichmentAttempts++; refresh(true); }, 5000);
+        }
         fitOnFirstLoad();
         if (!frame) frame = requestAnimationFrame(animate);
         if (sharedBus && fleet.has(sharedBus)) {

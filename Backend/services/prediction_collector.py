@@ -13,7 +13,7 @@ _thread = None
 _training_thread = None
 
 
-def _run():
+def _run(enrich=None):
     print("Live GPS collector thread started", flush=True)
 
     while not _stop_event.is_set():
@@ -21,7 +21,7 @@ def _run():
 
         try:
             print("GPS snapshot collector fetching live feed", flush=True)
-            buses = refresh_noida_electric_buses()
+            buses = refresh_noida_electric_buses(enrich=enrich)
             print(f"GPS snapshot collector refreshed {len(buses)} buses", flush=True)
         except Exception as error:
             print(f"Live GPS collector error: {error}", flush=True)
@@ -48,7 +48,7 @@ def _run_forecast_training():
         _training_stop_event.wait(FORECAST_TRAIN_CHECK_SECONDS)
 
 
-def start_collector():
+def start_collector(enrich=None):
     global _thread, _training_thread
 
     _stop_event.clear()
@@ -57,6 +57,7 @@ def start_collector():
     if not (_thread and _thread.is_alive()):
         _thread = threading.Thread(
             target=_run,
+            args=(enrich,),
             name="live-gps-collector",
             daemon=True,
         )
