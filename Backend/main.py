@@ -820,7 +820,7 @@ def get_processed_buses():
                 and processed.get("longitude") == raw.get("longitude")):
                 bus = {**raw, **processed}
                 for key in ("bus_id", "depot_name", "fuel_type", "latitude", "longitude",
-                            "timestamp", "source_timestamp", "gps_age_seconds", "snapshot_age_seconds",
+                            "timestamp", "source_timestamp", "gps_fix_time", "speed", "speed_valid", "gps_age_seconds", "snapshot_age_seconds",
                             "snapshot_stale", "is_stale"):
                     if key in raw:
                         bus[key] = raw[key]
@@ -834,11 +834,26 @@ def get_processed_buses():
             else:
                 result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
         histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
+        now = time.time()
+        from services.gps_timestamp import parse_gps_timestamp
         for bus in result:
-            points = histories.get(bus["bus_id"], [])
-            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for point in points]
+            points = {point["time"]: point for point in histories.get(bus["bus_id"], [])}
+            # The current upstream packet is itself a genuine fix, even if RAM history
+            # is still hydrating. Never substitute request time for its GPS timestamp.
+            fix_time = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
+            speed = _finite_bus_number(bus.get("speed"))
+            lat = _finite_bus_number(bus.get("latitude"))
+            lon = _finite_bus_number(bus.get("longitude"))
+            if (fix_time is not None and now - GPS_HISTORY_SECONDS <= fix_time <= now + 120
+                and bus.get("speed_valid") is True and bus.get("vehicle_status") != "no_signal"
+                and speed is not None and 0 <= speed <= 120
+                and lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180):
+                points[fix_time] = {"time": fix_time, "speed": speed, "latitude": lat, "longitude": lon}
+            bus["gps_fix_time"] = fix_time
+            bus["history_server_time"] = now
+            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for _, point in sorted(points.items()) if now-GPS_HISTORY_SECONDS <= point["time"] <= now+120]
             bus["history_window_minutes"] = GPS_HISTORY_MINUTES
-            bus["history_points_used"] = len(points)
+            bus["history_points_used"] = len(bus["speed_history"])
         return result
 
     raise HTTPException(
