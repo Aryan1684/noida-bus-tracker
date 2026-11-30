@@ -13,3 +13,10 @@
   Cache-Control: no-cache, must-revalidate
 /fleet.html
   Cache-Control: no-cache, must-revalidate
+
+/analytics.js
+  Cache-Control: no-cache, must-revalidate
+/features.js
+  Cache-Control: no-cache, must-revalidate
+/fleet-map.mjs
+  Cache-Control: no-cache, must-revalidate

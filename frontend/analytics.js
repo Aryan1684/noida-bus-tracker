@@ -9,7 +9,6 @@
         : (USE_LOCAL_PROXY ? "/fleet-data" : "https://noida-bus-tracker.onrender.com");
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
-    const LOCATION_CONSENT_KEY = "noidaBusApproxLocationConsent";
     const DEMAND_CONSENT_KEY = "noidaBusBroadAreaConsentV2";
     let demandConsent = false;
     function restoreDemandConsent() {
@@ -206,55 +205,6 @@
         }).catch(() => {});
     }
 
-    function shareApproximateLocation() {
-        if (!navigator.geolocation) {
-            alert("Location sharing is not supported by this browser.");
-            return;
-        }
-
-        const accepted = confirm(
-            "Share an approximate location for this visit? Your location will be rounded to about 1 km, used only to understand where people need better bus coverage, and shown in admin analytics only as an aggregated area with at least 3 shares."
-        );
-
-        if (!accepted) return;
-
-        try { localStorage.setItem(LOCATION_CONSENT_KEY, "true"); } catch (_) {}
-
-        navigator.geolocation.getCurrentPosition(
-            function (position) {
-                fetch(API + "/api/analytics/location", {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Accept": "application/json"
-                    },
-                    body: JSON.stringify({
-                        latitude: Number(position.coords.latitude),
-                        longitude: Number(position.coords.longitude),
-                        path: document.documentElement.dataset.analyticsPath || location.pathname,
-                        session_id: sessionId(),
-                        visitor_id: visitorId(),
-                        source: sourceName()
-                    }),
-                    keepalive: true
-                }).then(function (response) {
-                    if (!response.ok) throw new Error("location analytics failed");
-                    alert("Thanks. Only an approximate area was shared.");
-                }).catch(function () {
-                    alert("Could not share the approximate area right now.");
-                });
-            },
-            function () {
-                alert("Could not get your location.");
-            },
-            {
-                enableHighAccuracy: false,
-                timeout: 8000,
-                maximumAge: 60000
-            }
-        );
-    }
-
     function bind() {
         bindDemandConsent();
         const source = sourceName();
@@ -272,11 +222,6 @@
             const target = event.target.closest("button, a");
 
             if (!target) return;
-
-            if (target.id === "shareApproxLocationBtn") {
-                shareApproximateLocation();
-                return;
-            }
 
             if (target.id === "refreshBtn") {
                 track("refresh");
@@ -332,7 +277,6 @@
 
     window.noidaBusAnalytics = {
         track: track,
-        shareApproximateLocation: shareApproximateLocation,
         shareDemandFromFix: shareDemandFromFix,
         recordSearchArea: recordSearchArea,
         getVisitorId: visitorId,

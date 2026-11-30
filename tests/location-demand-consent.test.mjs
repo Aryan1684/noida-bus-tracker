@@ -30,3 +30,10 @@ test('legacy consent does not enable broad area analytics; saved explicit choice
  b.share(28.5,77.4);assert.equal(b.reports().length,1);
  b.share(NaN,77.4);assert.equal(b.reports().length,1);
 });
+
+test('legacy JS confirmation and alert paths are removed',()=>{
+ assert.doesNotMatch(script,/\b(?:confirm|alert)\s*\(/);
+ assert.doesNotMatch(script,/shareApproximateLocation|shareApproxLocationBtn/);
+ const c=setup(); c.share(28.5,77.4); assert.equal(c.reports().length,0);
+ c.change(true); c.share(28.5,77.4); assert.equal(c.reports().length,1);
+});
