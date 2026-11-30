@@ -866,6 +866,10 @@ def get_processed_buses():
                         bus[key] = raw[key]
                 bus["data_stale"] = bool(raw.get("data_stale") or raw.get("is_stale") or processed.get("data_stale"))
                 bus["enrichment_status"] = processed.get("enrichment_status", "unavailable")
+                if bus["data_stale"]:
+                    bus["forecast_3m"] = None
+                    bus["forecast_3m_available"] = False
+                    bus["prediction_applied"] = False
                 result.append(bus)
             else:
                 result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})

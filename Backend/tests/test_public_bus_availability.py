@@ -38,11 +38,12 @@ class BusAvailabilityTests(unittest.TestCase):
             main.get_processed_buses()
         self.assertEqual(raised.exception.status_code, 503)
 
-    @patch("main._enrich_nearby_buses_with_history", side_effect=RuntimeError("database offline"))
+    @patch("main._enrich_nearby_buses_with_history", side_effect=AssertionError("public requests must not run enrichment"))
     @patch("main.get_processed_buses", return_value=[dict(RAW, enrichment_status="pending")])
     @patch("main.get_direct_snapshot_status", return_value={"state": "available"})
-    def test_nearby_gps_survives_prediction_failure(self, *_):
+    def test_nearby_gps_survives_prediction_failure(self, _status, _buses, enrich):
         response = main.get_nearby_buses(lat=28.5, lon=77.4, radius=5)
         self.assertEqual(response["count"], 1)
         self.assertTrue(response["enrichment_pending"])
+        enrich.assert_not_called()
         self.assertEqual(response["buses"][0]["depot_name"], "NOIDA ELECTRIC")
