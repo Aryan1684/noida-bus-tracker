@@ -37,7 +37,21 @@ _model_cache_lock = threading.Lock()
 _training_lock = threading.Lock()
 
 
+_schema_lock = threading.Lock()
+_postgres_schema_ready = False
+
+
 def _ensure_schema(connection):
+    global _postgres_schema_ready
+    if not DATABASE_URL:
+        return _initialize_schema(connection)
+    with _schema_lock:
+        if not _postgres_schema_ready:
+            _initialize_schema(connection)
+            _postgres_schema_ready = True
+
+
+def _initialize_schema(connection):
     if DATABASE_URL:
         with connection.cursor() as cursor:
             cursor.execute(
@@ -329,6 +343,7 @@ def build_training_samples(histories):
 
             samples.append({
                 "time": float(history[future_index]["time"]),
+                "origin_time": float(history[index]["time"]),
                 "bus_id": str(bus_id),
                 "features": _feature_vector(history, index),
                 "target": [target_north, target_east],
@@ -515,7 +530,7 @@ def train_forecast_model(force=False):
         unique_times = sorted({sample["time"] for sample in samples})
         cutoff = unique_times[max(1, min(int(len(unique_times) * 0.8), len(unique_times) - 1))]
         training_pool = [sample for sample in samples if sample["time"] < cutoff]
-        validation_pool = [sample for sample in samples if sample["time"] >= cutoff]
+        validation_pool = [sample for sample in samples if sample["origin_time"] >= cutoff]
         training_samples = _even_sample(training_pool, MAX_TRAINING_SAMPLES)
         validation_samples = _even_sample(validation_pool, MAX_VALIDATION_SAMPLES)
 

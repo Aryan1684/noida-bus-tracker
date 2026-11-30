@@ -167,7 +167,8 @@
 
   <section class="panel">
     <div class="panel-head"><div><span class="eyebrow">DEMAND MAP</span><h2>Visitor area heat map</h2></div></div>
-    <p>Hotter areas indicate more visitors who explicitly shared an approximate location. Coordinates are rounded to about 1 km and areas with fewer than 3 shares are hidden. This is an opt-in demand map, not silent GPS tracking.</p>
+    <p>Consented GPS demand uses broad ~5 km areas. Website and app counts are separate; markers show 1–9 or 9+ (10 or more). Legacy shared areas retain their original 3+ threshold.</p>
+    <label>Demand view <select id="demandPlatform"><option value="web">Website GPS demand</option><option value="app">App GPS demand</option><option value="legacy">Legacy shared areas</option></select></label>
     <div class="heatmap-legend"><span class="heat-low"></span> Fewer shares <span class="heat-high"></span> More shares</div>
     <div id="map"></div>
     <p id="heatmapSummary" class="muted">Waiting for location-sharing data…</p>
@@ -231,6 +232,6 @@
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script src="admin.js?v=13"></script>
+<script src="admin.js?v=14"></script>
 </body>
 </html>

@@ -160,7 +160,14 @@ function hourlyChart(items) {
     document.getElementById("peakHour").textContent = peak.hour == null ? "No activity yet" : "Peak " + String(peak.hour).padStart(2, "0") + ":00";
 }
 
-function demandMap(cells) {
+let demandData = {};
+let legacyDemandData = [];
+let demandHeat = null;
+function renderSelectedDemand() {
+    const mode = document.getElementById("demandPlatform")?.value || "web";
+    demandMap(mode === "legacy" ? legacyDemandData : demandData[mode], mode);
+}
+function demandMap(cells, mode = "legacy") {
     const summary = document.getElementById("heatmapSummary");
     if (!map) {
         map = L.map("map").setView([28.5355, 77.3910], 11);
@@ -172,12 +179,13 @@ function demandMap(cells) {
         layer = L.layerGroup().addTo(map);
     }
     layer.clearLayers();
+    if (demandHeat) { map.removeLayer(demandHeat); demandHeat = null; }
     const points = [];
     const valid = (cells || []).filter(x => {
         const lat = Number(x.latitude);
         const lon = Number(x.longitude);
         const shares = Number(x.shares);
-        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= 3;
+        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= (mode === "legacy" ? 3 : 1);
     });
     const maxShares = Math.max(1, ...valid.map(x => Number(x.shares)));
     valid.forEach(x => {
@@ -186,6 +194,10 @@ function demandMap(cells) {
         const shares = Number(x.shares);
         const intensity = Math.max(0.25, shares / maxShares);
         points.push([lat, lon]);
+        if (mode !== "legacy") {
+            const label = shares > 9 ? "9+" : String(shares);
+            L.marker([lat, lon], {icon: L.divIcon({className: "demand-count", html: '<span style="display:grid;place-items:center;background:' + (mode === "web" ? "#2563eb" : "#9333ea") + ';color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;font-weight:bold;box-shadow:0 2px 7px #0005">' + label + '</span>', iconSize: [30,30], iconAnchor: [15,15]})}).bindPopup("Broad area · " + shares + " unique consenting identifiers").addTo(layer);
+        }
         if (typeof L.heatLayer !== "function") {
             L.circle([lat, lon], {
                 radius: 350 + Math.min(800, shares * 25),
@@ -202,7 +214,7 @@ function demandMap(cells) {
         }
     });
     if (typeof L.heatLayer === "function" && valid.length) {
-        L.heatLayer(valid.map(x => [
+        demandHeat = L.heatLayer(valid.map(x => [
             Number(x.latitude),
             Number(x.longitude),
             Math.max(0.2, Number(x.shares) / maxShares)
@@ -218,7 +230,7 @@ function demandMap(cells) {
         map.fitBounds(points, { padding: [20, 20], maxZoom: 13 });
         if (summary) summary.textContent = valid.length + " high-level areas shown. Stronger hotspots indicate more consented location shares in the selected reporting window.";
     } else if (summary) {
-        summary.textContent = "No area has reached 3 consented location shares in this reporting window yet. The map will populate as more visitors opt in.";
+        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : "No consented GPS demand in this reporting window yet.";
     }
     window.setTimeout(() => map && map.invalidateSize(), 100);
 }
@@ -554,7 +566,11 @@ async function load() {
             tableRows("searchTable", analytics.top_searches, "name");
             tableRows("referrerTable", analytics.referrers, "name");
             recentTable(analytics.recent_events);
-            demandMap(analytics.location_cells);
+            demandData = analytics.demand_cells_by_platform || {};
+            legacyDemandData = analytics.location_cells || [];
+            const demandSelect = document.getElementById('demandPlatform');
+            if (demandSelect) demandSelect.onchange = renderSelectedDemand;
+            renderSelectedDemand();
 
             if (results[4] && results[4].status === "fulfilled") {
                 renderIngestion(results[4].value);
