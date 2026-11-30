@@ -4,6 +4,13 @@
     const url = "/downloads/noida-bus-tracker.apk";
     let running = false;
     let verified = null;
+    let verifiedVersion = null;
+    const versionKey = value => value.split(".").map(Number);
+    function olderVersion(a,b) {
+        const x=versionKey(a), y=versionKey(b);
+        for(let i=0;i<3;i++) { if(x[i]!==y[i]) return x[i]<y[i]; }
+        return false;
+    }
     function unavailable() {
         links.forEach(link => {
             link.removeAttribute("href");
@@ -16,11 +23,12 @@
         if (running || !links.length) return;
         running = true;
         try {
-            const response = await fetch("/downloads/android.json", {cache:"no-store"});
+            const response = await fetch("/downloads/android.json?t=" + Date.now(), {cache:"no-store"});
             if (!response.ok) throw new Error("Manifest unavailable");
             const release = await response.json();
             if (!/^\d+\.\d+\.\d+$/.test(release.version) || !Number.isSafeInteger(release.bytes) || release.bytes <= 0 || !/^[a-f0-9]{64}$/.test(release.sha256)) throw new Error("Invalid manifest");
-            if (verified === release.sha256) return;
+            if (verifiedVersion && olderVersion(release.version,verifiedVersion)) throw new Error("Stale release manifest");
+            if (verified === release.sha256 && verifiedVersion === release.version) return;
             const assetUrl = url + "?v=" + encodeURIComponent(release.version) + "&sha=" + release.sha256;
             const asset = await fetch(assetUrl, {method:"HEAD",cache:"no-store"});
             if (!asset.ok || !/application\/(vnd\.android\.package-archive|octet-stream)/i.test(asset.headers.get("content-type") || "")) throw new Error("APK unavailable");
@@ -35,6 +43,7 @@
             });
             status.forEach(node => { node.textContent = "Android beta v" + release.version + " · " + size + " MB · Free"; });
             verified = release.sha256;
+            verifiedVersion = release.version;
         } catch (_) {
             // Do not advertise an unverified replacement or a stale link.
             verified = null;
