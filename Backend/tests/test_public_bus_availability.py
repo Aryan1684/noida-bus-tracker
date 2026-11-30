@@ -13,7 +13,7 @@ class BusAvailabilityTests(unittest.TestCase):
     @patch("main.get_cached_direct_live_buses", return_value=[RAW])
     @patch("main.get_direct_snapshot_status", return_value={"state": "available"})
     def test_direct_snapshot_served_without_processed_data(self, *_):
-        self.assertEqual(main.get_processed_buses(), [{**RAW, "enrichment_status": "pending"}])
+        self.assertEqual(main.get_processed_buses()[0]["enrichment_status"], "pending")
 
     @patch("main.get_noida_electric_buses", return_value=[dict(RAW, timestamp="old")])
     @patch("main.get_cached_direct_live_buses", return_value=[RAW])

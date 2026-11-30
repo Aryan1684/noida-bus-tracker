@@ -11,13 +11,14 @@ from services.table_security import secure_tracker_table
 
 from sklearn.ensemble import RandomForestRegressor
 
-from services.ml_prediction_service import DATABASE_URL, PERSISTED_HISTORY_LIMIT, _connect
+from services.ml_prediction_service import DATABASE_URL, _connect
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 
 MODEL_KEY = "noida_bus_forecast_3m_v1"
 FEATURE_VERSION = 1
 HORIZON_SECONDS = 180
 TARGET_TOLERANCE_SECONDS = 90
-LOOKBACK_SECONDS = 48 * 3600
+LOOKBACK_SECONDS = GPS_HISTORY_SECONDS
 MIN_SAMPLES = 500
 MIN_TRAINING_SAMPLES = 300
 MIN_VALIDATION_SAMPLES = 100
@@ -149,7 +150,7 @@ def forecast_model_status():
             "model_type": "RandomForestRegressor",
             "horizon_minutes": HORIZON_SECONDS // 60,
             "minimum_samples": MIN_SAMPLES,
-            "training_history_points_per_bus": PERSISTED_HISTORY_LIMIT,
+            "training_history_minutes": GPS_HISTORY_MINUTES,
         }
 
     active = artifact["model_payload"] is not None
@@ -177,7 +178,7 @@ def forecast_model_status():
         "last_attempt_model_mae_km": artifact["last_attempt_model_mae_km"],
         "last_attempt_baseline_mae_km": artifact["last_attempt_baseline_mae_km"],
         "minimum_samples": MIN_SAMPLES,
-        "training_history_points_per_bus": PERSISTED_HISTORY_LIMIT,
+        "training_history_minutes": GPS_HISTORY_MINUTES,
     }
 
 

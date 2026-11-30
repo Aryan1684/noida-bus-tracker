@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
+from services.history_config import GPS_HISTORY_SECONDS
 
 from sklearn.ensemble import IsolationForest
 from sklearn.linear_model import Ridge
@@ -16,7 +17,6 @@ DATABASE_URL = os.getenv("DATABASE_URL")
 ALLOW_SQLITE_DEV = os.getenv("ALLOW_SQLITE_DEV", "").strip().lower() in {"1", "true", "yes"}
 SQLITE_PATH = os.getenv("PREDICTION_DB_PATH", "/tmp/noidabus_prediction_history.sqlite3")
 MAX_HISTORY = 10
-PERSISTED_HISTORY_LIMIT = max(180, min(360, int(os.getenv("PERSISTED_GPS_HISTORY_POINTS", "180"))))
 MODEL_HISTORY = 10
 MAX_VALIDATION_LOG_ROWS = 1000
 MAX_INGESTION_LOG_ROWS = 300
@@ -56,6 +56,7 @@ def _connect():
                 cursor.execute(
                     "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
                 )
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
                 cursor.execute(
                     """
                     CREATE TABLE IF NOT EXISTS gps_validation_log (
@@ -114,6 +115,7 @@ def _connect():
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
         )
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS gps_validation_log (
@@ -183,15 +185,16 @@ def _safe_float(value, default=0.0):
 def _insert_positions(connection, rows):
     if DATABASE_URL:
         with connection.cursor() as cursor:
-            cursor.executemany(
-                """
-                INSERT INTO bus_positions
-                (bus_id, source_timestamp, event_time, latitude, longitude, speed)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                ON CONFLICT (bus_id, source_timestamp, latitude, longitude) DO NOTHING
-                """,
-                rows,
-            )
+            cursor.execute("SET LOCAL statement_timeout = '5s'")
+            for offset in range(0, len(rows), 500):
+                batch = rows[offset:offset + 500]
+                cursor.execute(
+                    """
+                    INSERT INTO bus_positions (bus_id, source_timestamp, event_time, latitude, longitude, speed)
+                    SELECT * FROM unnest(%s::varchar[], %s::text[], %s::double precision[], %s::double precision[], %s::double precision[], %s::double precision[])
+                    ON CONFLICT (bus_id, source_timestamp, latitude, longitude) DO NOTHING
+                    """, tuple(list(col) for col in zip(*batch)),
+                )
     else:
         connection.executemany(
             """
@@ -324,54 +327,15 @@ def record_ingestion_log(
         connection.close()
 
 
-def _prune_positions(connection, bus_ids):
-    if not bus_ids:
-        return
-
+def _prune_positions(connection, now=None):
+    now = time.time() if now is None else now
+    bounds = (now - GPS_HISTORY_SECONDS, now + 120)
     if DATABASE_URL:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "DELETE FROM bus_positions WHERE bus_id = ANY(%s) AND event_time > EXTRACT(EPOCH FROM NOW()) + 120",
-                (bus_ids,),
-            )
-            cursor.execute(
-                """
-                WITH ranked AS (
-                    SELECT id, ROW_NUMBER() OVER (
-                        PARTITION BY bus_id
-                        ORDER BY event_time DESC, id DESC
-                    ) AS position_rank
-                    FROM bus_positions
-                    WHERE bus_id = ANY(%s)
-                )
-                DELETE FROM bus_positions
-                WHERE id IN (
-                    SELECT id FROM ranked WHERE position_rank > %s
-                )
-                """,
-                (bus_ids, PERSISTED_HISTORY_LIMIT),
-            )
-        return
-
-    for bus_id in bus_ids:
-        connection.execute(
-            "DELETE FROM bus_positions WHERE bus_id = ? AND event_time > CAST(strftime('%s', 'now') AS REAL) + 120",
-            (bus_id,),
-        )
-        connection.execute(
-            """
-            DELETE FROM bus_positions
-            WHERE bus_id = ?
-              AND id NOT IN (
-                  SELECT id
-                  FROM bus_positions
-                  WHERE bus_id = ?
-                  ORDER BY event_time DESC, id DESC
-                  LIMIT ?
-              )
-            """,
-            (bus_id, bus_id, PERSISTED_HISTORY_LIMIT),
-        )
+            cursor.execute("SET LOCAL statement_timeout = '5s'")
+            cursor.execute("DELETE FROM bus_positions WHERE event_time < %s OR event_time > %s", bounds)
+    else:
+        connection.execute("DELETE FROM bus_positions WHERE event_time < ? OR event_time > ?", bounds)
 
 
 def _latest_event_time(connection, bus_id):
@@ -541,114 +505,73 @@ def load_recent_points(bus_ids, limit=10):
 
     return points
 
-def record_positions(buses):
-    connection = _connect()
+def record_positions(buses, cleanup=False):
+    now = time.time()
     rows = []
     seen = set()
-
+    for bus in buses:
+        bus_id = str(bus.get("bus_id") or "").strip().upper()
+        lat = _safe_float(bus.get("latitude"), math.nan)
+        lon = _safe_float(bus.get("longitude"), math.nan)
+        speed = _safe_float(bus.get("speed"), math.nan)
+        stamp = str(bus.get("source_timestamp") or bus.get("timestamp") or "").strip()
+        event_time = _parse_timestamp(stamp)
+        if (not bus_id or event_time is None or not now - GPS_HISTORY_SECONDS <= event_time <= now + 120
+            or not -90 <= lat <= 90 or not -180 <= lon <= 180 or not 0 <= speed <= 120
+            or bus.get("speed_valid") is False or bus.get("vehicle_status") == "no_signal"):
+            continue
+        key = (bus_id, stamp, lat, lon)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append((bus_id, stamp, event_time, lat, lon, speed))
+    if not rows and not cleanup:
+        return
+    connection = _connect()
     try:
-        for bus in buses:
-            bus_id = str(bus.get("bus_id") or "").strip().upper()
-            latitude = _safe_float(bus.get("latitude"), math.nan)
-            longitude = _safe_float(bus.get("longitude"), math.nan)
-            source_timestamp = str(bus.get("timestamp") or "").strip()
-            event_time = _parse_timestamp(source_timestamp)
-
-            if (
-                not bus_id
-                or not math.isfinite(latitude)
-                or not math.isfinite(longitude)
-                or event_time is None
-            ):
-                continue
-
-            key = (bus_id, source_timestamp, latitude, longitude)
-            if key in seen:
-                continue
-
-            seen.add(key)
-            speed = _safe_float(bus.get("speed"), 0.0)
-            rows.append((bus_id, source_timestamp, event_time, latitude, longitude, speed))
-
-        if not rows:
-            return
-
-        _insert_positions(connection, rows)
-        _prune_positions(connection, sorted({row[0] for row in rows}))
+        if rows:
+            _insert_positions(connection, rows)
+        if cleanup:
+            _prune_positions(connection, now=now)
         connection.commit()
     finally:
         connection.close()
 
 
-
-def load_histories(bus_ids):
-    normalized_ids = sorted({
-        str(bus_id).strip().upper()
-        for bus_id in bus_ids
-        if str(bus_id).strip()
-    })
-    histories = {bus_id: [] for bus_id in normalized_ids}
-
-    if not normalized_ids:
+def load_histories(bus_ids=None):
+    """Read all genuine fixes in the rolling window, optionally filtered by bus."""
+    ids = None if bus_ids is None else sorted({str(b).strip().upper() for b in bus_ids if str(b).strip()})
+    histories = {b: [] for b in ids or []}
+    if ids == []:
         return histories
-
+    now = time.time()
+    bounds = (now - GPS_HISTORY_SECONDS, now + 120)
     connection = _connect()
-
     try:
         if DATABASE_URL:
             with connection.cursor() as cursor:
-                cursor.execute("SET LOCAL statement_timeout = '3s'")
-                cursor.execute(
-                    """
-                    SELECT requested.bus_id, fix.event_time, fix.latitude, fix.longitude, fix.speed
-                    FROM unnest(%s::text[]) AS requested(bus_id)
-                    CROSS JOIN LATERAL (
-                        SELECT event_time, latitude, longitude, speed, id
-                        FROM bus_positions
-                        WHERE bus_id = requested.bus_id
-                          AND event_time <= EXTRACT(EPOCH FROM NOW()) + 120
-                        ORDER BY event_time DESC, id DESC
-                        LIMIT %s
-                    ) AS fix
-                    ORDER BY requested.bus_id, fix.event_time, fix.id
-                    """,
-                    (normalized_ids, MAX_HISTORY),
-                )
+                cursor.execute("SET LOCAL statement_timeout = '5s'")
+                sql = "SELECT bus_id, event_time, latitude, longitude, speed FROM bus_positions WHERE event_time >= %s AND event_time <= %s"
+                params = bounds
+                if ids is not None:
+                    sql += " AND bus_id = ANY(%s)"
+                    params = (*bounds, ids)
+                cursor.execute(sql + " ORDER BY bus_id, event_time ASC, id ASC", params)
                 rows = cursor.fetchall()
-            for row in rows:
-                histories[row[0]].append({
-                    "time": float(row[1]),
-                    "latitude": float(row[2]),
-                    "longitude": float(row[3]),
-                    "speed": float(row[4] or 0.0),
-                })
         else:
-            for bus_id in normalized_ids:
-                rows = connection.execute(
-                    """
-                    SELECT event_time, latitude, longitude, speed
-                    FROM bus_positions
-                    WHERE bus_id = ?
-                      AND event_time <= CAST(strftime('%s', 'now') AS REAL) + 120
-                    ORDER BY event_time DESC, id DESC
-                    LIMIT ?
-                    """,
-                    (bus_id, MAX_HISTORY),
-                ).fetchall()
-                rows.reverse()
-                histories[bus_id] = [
-                    {
-                        "time": float(row[0]),
-                        "latitude": float(row[1]),
-                        "longitude": float(row[2]),
-                        "speed": float(row[3] or 0.0),
-                    }
-                    for row in rows
-                ]
+            sql = "SELECT bus_id, event_time, latitude, longitude, speed FROM bus_positions WHERE event_time >= ? AND event_time <= ?"
+            params = bounds
+            if ids is not None:
+                sql += " AND bus_id IN (" + ",".join("?" for _ in ids) + ")"
+                params = (*bounds, *ids)
+            rows = connection.execute(sql + " ORDER BY bus_id, event_time ASC, id ASC", params).fetchall()
+        for bus_id, stamp, lat, lon, speed in rows:
+            if speed is None or not all(math.isfinite(float(v)) for v in (stamp, lat, lon, speed)) or not 0 <= float(speed) <= 120:
+                continue
+            histories.setdefault(bus_id, []).append({"time": float(stamp), "latitude": float(lat), "longitude": float(lon), "speed": float(speed)})
+        return histories
     finally:
         connection.close()
-
-    return histories
 
 
 def _bearing(lat1, lon1, lat2, lon2):

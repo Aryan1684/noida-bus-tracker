@@ -873,6 +873,7 @@ function displayBuses(buses) {
         return compareBusRanking(a, b);
     });
 
+    window.noidaMergeServerHistory?.(buses);
     currentBuses = buses.slice();
     busCount.textContent = buses.length + " buses";
     hideAllStates();
@@ -1986,15 +1987,7 @@ async function resolveSelectedBusPlace(bus) {
 }
 
 function getLocalSpeedHistoryForBus(busId) {
-    if (!busId) return [];
-    try {
-        const raw = localStorage.getItem("noidaBusFeatureHistory");
-        const parsed = raw ? JSON.parse(raw) : {};
-        const entries = parsed && parsed[String(busId)];
-        return Array.isArray(entries) ? entries : [];
-    } catch (_) {
-        return [];
-    }
+    return window.noidaGetServerHistory?.(busId) || [];
 }
 
 function renderSelectedBusSpeedChart(bus) {
