@@ -714,7 +714,10 @@ def _process_live_buses(data, upstream_latency_ms=None):
         )
 
     try:
-        histories = get_direct_bus_histories([bus["bus_id"] for bus in trackable_buses])
+        histories = get_direct_bus_histories([bus["bus_id"] for bus in buses])
+        for bus in buses:
+            fix_time = _parse_timestamp(bus.get("timestamp"))
+            histories[bus["bus_id"]] = [point for point in histories.get(bus["bus_id"], []) if fix_time is not None and point["time"] <= fix_time]
     except Exception as error:
         print(f"GPS history processing failed; continuing without history: {error}", flush=True)
         histories = {}

@@ -71,7 +71,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool _wasBackgrounded=false;
  Timer? enrichmentTimer;
  int enrichmentAttempts=0;
- final Map<String,String> lastHistoryFix={};
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};

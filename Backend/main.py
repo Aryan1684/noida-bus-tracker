@@ -1039,22 +1039,11 @@ def _enrich_nearby_buses_with_history(buses):
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
     histories = get_direct_bus_histories(bus_ids)
-    # Persisted history is read by the collector, not by public requests.
-    # Merge its already-processed fixes with in-memory raw history where available.
     for bus in buses:
         bus_id = str(bus.get("bus_id") or "").strip().upper()
-        combined = {float(point["time"]): point for point in histories.get(bus_id, [])}
-        for point in bus.get("prediction_history") or []:
-            try:
-                stamp = datetime.fromisoformat(str(point["time"]).replace("Z", "+00:00")).timestamp()
-                combined.setdefault(stamp, {**point, "time": stamp})
-            except (ValueError, TypeError, KeyError, OverflowError):
-                continue
-        histories[bus_id] = sorted(combined.values(), key=lambda point: point["time"])
-
-    for bus in buses:
-        bus_id = str(bus.get("bus_id") or "").strip().upper()
-        history, _sample_time = _recent_bus_history(bus, histories.get(bus_id, []))
+        from services.gps_service import _parse_timestamp
+        fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
+        history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time])
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
         bus["speed_history"] = [

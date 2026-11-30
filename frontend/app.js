@@ -2000,9 +2000,10 @@ function renderSelectedBusSpeedChart(bus) {
         return;
     }
     if (window.NoidaBusSpeedChart && typeof window.NoidaBusSpeedChart.mount === "function") {
+        const chartBus = Array.isArray(bus.speed_history) && bus.history_window_minutes ? {...bus, prediction_history: [], speed: null} : bus;
         window.NoidaBusSpeedChart.mount(
             mountNode,
-            bus,
+            chartBus,
             getLocalSpeedHistoryForBus(bus.bus_id),
             positionSelectedBusPanel
         );
