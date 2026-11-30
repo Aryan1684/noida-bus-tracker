@@ -4,18 +4,20 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
-<link rel="stylesheet" href="admin.css?v=3">
+<link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
+<link rel="stylesheet" href="admin.css?v=5">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="departure.css">
 </head>
-<body>
+<body class="view-admin">
 <main>
 <header class="topbar">
   <div>
-    <p>NOIDA BUS TRACKER</p>
+    <p><img width="28" height="28" style="vertical-align:middle" src="assets/noida-bus-tracker-mark.svg" alt=""> NOIDA BUS TRACKER</p>
     <h1>Admin analytics</h1>
     <span>Usage, audience, product behaviour and fleet intelligence</span>
   </div>
-  <div class="top-actions"><a href="./">Tracker</a><button id="logout">Log out</button></div>
+  <div class="top-actions"><a href="./">Tracker</a><a href="#mobileAnalyticsSection">Mobile analytics</a><button id="logout">Log out</button></div>
 </header>
 
 <section id="login" class="panel login-panel">
@@ -26,6 +28,17 @@
 </section>
 
 <section id="dash" hidden>
+  <section class="panel" aria-labelledby="androidPolicyHeading">
+    <h2 id="androidPolicyHeading">Android update notices</h2>
+    <p>Require an update below a minimum, or target individual installed versions. Other outdated versions keep the optional reminder. Exact targeting is supported from Android 2.0.2.</p>
+    <form id="androidVersionForm" class="login-row">
+      <label>Minimum version <input id="androidVersion" required placeholder="1.9.0" maxlength="20"></label>
+      <label>Also require these installed versions <input id="androidTargets" placeholder="Comma-separated x.y.z versions" maxlength="1800"></label>
+      <button type="submit">Save update rules</button>
+      <button type="button" id="androidDefault">Reset both rules</button>
+    </form>
+    <p id="androidVersionStatus" role="status"></p>
+  </section>
   <section class="panel maintenance-panel" id="maintenancePanel">
     <div class="panel-head"><div><span class="eyebrow">SITE CONTROL</span><h2>Maintenance mode</h2></div><span id="maintenanceState" class="badge">Checking status…</span></div>
     <p>Temporarily replace the tracker for visitors without changing the live deployment. Your admin dashboard remains accessible.</p>
@@ -57,6 +70,42 @@
       <div><span>Engaged sessions</span><b id="engaged">—</b></div>
       <div><span>Bounce-like sessions</span><b id="bounce">—</b></div>
     </div>
+  </section>
+
+
+  <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
+    <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
+    <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
+    <div class="cards mobile-summary">
+      <div><span>Tracked first opens · all time</span><b id="mobileInstalls">—</b></div>
+      <div><span>Active installations · selected period</span><b id="mobileActive">—</b></div>
+      <div><span>Usage sessions</span><b id="mobileSessions">—</b></div>
+      <div><span>App opens</span><b id="mobileOpens">—</b></div>
+      <div><span>New first opens · selected period</span><b id="mobileNewInstalls">—</b></div>
+      <div><span>Feature events</span><b id="mobileFeatureEvents">—</b></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><span class="eyebrow">MOBILE ENGAGEMENT</span><h2>Daily active installations and sessions</h2></div></div>
+    <div class="chart-legend"><span class="legend-visitors">Active installations</span><span class="legend-sessions">Sessions</span><span class="legend-events">Events</span></div>
+    <div id="mobileDailyChart" class="bar-chart"></div>
+  </section>
+
+  <section class="cols">
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE BRAND</span><h2>Phone brands</h2></div></div><div id="mobileBrandTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">MANUFACTURER</span><h2>Device manufacturers</h2></div></div><div id="mobileManufacturerTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models</h2></div></div><div id="mobileModelTable" class="table"></div></section>
+  </section>
+
+  <section class="cols">
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">ANDROID</span><h2>Android versions</h2></div></div><div id="mobileAndroidTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>App versions</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
+  </section>
+
+  <section class="cols">
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">FEATURE USAGE</span><h2>Events from the app</h2></div></div><div id="mobileEventTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">AREA OF FIRST OPEN</span><h2>Approximate install-area map</h2></div></div><p>Historical areas were inferred from network IP at first app open; new first-open events do not use IP geolocation. This can point to a carrier gateway or VPN rather than the person's actual location. Areas with fewer than 3 tracked installations are hidden.</p><div class="heatmap-legend"><span class="heat-low"></span> Fewer installations <span class="heat-high"></span> More installations</div><div id="mobileInstallMap"></div><p id="mobileInstallMapSummary" class="muted">Waiting for first-open location data…</p><div id="mobileInstallAreaTable" class="table"></div></section>
   </section>
 
   <section class="cols">
@@ -118,14 +167,15 @@
 
   <section class="panel">
     <div class="panel-head"><div><span class="eyebrow">DEMAND MAP</span><h2>Visitor area heat map</h2></div></div>
-    <p>Hotter areas indicate more visitors who explicitly shared an approximate location. Coordinates are rounded to about 1 km and areas with fewer than 3 shares are hidden. This is an opt-in demand map, not silent GPS tracking.</p>
+    <p>Consented GPS demand uses broad ~5 km areas. Website and app counts are separate; markers show 1–9 or 9+ (10 or more). Legacy shared areas retain their original 3+ threshold.</p>
+    <label>Demand view <select id="demandPlatform"><option value="web">Website GPS demand</option><option value="app">App GPS demand</option><option value="legacy">Legacy shared areas</option></select></label>
     <div class="heatmap-legend"><span class="heat-low"></span> Fewer shares <span class="heat-high"></span> More shares</div>
     <div id="map"></div>
     <p id="heatmapSummary" class="muted">Waiting for location-sharing data…</p>
   </section>
 
   <section class="panel">
-    <div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Latest events</h2></div></div>
+    <div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Latest events</h2></div><label>Tracker page <select id="activityPage"><option value="">All pages</option><option value="/nearby.html">Nearby Buses</option><option value="/fleet.html">Fleet Map</option></select></label></div>
     <div id="recentTable" class="table recent"></div>
   </section>
 
@@ -143,7 +193,35 @@
       <div><span>AI corrected</span><b id="fleetCorrected">—</b></div>
       <div><span>Avg confidence</span><b id="fleetConfidence">—</b></div>
       <div><span>Collector</span><b id="collectorStatus">—</b></div>
+      <div><span>Position trust</span><b id="fleetTrust">—</b></div>
     </div>
+  </section>
+  <section class="panel" id="ingestionPanel">
+    <div class="panel-head"><div><span class="eyebrow">DATA TRUST PIPELINE</span><h2>GPS ingestion &amp; validation</h2></div><span id="ingestionHealth" class="badge">Checking…</span></div>
+    <div class="cards fleet">
+      <div><span>Cycles</span><b id="ingestCycles">—</b></div>
+      <div><span>Received</span><b id="ingestReceived">—</b></div>
+      <div><span>Accepted</span><b id="ingestAccepted">—</b></div>
+      <div><span>Rejected</span><b id="ingestRejected">—</b></div>
+      <div><span>Avg GPS age</span><b id="ingestAvgAge">—</b></div>
+      <div><span>Upstream latency</span><b id="ingestLatency">—</b></div>
+    </div>
+    <div id="ingestRejectReasons" class="table"></div>
+  </section>
+
+  <section class="panel" id="forecastModelPanel">
+    <div class="panel-head"><div><span class="eyebrow">SUPERVISED MACHINE LEARNING</span><h2>Three-minute GPS forecast model</h2></div><span id="forecastModelStatus" class="badge">Checking model…</span></div>
+    <p id="forecastModelNote">The model trains on persisted GPS history and is promoted only when it beats a simple motion baseline on a later time window. Predictions remain unavailable until enough useful history has accumulated.</p>
+    <div class="cards fleet">
+      <div><span>Model</span><b id="forecastModelType">Random Forest</b></div>
+      <div><span>Training samples</span><b id="forecastTrainingSamples">—</b></div>
+      <div><span>Validation samples</span><b id="forecastValidationSamples">—</b></div>
+      <div><span>Model MAE</span><b id="forecastModelMae">—</b></div>
+      <div><span>Baseline MAE</span><b id="forecastBaselineMae">—</b></div>
+      <div><span>Improvement</span><b id="forecastImprovement">—</b></div>
+    </div>
+    <div class="maintenance-actions"><button id="trainForecastButton" type="button">Train / retrain model</button></div>
+    <p id="forecastTrainingStatus" role="status" aria-live="polite"></p>
   </section>
 
   <section class="panel">
@@ -154,6 +232,6 @@
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script src="admin.js?v=6"></script>
+<script src="admin.js?v=15"></script>
 </body>
 </html>

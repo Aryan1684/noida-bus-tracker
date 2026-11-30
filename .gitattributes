@@ -1,1 +1,4 @@
 *.apk filter=lfs diff=lfs merge=lfs -text
+
+# Netlify needs real bytes, not an LFS pointer, for the public beta APK.
+frontend/downloads/noida-bus-tracker.apk -filter -diff -merge -text

@@ -1,8 +1,17 @@
 import math
 import os
+import re
 import requests
 import threading
 import time
+
+from services.table_security import secure_tracker_table
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
+from services.validation_service import is_local_electric_bus
+
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from fastapi import FastAPI, Query, HTTPException, Header, Response
 from fastapi.responses import JSONResponse
@@ -10,16 +19,14 @@ from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
-from dotenv import load_dotenv
 
-from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, refresh_direct_snapshot
+from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
 from services.prediction_collector import collector_running, start_collector, stop_collector
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
-from services.analytics_service import dashboard as get_analytics_dashboard, record_consented_location, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
+from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-
-load_dotenv()
+from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -94,10 +101,13 @@ app.add_middleware(
         "http://127.0.0.1:5500",
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
     ],
+    allow_origin_regex=r"https://.*\.run\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Cache-Control", "X-Admin-Token"],
+    allow_headers=["Content-Type", "Cache-Control", "X-Admin-Token", "X-App-Version", "X-App-Platform"],
 )
 
 
@@ -105,15 +115,9 @@ app.add_middleware(
 async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
     maintenance_exempt_paths = {
-        "/api/maintenance",
-        "/api/health",
-        "/api/livez",
-        "/api/feedback",
+        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/android-version",
     }
-    is_admin_path = path.startswith("/api/admin/")
-    is_api_path = path.startswith("/api/")
-
-    if is_api_path and path not in maintenance_exempt_paths and not is_admin_path:
+    if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings()
         if maintenance.get("enabled"):
             return JSONResponse(
@@ -136,7 +140,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 
 @app.on_event("startup")
 def startup_live_gps_collector():
-    start_collector()
+    start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
 
 
@@ -192,6 +196,9 @@ def _ensure_maintenance_table(connection):
                 )
             """)
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS expires_at BIGINT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_targets TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_minimum VARCHAR(32)")
+            secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
                 VALUES (1, FALSE) ON CONFLICT (id) DO NOTHING
@@ -207,6 +214,10 @@ def _ensure_maintenance_table(connection):
             )
         """)
         columns = {row[1] for row in connection.execute("PRAGMA table_info(maintenance_settings)").fetchall()}
+        if "android_targets" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_targets TEXT")
+        if "android_minimum" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_minimum TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -230,7 +241,7 @@ def _maintenance_row():
     try:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -254,6 +265,8 @@ def _maintenance_row():
             "message": message,
             "updated_at": str(updated_at) if updated_at is not None else None,
             "expires_at": int(expires_at) if expires_at is not None else None,
+            "android_minimum": row[4],
+            "android_targets": row[5].split(",") if row[5] else [],
         }
     finally:
         connection.close()
@@ -365,6 +378,70 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 @app.get("/api/maintenance")
 def public_maintenance_status():
     return read_maintenance_settings()
+
+
+class AndroidMinimum(BaseModel):
+    required_versions: list[str] | None = Field(None, max_length=100)
+    minimum_version: str | None = Field(..., pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
+
+
+@app.get("/api/android-version")
+def public_android_version(response: Response, x_app_version: str | None = Header(default=None)):
+    response.headers["Cache-Control"] = "no-store"
+    policy = _get_mobile_version_policy()
+    if x_app_version in policy["required_versions"]:
+        policy["minimum_version"] = policy["latest_version"]
+    return policy
+
+
+@app.get("/api/admin/android-version")
+def read_android_minimum(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return _get_mobile_version_policy()
+
+
+@app.post("/api/admin/android-version")
+def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    release = _release_version_policy()
+    version = payload.minimum_version
+    if version and not (_version_tuple(release["minimum_version"]) <= _version_tuple(version) <= _version_tuple(release["latest_version"])):
+        raise HTTPException(status_code=400, detail="Choose a version between the release minimum and the latest release.")
+    targets = payload.required_versions
+    if targets is not None:
+        if any(not re.fullmatch(r"(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]{0,5})){2}", v) for v in targets):
+            raise HTTPException(status_code=400, detail="Enter installed versions in x.y.z format, separated by commas.")
+        targets = sorted(set(targets), key=_version_tuple)
+    if version or targets:
+        # main may already describe an APK that CI has not published yet.
+        try:
+            response = requests.get("https://api.github.com/repos/Aryan1684/noida-bus-tracker/releases/tags/mobile-latest", timeout=5)
+            response.raise_for_status()
+            published = re.search(r"(?m)^App version: (\d+\.\d+\.\d+)", response.json().get("body", ""))
+            if not published:
+                raise ValueError("Missing release version")
+        except (requests.RequestException, ValueError):
+            raise HTTPException(status_code=503, detail="Could not verify the published APK. Please retry.")
+        if any(_version_tuple(v) >= _version_tuple(published[1]) for v in targets or []):
+            raise HTTPException(status_code=400, detail="Target only installed versions older than the published APK.")
+        if version and _version_tuple(version) > _version_tuple(published[1]):
+            raise HTTPException(status_code=400, detail="That APK has not been published yet.")
+    init_analytics_db()
+    connection = analytics_connect()
+    try:
+        _ensure_maintenance_schema_once(connection)
+        with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+            marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            if targets is not None:
+                cursor.execute(f"UPDATE maintenance_settings SET android_targets = {marker} WHERE id = 1", (",".join(targets),))
+            cursor.execute(f"UPDATE maintenance_settings SET android_minimum = {marker} WHERE id = 1", (version,))
+        connection.commit()
+    finally:
+        connection.close()
+    refresh_maintenance_cache()
+    return _get_mobile_version_policy()
 
 
 @app.get("/api/admin/maintenance")
@@ -502,6 +579,24 @@ def analytics_location(payload: AnalyticsLocation):
     }
 
 
+class DemandLocation(BaseModel):
+    latitude: float
+    longitude: float
+    visitor_id: str = Field(min_length=1, max_length=100)
+    source: str = Field(max_length=30)
+    consent: bool = False
+
+
+@app.post("/api/analytics/location-demand")
+def analytics_location_demand(payload: DemandLocation):
+    if not payload.consent or payload.source not in {"web", "android", "installed_app", "ios"}:
+        raise HTTPException(status_code=400, detail="Explicit area analytics consent required")
+    if not (-90 <= payload.latitude <= 90 and -180 <= payload.longitude <= 180):
+        raise HTTPException(status_code=400, detail="Invalid coordinates")
+    return {"success": record_location_demand(payload.latitude, payload.longitude,
+        visitor_id=payload.visitor_id, source=payload.source)}
+
+
 @app.get("/api/admin/analytics")
 def admin_analytics(
     period: str | None = Query(default=None, max_length=5),
@@ -525,6 +620,30 @@ def admin_analytics(
         )
 
     return get_analytics_dashboard(days=days or 30)
+
+
+
+@app.get("/api/admin/mobile-analytics")
+def admin_mobile_analytics(
+    period: str | None = Query(default=None, max_length=5),
+    x_admin_token: str | None = Header(default=None),
+):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+
+    hour_windows = {"12h": 12, "24h": 24, "36h": 36, "48h": 48}
+    day_windows = {"7d": 7, "15d": 15, "30d": 30, "180d": 180, "365d": 365}
+
+    if period in hour_windows:
+        return get_mobile_analytics_dashboard(hours=hour_windows[period])
+    if period in day_windows:
+        return get_mobile_analytics_dashboard(days=day_windows[period])
+    if period is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported reporting window. Use 12h, 24h, 36h, 48h, 7d, 15d, 30d, 180d or 365d.",
+        )
+    return get_mobile_analytics_dashboard(days=30)
 
 
 @app.get("/api/admin/fleet")
@@ -553,6 +672,20 @@ def admin_fleet(
         "medium": sum(1 for bus in buses if bus.get("position_confidence") == "medium"),
         "low": sum(1 for bus in buses if bus.get("position_confidence") == "low"),
     }
+    prediction_confidences = []
+    for bus in buses:
+        if not bus.get("prediction_available"):
+            continue
+        try:
+            confidence = float(bus.get("prediction_confidence"))
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(confidence) and 0 <= confidence <= 1:
+            prediction_confidences.append(confidence)
+    average_prediction_confidence = (
+        round(sum(prediction_confidences) / len(prediction_confidences), 3)
+        if prediction_confidences else None
+    )
 
     return {
         "total": total,
@@ -563,11 +696,26 @@ def admin_fleet(
         "gps_anomalies": anomalies,
         "predictions_available": predictions,
         "predictions_applied": corrected,
+        "average_prediction_confidence": average_prediction_confidence,
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
-        "prediction_history_points_per_bus": 10,
+        "prediction_history_minutes": GPS_HISTORY_MINUTES,
     }
+
+
+@app.get("/api/admin/forecast-model")
+def admin_forecast_model(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return forecast_model_status()
+
+
+@app.post("/api/admin/forecast-model/train")
+def admin_train_forecast_model(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return train_forecast_model(force=True)
 
 
 @app.get("/api/admin/ingestion")
@@ -580,33 +728,60 @@ def admin_ingestion(
     return get_ingestion_stats()
 
 def get_processed_buses():
+    # The background collector owns upstream fetching and database work.
+    # Public requests must not block on a database outage or concurrent refresh.
     snapshot = get_direct_snapshot_status()
-    buses = get_cached_direct_live_buses()
-
     if snapshot["state"] == "empty":
         return []
+    direct = get_cached_direct_live_buses()
+    if direct:
+        processed_by_id = {
+            bus["bus_id"]: bus for bus in get_noida_electric_buses()
+            if is_local_electric_bus(bus) and bus.get("bus_id")
+        }
+        result = []
+        for raw in direct:
+            if not is_local_electric_bus(raw):
+                continue
+            processed = processed_by_id.get(raw["bus_id"])
+            # Enrichment must refer to the same GPS fix, never replace newer live coordinates.
+            if (processed and not raw.get("snapshot_stale")
+                and processed.get("timestamp") == raw.get("timestamp")
+                and processed.get("latitude") == raw.get("latitude")
+                and processed.get("longitude") == raw.get("longitude")):
+                bus = {**raw, **processed}
+                for key in ("bus_id", "depot_name", "fuel_type", "latitude", "longitude",
+                            "timestamp", "source_timestamp", "gps_age_seconds", "snapshot_age_seconds",
+                            "snapshot_stale", "is_stale"):
+                    if key in raw:
+                        bus[key] = raw[key]
+                bus["data_stale"] = bool(raw.get("data_stale") or raw.get("is_stale") or processed.get("data_stale"))
+                bus["enrichment_status"] = processed.get("enrichment_status", "unavailable")
+                if bus["data_stale"]:
+                    bus["forecast_3m"] = None
+                    bus["forecast_3m_available"] = False
+                    bus["prediction_applied"] = False
+                result.append(bus)
+            else:
+                result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
+        histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
+        for bus in result:
+            points = histories.get(bus["bus_id"], [])
+            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for point in points]
+            bus["history_window_minutes"] = GPS_HISTORY_MINUTES
+            bus["history_points_used"] = len(points)
+        return result
 
-    if snapshot["state"] in {"warming", "expired"} or not buses:
-        try:
-            buses = refresh_direct_snapshot()
-        except Exception as error:
-            print(f"Direct GPS refresh failed: {error}", flush=True)
-            buses = get_cached_direct_live_buses()
+    raise HTTPException(
+        status_code=503,
+        detail={
+            "code": snapshot["state"],
+            "message": "Live bus data is temporarily unavailable. Please retry shortly.",
+            "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
+        },
+        headers={"Retry-After": "5"},
+    )
 
-        if buses:
-            return buses
-
-        snapshot = get_direct_snapshot_status()
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": snapshot["state"],
-                "message": "Live bus data is temporarily unavailable. Please retry shortly.",
-                "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
-            },
-        )
-
-    return buses
 
 @app.get("/api/buses")
 def get_buses():
@@ -615,6 +790,7 @@ def get_buses():
     return {
         "count": len(buses),
         "feed_state": get_direct_snapshot_status()["state"],
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in buses),
         "buses": buses
     }
 
@@ -640,41 +816,16 @@ def _recent_bus_history(bus, stored_history):
     history = []
     for point in stored_history or []:
         try:
-            point_time = float(point.get("time"))
-            point_lat = float(point.get("latitude"))
-            point_lon = float(point.get("longitude"))
-            point_speed = max(0.0, float(point.get("speed") or 0.0))
-        except (TypeError, ValueError, AttributeError):
+            point_time = float(point["time"])
+            point_lat = float(point["latitude"])
+            point_lon = float(point["longitude"])
+            point_speed = float(point["speed"])
+        except (TypeError, ValueError, KeyError):
             continue
-
-        if not all(math.isfinite(value) for value in (point_time, point_lat, point_lon, point_speed)):
-            continue
-        if not (-90 <= point_lat <= 90 and -180 <= point_lon <= 180):
-            continue
-        if sample_time - 1800 <= point_time <= sample_time + 5:
-            history.append({
-                "time": point_time,
-                "latitude": point_lat,
-                "longitude": point_lon,
-                "speed": point_speed,
-            })
-
-    history.sort(key=lambda point: point["time"])
-    current_point = {
-        "time": sample_time,
-        "latitude": latitude,
-        "longitude": longitude,
-        "speed": speed,
-    }
-
-    if not history:
-        history.append(current_point)
-    elif sample_time > history[-1]["time"] + 2:
-        history.append(current_point)
-    elif abs(sample_time - history[-1]["time"]) <= 2:
-        history[-1] = current_point
-
-    return history[-36:], sample_time
+        if (sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 120
+            and -90 <= point_lat <= 90 and -180 <= point_lon <= 180 and 0 <= point_speed <= 120):
+            history.append({"time": point_time, "latitude": point_lat, "longitude": point_lon, "speed": point_speed})
+    return sorted(history, key=lambda point: point["time"]), sample_time
 
 
 def _set_eta_estimate(bus, history):
@@ -777,28 +928,18 @@ def _enrich_nearby_buses_with_history(buses):
         return buses
 
     bus_ids = [str(bus.get("bus_id") or "").strip().upper() for bus in buses if bus.get("bus_id")]
-    histories = get_direct_bus_histories(bus_ids, limit=36)
-    try:
-        from services.ml_prediction_service import load_histories
-        stored_histories = load_histories(bus_ids)
-        for bus_id, points in stored_histories.items():
-            combined = {}
-            for point in list(histories.get(bus_id, [])) + list(points or []):
-                key = (
-                    round(float(point.get("time", 0)), 1),
-                    round(float(point.get("latitude", 0)), 6),
-                    round(float(point.get("longitude", 0)), 6),
-                )
-                combined[key] = point
-            histories[bus_id] = sorted(combined.values(), key=lambda point: float(point.get("time", 0)))[-36:]
-    except Exception as error:
-        print(f"Stored GPS history unavailable; using in-memory recent fixes: {error}", flush=True)
-
+    histories = get_direct_bus_histories(bus_ids)
     for bus in buses:
         bus_id = str(bus.get("bus_id") or "").strip().upper()
-        history, _sample_time = _recent_bus_history(bus, histories.get(bus_id, []))
+        from services.gps_service import _parse_timestamp
+        fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
+        history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time])
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
+        bus["speed_history"] = [
+            {"time": point["time"], "speed": point["speed"], "latitude": point["latitude"], "longitude": point["longitude"]}
+            for point in history
+        ]
 
         latitude = _finite_bus_number(bus.get("latitude"))
         longitude = _finite_bus_number(bus.get("longitude"))
@@ -808,7 +949,7 @@ def _enrich_nearby_buses_with_history(buses):
             bus["nearby_place_source"] = place["source"]
             bus["nearby_landmark"] = place.get("landmark")
 
-        if len(history) >= 2:
+        if history:
             movement = update_bus_history(bus, history)
             if movement:
                 bus.update(movement)
@@ -822,7 +963,12 @@ def _enrich_nearby_buses_with_history(buses):
 
         bus["last_passed_stop"] = bus.get("last_passed_stop") or bus.get("last_stop")
         bus["likely_next_stop"] = bus.get("likely_next_stop") or bus.get("likely_towards")
+        packet_heading = bus["heading"] if bus.get("heading_source") == "gps_packet" else None
+        forecast = None if bus.get("data_stale") or bus.get("is_stale") else predict_three_minute(history, packet_heading=packet_heading, cached_only=True)
+        bus["forecast_3m"] = forecast
+        bus["forecast_3m_available"] = forecast is not None
         _set_eta_estimate(bus, history)
+        bus["enrichment_status"] = "complete"
 
     return buses
 
@@ -1004,11 +1150,11 @@ def get_nearby_buses(
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)
-            bus["prediction_enabled"] = False
+            bus["prediction_enabled"] = bool(bus.get("forecast_3m_available") or bus.get("prediction_available"))
             nearby_buses.append(bus)
 
     nearby_buses.sort(key=lambda bus: bus["distance_km"])
-    nearby_buses = _enrich_nearby_buses_with_history(nearby_buses)
+    # Read already-published background enrichment only: never run ML or SQL here.
 
     return {
         "count": len(nearby_buses),
@@ -1016,7 +1162,8 @@ def get_nearby_buses(
         "feed_state": get_direct_snapshot_status()["state"],
         "radius_km": radius,
         "data_source": "MARGDARSHI",
-        "prediction_enabled": False,
+        "prediction_enabled": any(bus.get("prediction_enabled") for bus in nearby_buses),
+        "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in nearby_buses),
         "buses": nearby_buses
     }
 

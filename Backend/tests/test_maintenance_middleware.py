@@ -48,6 +48,10 @@ class MaintenanceMiddlewareTests(unittest.TestCase):
         response, called = self.run_middleware("/api/admin/maintenance")
         self.assertEqual(called, [True])
 
+    def test_allows_version_policy_during_maintenance(self):
+        response, called = self.run_middleware('/api/android-version')
+        self.assertEqual(called, [True])
+
     def test_allows_feedback_during_maintenance(self):
         response, called = self.run_middleware("/api/feedback")
         self.assertEqual(called, [True])

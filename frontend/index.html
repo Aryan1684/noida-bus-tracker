@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-analytics-path="/nearby.html">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,7 +7,8 @@
     <meta name="description" content="Track Noida electric buses with live GPS locations, nearby bus discovery, route context and movement information.">
     <title>Noida Electric Bus Tracker</title>
     <link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
-    <link rel="apple-touch-icon" href="assets/noida-bus-tracker-mark-light.svg">
+    <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
     <link rel="canonical" href="https://noidabus.netlify.app/">
     <meta property="og:title" content="Noida Electric Bus Tracker">
     <meta property="og:description" content="Find nearby Noida electric buses using live GPS locations.">
@@ -24,29 +25,32 @@
       "operatingSystem":"Web"
     }
     </script>
-    <script>
-      (function () {
-        if (location.pathname.endsWith("/maintenance.html")) return;
-        document.documentElement.style.visibility = "hidden";
-        fetch("https://noida-bus-tracker.onrender.com/api/maintenance", { cache: "no-store" })
-          .then(function (response) { return response.ok ? response.json() : { enabled: false }; })
-          .then(function (state) {
-            if (state.enabled) {
-              location.replace("./maintenance.html");
-              return;
-            }
-            document.documentElement.style.visibility = "";
-          })
-          .catch(function () { document.documentElement.style.visibility = ""; });
-      })();
-    </script>
+    <script src="site-status.js"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="style.css?v=19">
+    <link rel="stylesheet" href="style.css?v=20">
+    <style>
+        .finder-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
+        .fleet-entry { display:inline-flex; align-items:center; gap:.65rem; min-height:44px;
+            padding:0 1rem; border-radius:12px; background:#075849; color:white;
+            font-weight:700; text-decoration:none; }
+        .fleet-entry:hover { background:#064538; }
+        .fleet-entry:focus-visible { outline:3px solid #e2a523; outline-offset:3px; }
+        .fleet-entry span { padding:.2rem .55rem; border-radius:1rem; background:#ffdc78;
+            color:#33290c; font-size:.75rem; }
+        @media (max-width:700px) {
+            .workspace-heading { display:block; }
+            .workspace-heading > div:first-child, .finder-actions #locationBtn { display:none; }
+            .finder-actions .fleet-entry { width:100%; justify-content:center; }
+        }
+    </style>
+    <script src="beta-download.js?v=1" defer></script>
+<link rel="stylesheet" href="departure.css">
+    <link rel="stylesheet" href="finder.css">
 </head>
-<body>
+<body class="view-nearby">
     <header class="topbar">
         <div class="topbar-inner">
-            <a class="brand" href="#">
+            <a class="brand" href="./">
                 <img class="brand-symbol brand-logo" src="assets/noida-bus-tracker-mark.svg" alt="Noida Bus Tracker">
                 <span>
                     <strong>Noida Bus Tracker</strong>
@@ -54,114 +58,51 @@
                 </span>
             </a>
             <nav class="top-actions" aria-label="Site actions">
-                <span class="live-status"><i></i> Live GPS</span>
-                <button id="appComingSoonBtn" class="get-app-button" type="button"><span>↓</span><span>Android app</span></button>
-                <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon">Dark</span></button>
+                <button id="appComingSoonBtn" class="get-app-button" type="button"><span aria-hidden="true">↓</span><span class="beta-nav-label">App · Beta</span></button>
+                <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeText">Dark</span></button>
             </nav>
         </div>
     </header>
 
     <main>
-        <section class="workspace-heading">
-            <div>
-                <p class="eyebrow">NOIDA · GREATER NOIDA</p>
-                <h1>Find your bus.</h1>
-                <p>Choose a location and scan the nearest live electric buses.</p>
+        <section class="beta-launch" aria-labelledby="beta-launch-title">
+            <div class="beta-copy">
+                <p class="beta-kicker"><span>Public beta</span> Android app</p>
+                <h2 id="beta-launch-title">Your bus, <em>in motion.</em></h2>
+                <p>Find nearby electric buses and follow your ride across Noida and Greater Noida on the 3D fleet map.</p>
+                <a class="beta-download" data-beta-download aria-disabled="true">Checking APK availability…</a>
+                <small data-beta-status role="status">Android only · Free public beta</small>
             </div>
-            <button id="locationBtn" class="button button-primary heading-location"><span>⌖</span> Use my location</button>
-        </section>
-
-        <section id="tradeFairNotice" class="trade-fair-notice hidden" aria-label="UP International Trade Fair 2026 special free bus service">
-            <button id="tradeFairClose" class="trade-fair-close" type="button" aria-label="Hide Trade Fair notice" title="Hide notice">×</button>
-
-            <div class="trade-fair-bar">
-                <div class="trade-fair-badge">
-                    <span class="trade-fair-badge-icon">₹0</span>
-                    <span>25–29 SEP</span>
+            <div class="departure-stage" aria-hidden="true">
+                <div class="departure-phone">
+                    <div class="departure-screen">
+                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
+                        <div class="departure-stop stop-west">Noida</div>
+                        <div class="departure-stop stop-east">Greater Noida</div>
+                    </div>
                 </div>
-
-                <div class="trade-fair-copy">
-                    <div class="trade-fair-kicker">UP INTERNATIONAL TRADE FAIR 2026</div>
-                    <div class="trade-fair-title-row">
-                        <h2>मेला स्पेशल · निःशुल्क सेवा</h2>
-                        <span class="trade-fair-count">25 buses</span>
-                        <span class="trade-fair-count">3 routes</span>
-                    </div>
-                    <p>Free electric-bus service to India Expo Mart, Greater Noida. Look for <strong>“निःशुल्क सेवा”</strong> stickers on the front and rear.</p>
-                </div>
-
-                <div class="trade-fair-countdown">
-                    <span>ENDS IN</span>
-                    <strong id="tradeFairCountdown">--d --h --m --s</strong>
-                </div>
-            </div>
-
-            <button id="tradeFairRoutesToggle" class="trade-fair-routes-toggle" type="button" aria-expanded="false" aria-controls="tradeFairRoutes">
-                <span>View routes</span>
-                <span class="trade-fair-chevron">⌄</span>
-            </button>
-
-            <div id="tradeFairRoutes" class="trade-fair-routes hidden">
-                <article class="trade-fair-route-row">
-                    <div class="trade-fair-route-number">01</div>
-                    <div class="trade-fair-route-main">
-                        <div class="trade-fair-route-heading">
-                            <strong>Botanical Garden</strong>
-                            <span>→</span>
-                            <strong>India Expo Mart, Greater Noida</strong>
-                        </div>
-                        <p>Golf Course · City Center · Hoshiyarpur · Sector 51 · Parthala · Gaur Chowk · Ek Murti · Surajpur Collectorate</p>
-                    </div>
-                    <span class="trade-fair-route-buses">10 buses</span>
-                </article>
-
-                <article class="trade-fair-route-row">
-                    <div class="trade-fair-route-number">02</div>
-                    <div class="trade-fair-route-main">
-                        <div class="trade-fair-route-heading">
-                            <strong>Botanical Garden</strong>
-                            <span>→</span>
-                            <strong>India Expo Mart, Greater Noida</strong>
-                        </div>
-                        <p>Sector 37 Underpass · Chhalera · Agahpur · Barola · Sector 50 Metro · Sector 75 Metro · North I Chowk · Sector 116 · Sector 78 · Samsang Phase-2 · Phulmundi · Kulesara · Surajpur</p>
-                    </div>
-                    <span class="trade-fair-route-buses">8 buses</span>
-                </article>
-
-                <article class="trade-fair-route-row">
-                    <div class="trade-fair-route-number">03</div>
-                    <div class="trade-fair-route-main">
-                        <div class="trade-fair-route-heading">
-                            <strong>Botanical Garden</strong>
-                            <span>→</span>
-                            <strong>India Expo Mart, Greater Noida</strong>
-                        </div>
-                        <p>Mahamaya Flyover · Noida-Greater Noida Expressway · Amity University · Sector 125/126 · Sector 128 · Sector 137 · Advant Sector 142 · Sector 144 · Sector 148 · Pari Chowk</p>
-                    </div>
-                    <span class="trade-fair-route-buses">7 buses</span>
-                </article>
-            </div>
-
-            <div class="trade-fair-footnote">
-                <span><strong>Bus identification:</strong> the selected free-service buses carry “निःशुल्क सेवा” stickers on both the front and rear.</span>
-                <span>The live GPS feed does not identify the 25 free-service buses, so the sticker is the reliable confirmation.</span>
             </div>
         </section>
-
-        <section id="busMap" class="tracker-shell">
-            <aside class="fleet-panel">
-                <div class="fleet-top">
-                    <div>
-                        <p class="eyebrow">NEARBY</p>
-                        <h2>Electric buses</h2>
-                    </div>
+        <section id="busMap" class="finder-board" aria-labelledby="finder-title">
+            <header class="finder-mast">
+                <div>
+                    <p class="finder-region">Noida · Greater Noida</p>
+                    <h1 id="finder-title">Find your <em>bus.</em></h1>
+                    <p>Choose a starting point to see electric buses near you.</p>
+                </div>
+                <div class="finder-track-art" aria-hidden="true"><i></i><i></i><i></i></div>
+                <a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a>
+            </header>
+            <section class="finder-search" aria-label="Choose your starting point">
+                <div class="finder-search-heading">
+                    <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
                 </div>
-
                 <div class="location-picker map-search">
                     <div class="search-wrap">
                         <span class="search-icon">⌕</span>
-                        <input id="placeSearch" type="search" placeholder="Search Sector 62, Pari Chowk..." autocomplete="off" spellcheck="false">
+                        <input id="placeSearch" type="search" aria-label="Search for a sector, stop or landmark" placeholder="Sector, stop or landmark" autocomplete="off" spellcheck="false">
                         <button id="clearSearch" class="clear-search hidden" aria-label="Clear search">×</button>
                         <div id="searchSuggestions" class="search-suggestions hidden"></div>
                     </div>
@@ -186,11 +127,89 @@
                     <button id="shareApproxLocationBtn" class="small-button" type="button">Help improve this area</button>
                 </div>
 
+            </section>
+            <nav class="finder-jumps" aria-label="Nearby tracker sections">
+                <a href="#nearby-map">Area map ↓</a><a href="#nearby-results">Bus results ↓</a>
+            </nav>
+            <div class="finder-content">
+            <section class="map-panel" id="nearby-map" aria-labelledby="area-map-title">
+                <div class="map-panel-head">
+                    <div>
+                        <p class="eyebrow">NEARBY NETWORK</p>
+                        <h2 id="area-map-title">Area map</h2>
+                    </div>
+                    <div class="map-actions">
+                        <span class="map-data-label"><i></i> Live GPS</span>
+                        <button id="mapLocateBtn" class="small-button" type="button">My location</button>
+                        <button id="shareLocationBtn" class="icon-button map-icon-button" type="button" aria-label="Share map location" title="Share map location">↗</button>
+                    </div>
+                </div>
+
+                <div class="map-shell">
+                    <div id="map"></div>
+                    <div class="map-legend" aria-label="Map legend">
+                        <span><i class="legend-dot legend-live"></i> Live</span>
+                        <span><i class="legend-dot legend-stationary"></i> Stationary</span>
+                        <span><i class="legend-dot legend-location"></i> You</span>
+                    </div>
+
+                    <div id="selectedBusPanel" class="selected-bus-panel hidden" aria-live="polite">
+                        <button id="selectedBusClose" class="selected-bus-close" type="button" aria-label="Close bus details">×</button>
+                        <p class="eyebrow">SELECTED BUS</p>
+                        <div class="selected-bus-heading">
+                            <div>
+                                <h3 id="selectedBusId">—</h3>
+                                <span id="selectedBusRoute" class="route-badge hidden"></span>
+                            </div>
+                            <span id="selectedBusStatus" class="selected-status">LIVE</span>
+                        </div>
+                        <div class="selected-direction">
+                            <span id="selectedBusArrow" class="selected-direction-arrow hidden" aria-hidden="true"></span>
+                            <div><small id="selectedBusDirectionLabel">TRAVEL DIRECTION</small><strong id="selectedBusDirection">Checking movement...</strong></div>
+                        </div>
+                        <div class="selected-metrics">
+                            <span id="selectedBusDistance">— km away</span>
+                            <span id="selectedBusSpeed">— km/h</span>
+                            <span id="selectedBusMovement">History unavailable</span>
+                        </div>
+                        <div class="selected-bus-location-note">
+                            <span>Currently near</span>
+                            <strong id="selectedBusPlace">Finding nearby place...</strong>
+                            <small id="selectedBusCoordinates"></small>
+                        </div>
+                        <div class="selected-bus-location-note selected-bus-last-stop">
+                            <span>Previous route location</span>
+                            <strong id="selectedBusLastStop">Not enough route history</strong>
+                        </div>
+                        <div class="selected-bus-location-note">
+                            <span>Upcoming route location (estimate)</span>
+                            <strong id="selectedBusNextStop">No route-matched stop yet</strong>
+                        </div>
+                        <div class="selected-bus-location-note">
+                            <span>Estimated arrival</span>
+                            <strong id="selectedBusEta">ETA unavailable</strong>
+                        </div>
+                        <div id="selectedBusSpeedChartMount" class="selected-speed-chart-box" data-testid="selected-bus-speed-chart"></div>
+                        <div class="selected-actions">
+                            <button id="selectedFollowBtn" class="button button-primary" type="button">Follow bus</button>
+                            <button id="selectedShareBtn" class="button button-secondary" type="button">Share</button>
+                        </div>
+                    </div>
+                </div>
+                    <div class="finder-map-status">
+                        <span id="lastRefreshed">Waiting for a location</span>
+                        <span>•</span>
+                        <span>Auto refresh 45 sec</span>
+                    </div>
+            </section>
+
+            <aside class="finder-results" id="nearby-results" aria-label="Nearby bus results">
                 <section class="results-section">
                     <div class="section-header">
                         <div>
+                            <h2>Nearby buses</h2>
                             <span id="busCount" class="count-label">0 buses</span>
-                            <span class="results-label">nearby</span>
+                            <span class="results-label">in range</span>
                         </div>
                         <div class="results-actions">
                             <button id="feedbackBtn" class="small-button feedback-button" type="button">Feedback</button>
@@ -238,90 +257,27 @@
                         <button id="retryBtn" class="button button-primary">Try again</button>
                     </div>
 
+                    <div class="finder-idle">
+                        <div class="finder-radar" aria-hidden="true"><i></i><b></b></div>
+                        <strong>Where are you boarding?</strong>
+                        <p>Choose a starting point above to see buses within your search radius.</p>
+                    </div>
                     <div class="bus-list-scroll">
                         <div id="emptyState" class="state empty-bus-state hidden">
-                            <h3>0 nearby buses</h3>
+                            <h3>No buses in this radius</h3><p>Try a wider radius or move your pin.</p>
                         </div>
                         <div id="busList" class="bus-grid"></div>
                     </div>
                 </section>
             </aside>
 
-            <section class="map-panel">
-                <div class="map-panel-head">
-                    <div>
-                        <p class="eyebrow">LIVE MAP</p>
-                        <h2>Where the buses are</h2>
-                    </div>
-                    <div class="map-actions">
-                        <span class="map-data-label"><i></i> Live GPS</span>
-                        <button id="mapLocateBtn" class="small-button" type="button">My location</button>
-                        <button id="shareLocationBtn" class="icon-button map-icon-button" type="button" aria-label="Share map location" title="Share map location">↗</button>
-                    </div>
-                </div>
-
-                <div class="map-shell">
-                    <div id="map"></div>
-                    <div class="map-overlay map-overlay-top">
-                        <span id="lastRefreshed">Waiting for a location</span>
-                        <span>•</span>
-                        <span>Auto refresh 45 sec</span>
-                    </div>
-                    <div class="map-legend" aria-label="Map legend">
-                        <span><i class="legend-dot legend-live"></i> Live</span>
-                        <span><i class="legend-dot legend-stationary"></i> Stationary</span>
-                        <span><i class="legend-dot legend-location"></i> You</span>
-                    </div>
-
-                    <div id="selectedBusPanel" class="selected-bus-panel hidden" aria-live="polite">
-                        <button id="selectedBusClose" class="selected-bus-close" type="button" aria-label="Close bus details">×</button>
-                        <p class="eyebrow">SELECTED BUS</p>
-                        <div class="selected-bus-heading">
-                            <div>
-                                <h3 id="selectedBusId">—</h3>
-                                <span id="selectedBusRoute" class="route-badge hidden"></span>
-                            </div>
-                            <span id="selectedBusStatus" class="selected-status">LIVE</span>
-                        </div>
-                        <div class="selected-direction">
-                            <span id="selectedBusArrow" class="selected-direction-arrow hidden" aria-hidden="true"></span>
-                            <div><small id="selectedBusDirectionLabel">TRAVEL DIRECTION</small><strong id="selectedBusDirection">Checking movement...</strong></div>
-                        </div>
-                        <div class="selected-metrics">
-                            <span id="selectedBusDistance">— km away</span>
-                            <span id="selectedBusSpeed">— km/h</span>
-                            <span id="selectedBusMovement">History unavailable</span>
-                        </div>
-                        <div class="selected-bus-location-note">
-                            <span>Currently near</span>
-                            <strong id="selectedBusPlace">Finding nearby place...</strong>
-                            <small id="selectedBusCoordinates"></small>
-                        </div>
-                        <div class="selected-bus-location-note selected-bus-last-stop">
-                            <span>Last passed stop</span>
-                            <strong id="selectedBusLastStop">Not enough route history</strong>
-                        </div>
-                        <div class="selected-bus-location-note">
-                            <span>Upcoming stop (estimate)</span>
-                            <strong id="selectedBusNextStop">No route-matched stop yet</strong>
-                        </div>
-                        <div class="selected-bus-location-note">
-                            <span>Estimated arrival</span>
-                            <strong id="selectedBusEta">ETA unavailable</strong>
-                        </div>
-                        <div class="selected-actions">
-                            <button id="selectedFollowBtn" class="button button-primary" type="button">Follow bus</button>
-                            <button id="selectedShareBtn" class="button button-secondary" type="button">Share</button>
-                        </div>
-                    </div>
-                </div>
-            </section>
+            </div>
         </section>
 
-        <section class="info-grid">
+        <section class="info-grid finder-guide">
             <article class="info-card">
                 <p class="eyebrow">HOW IT WORKS</p>
-                <h2>Three things, then go.</h2>
+                <h2>Using the tracker</h2>
                 <div class="info-steps">
                     <div><span>01</span><p>Choose or detect your location.</p></div>
                     <div><span>02</span><p>Scan buses sorted by distance.</p></div>
@@ -330,7 +286,7 @@
             </article>
             <article class="info-card">
                 <p class="eyebrow">DATA & TRUST</p>
-                <h2>Useful, with the caveats visible.</h2>
+                <h2>About the GPS feed</h2>
                 <p>Bus positions come from MARGDARSHI · UPSRTC. “Moving towards” and the likely last stop are estimates based on recent GPS movement and mapped stop coordinates, not confirmed dispatch information.</p>
                 <p>Some buses may not appear if they are missing from the source feed, have no recent GPS signal, or do not have enough recorded history. We cannot confirm the location of buses that the source does not provide.</p>
                 <p class="info-note">Independent project · Not affiliated with UPSRTC or any government department. Feedback and suggestions help improve coverage.</p>
@@ -353,18 +309,20 @@
         </nav>
     </footer>
 
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="app.js?v=45"></script>
-    <script src="analytics.js?v=4"></script>
-    <script src="features.js?v=26"></script>
-    <script src="server-history.js?v=1"></script>
-    <script src="theme.js?v=9"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+    <script src="fleet-routes.js" defer></script>
+    <script src="bus-speed-chart.js?v=1" defer></script>
+    <script src="app.js?v=51" defer></script>
+    <script src="analytics.js?v=6" defer></script>
+    <script src="features.js?v=29" defer></script>
+    <script src="server-history.js?v=2" defer></script>
+    <script src="theme.js?v=9" defer></script>
 
         <div id="warningModal" class="tracker-disclosure-modal hidden" role="dialog" aria-modal="true" aria-labelledby="trackerDisclosureTitle">
         <div class="tracker-disclosure-card">
             <button id="warningCloseBtn" class="tracker-disclosure-close" type="button" aria-label="Close welcome notice">×</button>
             <header class="namaste-welcome">
-                <img class="namaste-art" src="data:image/webp;base64,UklGRoYqAABXRUJQVlA4THkqAAAv78A7EFXxWbbt2eXY1hetVtX7jlGzp1s2XP//T45vjBquvpGeoWgEKiiBAgkkUMErWrAkkDYlqECK1EEtWsE0n2D5VtYKFC4nprJZgcIO+wdsN2B7P120+bYXi44WT1jQghbafu8GiYEQnWkagYQQtKAEEkjQBd3wFSgR0ymYpmek5VXBNCPoHUnZdAqVFKu27Qp6Z97vzpYb25vlTVjbe/+ECgRdiA4FLYS6aZZrgRokVIKeRqgFEiWBCr6G5ZcCIaZROP1cfo1AM+pm2Wm0TcF2xepsL5ttv5drdjj5oJIJ203TYYfTaLvmDoVWUwihUKAGCT1CCkogQQuVQNM0UiCoaRR8goZlWsE0ChQu10xlPYIOO9vKtluuYHvv/fJLP+CBSrbfTTNDRRdCdBghAQAAQmpOj7p6zY9s4z7PW67ZuUe2XbOtU5xt2/aWzb/Zvglg0JqDHeAcjbocAuQgR8fVQ3QefA5sYB5wEXyHxdHPs+5I2pK0JG/SunQ8GBjUeSc705e33ZaeTCbgOiiedHr6q45tmLJpTU4PM1y6tu6fGu6fzMV3SLwtYJx+C+nf9MGE9EX6X0rPf0l973L89IwUhiZ3J6R/Qvqj3sJ8R8SR0Eoa08/9Y8khdZ7JjaDkICRbpfRuMjXHI1mYfk1bldbjOiBGOiL5qGRRkjw5GjE5HLRRaquQXujEfNKbZKVaJV/6j8F3PCLJfKW/72AyQDSxzoocl1cySNr2T64nJ+r+p90DxPQwwDQsYNRPXlT/GGJH5PW7klfu5QWJrr8bPtI/TiEoVZPjeGZnddakT7uSOlzHw3z6SOk+EqfQ3yX2RJuZvMuy5H29xFxPvDAkE+31lT7xZh0NY2rySf3zLE1IvwNEklshnGYRYOt0taVapV/6yelwOJIpQXXhHDLtVdLNaX5/V0hrpYSC2WPrVvbPOS9pJ/ULqgshB3c0InW5qhx3B9NiUVIl3X9HYbJCSlb5hOiTlP5TOjZnkHxWWkzsaDiSA0paSY4qhJFBSu6lu4MSclEpJN9C6LqJ9J7OxnU06PxEpbv6Rypb9Y0vrAs9XiGEkIWQ3Eyn3cH8+dMypSXpRiVdXxwlB3YschCpTTEb153VLgTYSZUQynp9A5atlctLlMsDXHEdi8hWylTMKom9i9H7VbNKOUufOYvR9XeuhIkhKFUROxrLaHJdTjoQ1D8ER6QuWJWK0llEHP3CFVb++JW1Z0fDmKBJA8zKFSULiJj1JJ0hDL/FDEf/INU0wGRPnRfpUHqO+1jtcZTSn0pSiODYVmESjkbq/VONiokDviPhSGdIdV6vol6ls3EQqVsupRuIDfqHlgcrSb1QehViRyKyjpKfL0gqVNQCvvleKo1t4Lm0L/mgZdwZSuiOhXGazuNsZQmzJtbgTGnvBkZn2huUnOI0LRHNOg5GMnJ9fT3SS+r6k3A0SOcE9Y9qgCM51BWWsGSlug/Adxwc/QOlJI20M6guhgg4+gcELZQncoXCDTxHSuYROw6RZKnCVfZOXenQdCxPMilo5zxmm96QrT/zSUWlmzoSnuV1Rg7tJ+3VWBx5xgQdlgdHXZzCsrauFjTrMBg54RTdRL1Sp+HJd2zQmflwXK/bOV7J21FYR8GzgHdQQnHX+v9JOrGRTZoSSePr2bps1lFIx+E6CpEkU9qHZIfqPXB5InurCZ7vqm35XCnNI3YUHDuo9w5mTEs//SiskX2aYubTnoeTjHqJzsZ1FKwnadZQG1JOjuFo5MymEElw/dwcMEFJRyfWMfCkdkWle6gLU/9oYmNjpaSyMcdjdFdLcFUGuOQA3zGIdq2UJrKMFlDgG0vXSTs1ZswvLs6Z0t9isWPgWFzdF/Lw28xobEcp2dYYngnrx+P6lJ7CdwiMNafoM6k31+sTG3HcReF6fCORw7UKH6PB6XCsI+CoCwr6XpYmda3xJLN8nuR2CKc1ZvYKhp/ZlZZZskwhnWmuIxB5fYWvw9EaO7+B997yDK1i3nvAqj8w24LFMqXVdASML6OXdOvdpvdMSRgwzAPmflTaF8LgNb0HvAdIHndP70m79F5fHMUKv8jdpPQEqa9+oUUMXuXy82C15GsIr/UoOOflnK8DT/R/kPoHk9LSGxMLP0dSKz3QkqpJexONIV/vW6u37uZR3zVk5XBpPyy93KeROzwJ71hSy3CwdDWu4DM2HR6S7y9nzGnZdTg/f1wpTA4qblsOWfh6L1F4p6AP7z/aHKP6kkaGrB/ebSZW6EWGKZzGK0iL53lz7KRLtn+V+/8DUmiodG9/97UuP1tPxHn26jqAXy1dQSz0HIt2KS20rUqvT5XVXktnAqTlqoRQ0XLgOXj/Yp0lPTyytI/9MGW34go8Y9TgUNmMPUtbkeMzVhMT2lVdDmFBVcpZ+tw5F31CSV+XHI/9tC1/+MjwHfrJ8IVdtIUUPtM/+r0qP5fIrV2X7IgnspEqFW1FJAdz9s16CpG6YT9x8HS2CEo1xMLOcbaULOEapY+94YYqoZPjOQTM5j08hHTwRDMct64aPjHiOF6PIclWSC/iCzpj1hlBI3jwpGQ5Pcz9iVlKpWfNwLGDQnISB47kSHq/u7ufjB5OmfRFXFoJr3UtVshFW0hh3Xlcog+jhy2zkYtvS4TI4VK6hQiRp687XAv4UGUXjXOu/7OgBxILOccO0utz7cTvMIsqm+iG89KifEmEdK8GjmF96XsdTOTRc8or8HSF5fEFnHHiuwUNs2fVs2+Cj6QanfGtt8Q32Ed6VgNj5vqZ0gKi4+zSUrZ9V5g4F1+4OXZTmLwdacOkBxMjD5WOx9PgMGmfBjgukp5HjCxdOpqc/jsFrUcs3CIHKrwJa62hfl44x9G6YUNr4Dg2aO885rdLOpScxHkel02ZztXStriCzYgbBz3Y7qN3moeZ/R9ajkiefh5Bz8lDZBt9psfMJa+1n328wnvNwAo1z+VZVn4Ee0x6P5yx1ho61+fx3CloZ1wee5a2Ho1FXn/SF/GHf4cQRuAKtUiSofCJnSRX69mliJ47V8JGuCYsRGzgOD0Lh+IjdZE6DbYI2oZYqDn2DerfwFfuK7+cE96xkf6br4xv4NgvaJ98xqhP1XOInnN6ezdkHYVD8AWa8aNuCLrW9taDqkZkrI5xRsPIetKZ+fAcUrqRiLe99MN44xAmj8YKM8d9QtY7m1826WQikeVKe+Ia2Udar5FIuqp0FxyRk0pfj6mDM92OK8wiayp7txnVd9IYHN6Sa0q1xEb2lt62CcM0zhueO2Vp/1rcFvR0YmHmSE+rWxt9V90wHjN+1FtoFVwj50rfpRHPheXJszCzatKkVVZQTVvgCzJj/qeG7ENf5QmlX4bDs1n5U19egDWyo7RjI0b1AC3giyOyY+nk0XWxlfCxr4IVYo7+/iEkuk6mqT7QHJENSrvjyes4WtoXlwfHP1C6gIiz7fd/mmdK0GHEQiySrlFx4qX1Hnq3NWmwzKS0lJgvcqDUv56YL3LXSb8Qh7fqe2mjevP0Y00JXZiZmxZ0nP+F0g6GM0vuawyusR2l5RrzbKakMeKMZLu0rz8hhJvnYYWXY4B7FtLBGTPmZA9ReueLo7Bd3/rTscYSUno/XD5jxvDKhhB/oRL6Y//zUbZxUDLZXOGVQ3g96WL+dg1my+NPuxNP1vHkIPJ7dlfYAp8Px+KlK7hw9wljeID2scOlpI7Cy2z8GqFyJ66WtoHHbclZk7YhNiG5E8KCTYjca9LJXNoPg4OlZ3Dn3vC7DMEKrcjOyv4PTkyY4oo6vAocottxTdgihHFmjThG6KkAY3X91i8Zza/u0lLEQsuRHs+0FPUBuomt6q4tN9NP7fvPh2D5jBx/3RDebU0sn7Hm1sV+Mhufrv/3H2gv1jBbSNle+ALLs9rEMHkuT5+0EjBrPCdoeTyNTR8cwuB6SWM4btXmdF4LjJ10IKNWDuXN8IVV5F7SrbgJWsDbejyeZUrJklhtxHPOfxOy8m+Ga6QaTyn95jisxy7tWvfR/ObSw4iFlfkflKkuinrz2qfmBBhmblrXMLzL5xgRyhXt1pjzbNS1biceo3qbLrfbFZKOeWaFlGezSpjYT85dtTgePLPL4VufGrE8kV1Vq+mZxHzYA++tbDM8OBK8dL8c8OXnhLAkrpCKPFdaHp44aWkiRM4sfeaKpRuuMMvXf0ODpCaf2bC0vbRF+lCpmgiRffQnwbbSMsRCyuwHBZ3CiUlPqPfANXheaVE2+mWXJUtzXAM8l4VKOYwzAywevvxvvhEXT0oocjB4vmv2bqP4UIV1eyigPbNrIavHWEVTTsTAc1nQC4E1DXA+Z/jPhyzLup9EBOxE4GUhrO0NjDhUS7JhX9BiuMIp0j9X4bZO6rJKyRk8GDPeKztE0+42HsDgRaqEUNG+YADzdtldC04c/I0xcPwDpW2w5E7Q84iFk2dB6UBITistJ4LnvNpPnL/CE+p2LGmG+X7K3VUOIYSy9rrGGd4uP/lhI9yfFS7FQ2RpnWacpfAgZ1YoeY5LfmTanO3O0Pk4cCypVR35jTNXulHlEMo6aewDvdFock7DiOD4g/RaT+L2UMk2wxdK0c5U9lpP4m/XPz8ED5HHlm6lGp2R/xH5jiK/udhJ/7WlKxsY33iOhjF3/UzPJBZKjkUVnmq8nrbAaLBj6WQijVbjed0hy0Jls9iTB4jcWPqFOMDzj5W+F1wStIX5AsmYv3WmF+EXVN0KIuD41fpbmmLMHdlg5HZYU7bSKDwQSQt0TA97qNJ9Dr4winyuimE3zpmo23GA9RygE3BNWWuNUM7Ctx7SFMcqYc7LCzBwHKXibD41q+mHEQulA7uyydsxTGcMwcBz7WtpFXxjGONCuRyG+qZ47mhUK6+AB2PNt9Br8MXRDw9aFFcY0bNuCFvAjjoeDzjGhL47KgZi1QbjMBo35j1NJxABx+JKaFhcYcqJWCHkqFdmRW1DNXmiG8khQOQCfWIVG7hVm2aM0pV5Io9V0jiPc9UdNsEVQpGz1B2OYnYtXIXLk+BaMQd4WgbH1aXFcYDn0HJ2KI+r1LQcsRAy+0EhvMWJvFQ3PxoDjNOUkMSWitQt0zQHYFadpguIDwjhtioFcA7izsWKvh589Um/EAcY86folNbwTfUdVsOAyPealJyEk1Xs6ofhCp9oL1OvhnFL2qENiIDn0Ip2xjXDgwxrgqPOJwu34wDH85Xo6iUspqK2IRY+nvSKsslDWDjruw4PRPZR92x8U+ABoZyFhJnZJGPq+rqSCBjz301LstYNIfzxZlboeFbrq+hsSAvq2Uvw5LlI77QW1gRj1L1DloWRc5uE+VV1NA7A8cRJD4WLVas8Dl/oRMaqWyfA8aVTiQ2MQ3Q8niZ6rusNWZZVLsc3JZLU6oAqBkQO014wQkU9gVjoeC5TdsMtHPmxvavhAWPUuylZTWyK4xqVQ6jojXFNW1q99RZ4wJg+eOS1xGlBn+mswPH83O6KvgI8WfviABwfJl3RtEhdtGoh1HR3YlMcI4KeQwSIJHhpWA5gD9WyQ/GFTeRU1WorGA8p3Y3YIHKWftqG+KYdmG9RXFOM+XN0UT5HvYcuwua+pKKziIWNuc/MlJzEscQ7VY2GnuU1wRtNNLMHhXII5TD8R2FNwLF41zHOGuC5KW0jkhDK1n10DrRCxtlRoaIlsalhH2IDY/RgJcuJTXE2wKWShRBCWZuYa0pkA3XfGd/AsVu4DkscKxUNIxY0vJ+yQ6jyhet6T8Non6swAtckLlatQaXrvjTJM/V30Xey2ADPhLelh0XVtTy+gPG22sRMjyHH45GfjMvjSKiuadGsCd62+9YhaxBC953NN4EczDO6khP4Rj71FHrs8ZWsfKn5wiWSLFPXIXgYQn5j/nCl5USaGPkK+okh73+uq4lNiWyuiefgGwAzwLGolOA5wBUsZrO2zrQkDrB8kfU08Rx8ExyX1rN/y1dQLYSaDlxIY3BNMJuxsfYg5jPA2+NrWd+G5guVyL2ky/CAkd+zvJJaHE30tyQPX5O7qRJCRc/hZWlfP6m3xohcoGnR8mGA44nSV8AVKGY53idmYQyOJjrbslY5vUme5z8Lf+KUkGXh3qMcz0/V+CaYvbzgvbQRLl9DZ5fWsnebaVaYRK5QOAhHk7haz8DRZMM5blWlouQs3jOQkVNLu+ObguOJ0mOJhYlnwUznN83ZlrXuLQcGR7STVKvpSiJuIMyP/0Rdg2uSnV7OhlatIPE8rhKOiZ4msXjpQBwD7dgkVCr6gTgG2nFF6fqm4TlIYUlcIRL5u6T+eTjfBMcu+3/r68wPnOfpfSH7E+vN8QOHt/9D1+Ca4Kq2gbQTsRDxrKjeZUk13xVrxJOeKz2ByMAbj14jhIQ5EWsGx37awnwjxgF/C0MGa5qzAsSY+W76GDYd+n0bcxyhKTPNNwOevUIY543m9KyuxXCNHTltCKvrp/1cfOHhqPcoayceE45syr6llYg0zyEh7IVvFsdRurUpj564kB2ucD6uENkqaCzJ4jCkEc+du//zqWbNEklqFJKTzYT5JSrn4BuZni3DwUF1acTCI/KOCrezb5jVSORe9exvjqOZdpSWITZP5LGlC4iNDAlvwpJBexQmd1fYhM8MF+LzOJKTWsya7aIW8PSTlv8xXCP9ZGEol1Z0UmFySoNjNAbXwMhxh289A2uuZVoAz182x5PXMULTuCrTKYXJBgr78QDdldjA8yrhVhzN60jqFH41rpki99dUfL6dNY2Ngv7NQsSxWFCq5pJ69vB8jqt0KrGZPJeFkNzBN5Pj2HBdvsiN2ovnhNAvDFd4eDb8b/R6fLPS18Pl+5u0Pa6ZzP+gEJ6W42PNY9RLXusqXAPHLyvtyYNVORRfeBgznqZJnFq6xHy+H7j/cfjmMeYPDuE7zG0uzO75nHxmlyktICH1brOwwgMjva2h1Cv1iTkIyzPsJ/ZgzeMZ4F7OyuFYXDN5Djo4j+E/UceS3NGq3ihAI0mdXnJk59a9c/F5DlvCjOaNNla1mp5gsZkiO26Ux9NP2vsd5uf4w7UDrjC5UXo2K2rZRvYehW8mx76qVLQFvtkWOR2f58LwVHYp67nEwuSEoPvxotIfhcuzeUIQmycHMkD822wc9IP+jw2x5nGkmsvzOD6stBypWvrQwsRxaFm/jCtKhxEBzyO+S3M5Nr/yvtK+Sz2T2FwHH5onckXpO7GcwlG4QsQYPVgTOE+HN3Knw5vLxy+adb3CIT/qIeOtuc7/ro1so9M5SB/7dHxhMu+eSnQv8H3rNPJdn4xvHmZsyb4Kozjg5QU097xIw8hrZpvGm5UObooVIhijlB3KZyZUnha291NY0GjxHMykmzmvqJu8UZB6Dgk6jLv8+7gW6+H1pR2IreA/uQfPV9gCX5g4vrqUFnD/Ca0gsox0UauY8KdSlyEtjitMIjtKCc1WW7SWZVqB8aBz2Um6iFioPFLhMhZeEGsnjPgW5/Org55XuFyrsIR71KqdWHsxfo3Z/PFBpxQu6ymcsWlccH5reGQreXnBhOm3JEzQBoXLmSqPvKPCHT+zNVwgXdQa5i/oTpwctF7hcpiKYQQHzm0NZ0qLtIZ6yVP8srVK4eLYKNTCNVzcWpZuDXOX45pQLGSOCkW9LQneWjZoFQdyRChq88LliFDU/dhju1ZyZmuY+kgOVrdOwBUq9R6hqKX53Pm0eOs57rHcT7363MJl4VDUWI6LDaJvW9YD8IJPZWn16o0LlxGhW2MxwHHBeVjbMUa/Cp6GY9WnK4iFyrF5qoBnzwvbErzgZAOo5jmzcLldDSJAdfXRbcsvPrNBzLNeoRJZT326oIHni9n8ZZ4WbAXGuIXx4DhBvYXM3urVrg0ce/8NWNva+GXEBquEopYuXF5FxXANDiJf/SZ8W3K8eHdcgxGhWw8rXF6o7rBLA3NTDiS2pcgiv0sPhueA3oouKlwSQtl3mEoOxNEP095tbWc92xzGplOC/mlcYeI5SCHpmIcRWUezcW3J83OVVOPA7C8LYQlnBYnR+bQQrsdh1vMWw3uwtoT52771phiOPZW9ZDRWiHgurFW0CJHIDywdSKRF1muxyItKexOJLK1iuApXiERbSN36Ojg8B+koXMtcK13QMo4j9DHe43hEKOplFgsRx9Uqv2QI5lila1o0a5lkhbROy5jFJTQGZ4x/rxDSy/gCxNvUl5T1FByOxUtjibTMTtJFLUPkXqVJOCK/eVetuKz5wiNyknq1HtHbst1zppu10I7S92ohsyFbV+qV5hzPVreWIRYc5jd9rywbfiLmeGIp1eJoUUdSIz0R1yI4TilNwpnFpDEr/y5TzRcakXXUq9fDOT5VPyjH8dYynkNC2AvfMubnJU1aDBd5rHr1y4gFhmPE/rXKT+wnN+84SAvjaKnTQvg/sJbB8Wz9Nua8rfVeWVEnEAsKb/M3VreuxDkOLvXPx9Gyxvh3CuEtvjiKtQyO55bOxDl+mLrL6dvr8AWEOe6hbi2R43rv1xq5LZEWGz05hMmjW8wcV/dO997ZZerWhFu8LxgsklAq1iq7kIM9ycnLzFlLOQa4lLMsG+CGayHM8Sc9Beftu04sF7UozgoEc3wX1Yp6JtHZtU+peqPlPleVihYithTm+WYfb86xt4pF7Yn3BYE3HqJaUQlNDjGrvjEYLR5Jy1Wr6QmtAINdohF5ropF7Qm+AHD4PVUravWqNxoaLe84usGiuJbDjIaR56nSratnEAd1FtnuIBWLuscMMwBvtELz00K5HH5dlVbpG5gjLVDo1W/zlYk2SHMw5mYVKzrQMFqtsVpfyLKsMhvfGhqN3LVPvZrzt4MbZJnzzHhhFrqDDsc8rdexuSoh1LQrsRURGfFnqTdonRdAtEGJjw29iw44f5yybv3zV+CMVhx5fdUaJBQ5uDURmfti1Sqqe/MsDy46Hxs6a+ec0cQZb3yPoGJFT30ckdZs5oeGcgjlcFvEWhMOS5Yr9Aat/SqzaKqzdsw81Ftsderdf9hhl5+fahM66ZCy7qAdO8khtGrP8HI5fPgtoZJ9Kq5V4T1X1OnUXZHmbHv3gy/f+X4XLbP0mBng2y0PJxzSK6meLSlIoVyraI2dwdO6I49UnxL8IvXpK+SA2Lowx6OuVyhWgiSVSpL00+9exbVTjiFHKwQVH3T2+/0N5WKtXAv6hdsRjVZuMWkK3dp8NxXDh88za10Q4aSiauVKsbLE+509dKJC0G/zlXHtkLkenjRU3Zpz+OVUV0p0WVbO9OGbg6O1OztW5az75eWjRoaKHmOuteE9u/z7CpUsW+OkKt91pXRAvZpzFT3O2hdzwNy0WX36hf2ksEHap5BVFHY6Eme0PhZVb9f18IyuXt1K64NI3OMnqlIOuuGHwdy7qDdMWQ1w1o448Ntvc556dRJ8cXRRhVotaMJi4Gj93uoterOaDoO7qZLVLjXX+vCwwu4KtVpQ3dH5cKO6w80Pu9sMcO2FOXpS9Q+SQk0XU63+ahVrZa18ahVntMHI91J3dsOmZp23dXUrqaEtQIQzb1aoFXXJjCrLqBak3+fH34KzdsHD+atK77VuOUuaOqs8U70VhT1XA0db9Hbdf54VtRIxspRq5d5lzbcFvGfUV6ip0qenU+08ICuvvLJU9/oHgm8HItWHBBVrdUsTJtNr4Ga+WyXoW+4H0WiTkR4Vy8Onm5mN/xuybh2NaxPgoB+2u0Jl5FTP3sr+84d2F4N2mkFsc5Fz9lKoaflTlE3Z1LGQwg1vC85om477Vyo1jSVCZFfVKjoC1zawCN/015V1LW6tKZmW3kHFoLWXJbYt73nMWyh85n+ulz6xS0fTyYFdv+5IzNFGzfl/X91ateoMzLnkjro1wUdrG+A9J47r+np0soP0fjurb9Wgew/DfBuKsGYIevrO+3/shecFvaN1sryup0qbjZykWqXuz+k4AM9mvZWaTiK2FchxuVqX0Gl7KAztJxvctd4eCjocYlsxx5H/s7qVlrOctjhyYtBjqHKQLjHfZiILFyvdupFIXsep6q7UHoFrM8621WlEdlOYOPN4fXUeq6KOrzfH+zYRYdiHq0/3xy2oHWeFTM+myptoRdqMZ/TN6tYziDQaua969dOnm28rnuV1EFWerSzM2kY3Rc5Vn7beFWLrc8a1X12hT8sR48Z64PwQwn2osqLW/bI8rG14m7eienXAywu8NWZ+02PUq+vN+zZCXCLPNSGEmV+o4TMdp6o3aN/zMNe6vIOxK6vcrYQmh/Dysv9cxw4JobghVfbUxOvwbcJ7f6v69OH1Fnia6Nnww9WrX2j4NmFsN1nbUuXCSghDFvBTcUN6uEjdFZ1xP4d3rcd5GFN3Q6FS0/LROS4s6/K5IdSWpYfnKiyJawsO+3oaqQ+/gwWOJju+3IerT2fPI7YFxzVBdUvo5PJyCFM3U3k2zvHVVawE/fu7gXfWGiwaHJEeC6pkNS043rxjRCivMG9wCGPo5GCpfwGxDUTG/9Pq07QDcAyk44AlNFKXzCK2gcgF0t508myFnzjryJFhF7y56vEqZhVp9SWB6FvGfPTAkvsGZeVQ000z8Tj20+TR3BbC+VQ5oFcvxrc6i5yX3la3Jk3HMdCO6c9QUT99DOZbnWMHVR5PlfNDSDpYc2uNweFtfHJStZAFhRffrQoWvTWP+RgBVjt3r6CgcqWovY7Eg2N7bT2L66X6FKrmltDWs7BW5uBz5yhoG/A0o4eTyiFkhxuxlRlrztHf0EOVsQqjmDU4D4b7zVXr61UIWuLBKwC46Lw1wcUYnQHY7Lf9xwZLQX0HfvWirh+PBzyXhvW3I6Gkf5QYOVBhmMVW4q2B5WC+OPoiBf30J+ONZjXPiJsUdMnjwDcw30qc3R70lxAjj5SSakZvHeo9GmDGQ1Tc6YX/vILUd8jdB7j/KBr66JxvkH/GsltdtGpZkrr//ft95b+lHF7o8OR5VCU7nQukSTjHzkFfHdcqzNEwwvkPkLKdBoiJNHukZ4+fI/3zp0QiDZ21ikiCK+ydA5zjvtL9+Ll92Xl4AHMslA7qZaOP22KiJIWbz37HxabSuP1Nb5sWvF9p45rq2ZLC4JvqyF2/K2vtXho3BjPy3dFoZDiCXbJwm8MzenKY8sFYK/DwyfvhPEO+WZDSW9uDowUdXJcQRekvfAQ5MDJ7MfCtwHjB8PCfb4fHpoVwLFeF7nPygaOf9Jdp+QEiHnXFyZd8+ESppPBeP+j91nnbRxhw5002PyVZsciVe7zjDxuz2ZEA96skzFIRR34jrqtN+OD3Ct2Pwjvu26UrLLZcJMdJyISe3wN1EfeU/qy3NZzRopZDYJXjpZH3r9Jz4iIXdxJbLtrm6vrVuBzEHRUjw6fWSzhKa4zH8uHgmvT2f34SwKavMuLZJ7z03MNOeM6hjxvCwNuQVF139S982/HgaNw4SEvB0dIJuMjB0uq4Fosc+tOPxvjD/zup8hUGiDFHi5uDuw6X/v3T8Zz1V29JtJbyvEmXFiI6hkm3wkuV3MFo3Bxc9csW/WHXOQbenIv5nfNDbnzZ4wFnNDHy+qVHwq7SRUSzTW8I5S3NtYx5nqU9gQ+dI629PThapTdWOzpo5I8HTtFPwFvLOLvT/mHl6VjkImkp2KP0D+CaAM5gyAmfG713zsXonPNmDQbSA+aMJkf6a0r7wh/+34SNq0bkf5ASipYxz+GlA2HIolLtD+rBGa01wqvcW/qf+8nhAi2C9y3DL5O+GRGzVdV7APz2pVOJTQLvaI0WPQPr6Ifp10Xjsq5sS7xndi2beI75FvBm/0BpJ1jyp0tDFwNHK/aOZfeS1ngynFp6PzPfAt7OmZiFXXCex9W6LsPbqtoeNxBgzrdccxprDS9/MUtYSjqJiONP6tL3wjWfx71faSe4sixdXS8hGq070vO9grKzHM8tXR3xzee4WNll5oncXToXpnZPnokNVFt1LFr6CdiQMzTBDMeSKk88x3xzeVsrOVnPHsjo5KRC8bHgaPXeWO9bS8tfx+9Zz/5JJ+Kby9uGfWXth8PsqZo819hEyUkc7WRkg3r29enk/boqb4PDc5CU1BCbyfvq/1y6ntMfpDBne5zRBi1y6BLSDfUeLFf6ljPNN5Pj66nrEDyOt6l0bUsnDy2lWmJ7YQzpWzc6ni1djMNxVVdFI3DNYt62LR3E5j8x6KlPItJGI7P+MYWJzyIhSumFmAOtWRzXqKYlcUQukjYhckzxWnx7gWMHDXAh+o/pSphZZjiOVteq0VkzWHR3KS3Pj1dFiz4aR5t1WEKqorScHUpX5yBnzWAujuvSn47DbP6crrWd47t2/ek42s3IJ5eeyzzWk5Ym4u3OvTXdnThwFknw0m+TAxZRt74XONqw96ykmpZzq5eSWpwNXOSZKhYvNU9kaWk95nFKaRix/TDL8W74RDM/77auoVVvOA5XsW9Z/EBVuVJp45F7qlsPxhtt2iLHlYt6olu+tAjVgfJs1lvUi3CYryaNXbfNM8+D5swzaz+IXKAjrJO3lV5KxFzntEzJnWq0gaiyq86bva2KlV2JRluPnFCp6CnLPqB0LtWBsJjjjlP5vEd7w3FX6W3p4XR9XSLtqNkLfpdbib5z4/2ftpY3HEeoWw+h2rTIzqobPPZ6VWqfS6QdrPKY9EOmf78f9gCdQGxalR3VqzE4zK/18P037vSR9xs53Xx7gmMl9ZNblcOkbXAQWUR9ehaxKZGFu3/O5ultldN3+xFpFyMD3NKBTH/h+W9R93thYlMie6tPJxMhcri0EFWbn52Fo10137nyi4jeRnVN3NA85vyCKo6s9yA25lhhTl9avoXCynci0k5GZr9F0DE3/ucrr4BrLFKvHFnU2j3O8LbhT+zay/vIIvce7619wXFYZYDYIldl2oEI3o57i3J5+LW4fI7Rf5buMk3Fe65ApN2MzL5nUWsktb0//UhcPkc/6RpZuW7o++IhcquyTyX6+eX1cLS3jr2+AtGRkNLORHBcUyxq2lRiA0e9ZIKOSXShV2PpoR3tYax6wzu9Sde4qcQGjqnT1FtcEgeR9YISPAe4yNP3wtHu5iD/qHvOxflRw7vmTDUPkZ3Vq2lTiRAZNUG9E0OoaKyP7Un0Y1UOYfLW+swhRIhMnaY+9Y+nCp7r7t11wyjvbMi0n+t9+4PjsIfgHM8POsiiQeRe6tPQC6lWGTJBtRDCyj9RY2lfOFfrb6wQapq2AtUq1z1IfVqTKlisLqjwfJxnnc1xtMeOsZfiIwkprUMViHy0usO994N+2K9TLRS1/Of2aun2Zmn1XbO7iqGihPnXYETaF3r10UQg8jwpqSEaFz4QR/ucgxgP5jZNm0I4kyoQuVcoZ6F/7rkjQyXU9NQc71wp1bQ310qnur9QtVAJ4azH9oaa9iACVT4+hKTpRG8wD6O9NgDH2/SVe68iApGDJ6omhXIoK73d+YKbs7AKrj1x1Htk4S2mx31VDlmQyqG4ARGo8phQ7j0UB2C085EvVOWfvw8RiBw6VLXuLJSzp7jVVlSY8vICrD0xftTfE7RivTnLdZVD1t2tP2sxIhC5zz9f065EBo2R11P5W69CFYh8+YszZbVK+bRbB6vYtS2OdjXS01XUf37ZQZVKrSz95kOIQJVVvnVZ/dcRGURa5GpVvvURRAMP16wepCBpYk2f3N44FlNtsqQQFA46HxxY5KhvXdGiRBtUYD7HvUS1kRvgHZiDRzzsqT/9tnEnJVTX2tHTzno7pMudMu5v+LPWft5ikIMNvGef3poO6fTGoNPbBx+kmh4G0cAb0LMW3/X/1n649sYxQr/L5ZzYA5gDi9gjVdS3/GA8g1LPvEXVrUs2g+jMXDV6Dl1Zvz2OdtdxsaYcisWqM3MRVjhI3brHpngGrR6WUyX0vuZcGj14ip66prP2x9wteylhXoNGZz13ooqq2wmeQa15rv2Jqmjl5RYbIO7sGf38W4N++mp42mHPqN9Gun7Y1Hmd0486+S1UDt0vw3sGwY7H191QCAqf+vCkY+UgHT8XT7vsmb66FM54p3eaExSC1n4EzhgkR3yqHVculkMI0sonGZ522sMpU6QQQlas/D4P7iEyqI7wvUK5nOljf5sr+8nBaLfNmPrj95qsrFJRQkKVQXVk/LYq10K2yGqAo113wNSTyqqVVXf4g4mDJotcOEHFsn6fMWDRaOctGhx1jMpFfeYKRBsEOWPYyuoL+rdGEY1BokXGP0/q0++yN7hBjUXcQxUq+ukngGOQ6WDJB6hc1k5fHCXaIMXBnb6laqqsMx1nDELNMf6sPhV1zFXgBh05yNN55UQF/WP3B8cg1sGl/51C6FvkFrwfNHgHm6wthY/eDZwxyLUIu60YpAcMA+faPXMGh+4gVZ6yG3jPINl7ePKLa9JT7g8WfXtmAAu/jrTGTvUeYI5BtjOoV+704dL/PAbAt1+42afcFIb/c3/TdPCOQbrzcOLty71FGLrSZlXaa28bvegX7rT04x3gPIN87wD/+HN3ustFh5m1TzB9PA2dMwpCc46G82bSjvsYvVFAmo/R08oBAA==" alt="Black-and-white illustration of palms pressed together in Namaste" width="240" height="240">
+                <img class="welcome-brand" src="assets/noida-bus-tracker-mark.svg" width="80" height="80" alt="Noida Bus Tracker">
                 <span class="namaste-word" aria-hidden="true">Namaste</span>
                 <p class="eyebrow">WELCOME TO NOIDA BUS TRACKER</p>
                 <h2 id="trackerDisclosureTitle">Namaste! Welcome aboard.</h2>
@@ -409,33 +367,31 @@
     <div id="appComingSoonModal" class="app-coming-soon-modal hidden" role="dialog" aria-modal="true" aria-labelledby="appComingSoonTitle">
         <div class="app-coming-soon-card">
             <button id="appComingSoonClose" class="app-coming-soon-close" type="button" aria-label="Close">×</button>
-            <div class="app-coming-soon-visual" aria-hidden="true">
-                <div class="app-orbit orbit-one"></div>
-                <div class="app-orbit orbit-two"></div>
-                <div class="app-bus-icon">
-                    <span></span>
-                    <i></i>
-                    <b></b>
-                    <em></em>
+            <div class="departure-stage" aria-hidden="true">
+                <div class="departure-phone">
+                    <div class="departure-screen">
+                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
+                        <div class="departure-stop stop-west">Noida</div>
+                        <div class="departure-stop stop-east">Greater Noida</div>
+                    </div>
                 </div>
-                <div class="app-spark spark-one">+</div>
-                <div class="app-spark spark-two">+</div>
-                <div class="app-spark spark-three">+</div>
             </div>
-            <p class="eyebrow">ANDROID APP</p>
-            <h2 id="appComingSoonTitle">We’re building the app.</h2>
-            <p class="app-coming-soon-lead">The Noida Bus Tracker Android app is currently under development.</p>
-            <div class="app-progress-track"><span></span></div>
+            <p class="eyebrow">ANDROID APP · PUBLIC BETA</p>
+            <h2 id="appComingSoonTitle">Meet Noida Bus Tracker for Android.</h2>
+            <p class="app-coming-soon-lead">Take nearby bus discovery, the electric fleet map and your preferred theme with you.</p>
             <div class="app-coming-soon-points">
                 <span>Live bus tracking</span>
                 <span>Nearby bus alerts</span>
                 <span>Faster mobile experience</span>
             </div>
             <div class="app-coming-soon-note">
-                <strong>For now, the web app is live.</strong>
-                <span>You can track electric buses, check movement, follow buses and share locations directly from your browser.</span>
+                <strong>Install the official beta APK</strong>
+                <span>Download directly from this website. Open the file on Android and allow installation from this browser if prompted. Beta GPS and route estimates may be inaccurate.</span>
             </div>
-            <button id="appComingSoonOkay" class="button button-primary app-coming-soon-okay" type="button">Got it · Keep using the web app</button>
+            <a class="beta-download beta-modal-download" data-beta-download aria-disabled="true">Checking APK availability…</a>
+            <p class="app-coming-soon-lead" data-beta-status role="status">Android only · Free public beta</p>
+            <button id="appComingSoonOkay" class="button button-secondary app-coming-soon-okay" type="button">Keep using the web app</button>
         </div>
     </div>
 

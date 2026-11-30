@@ -7,7 +7,7 @@ An independent web app for exploring Noida electric-bus GPS locations, nearby ve
 - `frontend/`: static website hosted on Netlify.
 - `Backend/`: FastAPI service hosted separately; serves GPS data, nearby-bus queries, route context, maintenance controls, analytics, feedback, and reports.
 - `Backend/services/gps_service.py`: upstream feed snapshots and GPS freshness.
-- `Backend/services/direction_service.py` and `Backend/services/eta_service.py`: route context and movement/ETA enrichment.
+- `Backend/services/direction_service.py` and the background enrichment worker: route context and movement/ETA enrichment.
 - `Backend/services/analytics_service.py`: analytics storage and admin reporting.
 - PostgreSQL is used when `DATABASE_URL` is configured. The SQLite fallback is ephemeral on many hosting platforms and is intended for local/development use.
 
@@ -24,7 +24,7 @@ Activate the virtual environment, then install dependencies and start the API:
 
 ```bash
 python -m pip install -r requirements.txt
-uvicorn main:app --reload
+ALLOW_SQLITE_DEV=1 uvicorn main:app --reload
 ```
 
 The API root is `http://127.0.0.1:8000/`. Interactive API documentation is available at `/docs` while the development server is running.
@@ -37,7 +37,7 @@ Set secrets in the hosting provider's environment-variable settings, not in sour
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string for persistent analytics and maintenance settings |
+| `DATABASE_URL` | PostgreSQL connection string for persistent GPS history, analytics and maintenance settings |
 | `ADMIN_TOKEN` | Secret used to authenticate admin API requests |
 | `MAPTILER_API_KEY` | Map/location search provider key |
 | `WEB3FORMS_FEEDBACK_KEY` | Backend feedback submission key |
@@ -93,3 +93,7 @@ GitHub Actions also runs JavaScript syntax checks for files in `frontend/*.js`. 
 7. Review the privacy notice whenever analytics collection or third-party providers change.
 
 This is an independent project and is not affiliated with UPSRTC or any government department. GPS availability, estimated directions, and ETA may be delayed or inaccurate; do not treat estimates as official dispatch information.
+
+## GPS history and area analytics
+
+The collector captures GPS independently of ML, persists a rolling 45-minute window (GPS_HISTORY_MINUTES=30–45), restores available history after restart, and publishes prediction enrichment asynchronously. The demand heatmap separates web and app opt-in broad-area shares. General analytics remains enabled; automatic IP geolocation is removed.

@@ -5,7 +5,8 @@
     <application
         android:label="Noida Bus Tracker"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@drawable/launcher_brand">
+        <activity android:name=".FleetActivity" android:exported="false" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

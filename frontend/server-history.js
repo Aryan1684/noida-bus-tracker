@@ -1,61 +1,27 @@
 (function () {
+    const memory = Object.create(null);
     function mergeServerHistory(items) {
-        var data = {};
-
-        try {
-            data = JSON.parse(localStorage.getItem("noidaBusFeatureHistory") || "{}");
-        } catch (_) {}
-
-        (items || []).forEach(function (bus) {
-            var history = Array.isArray(bus.prediction_history)
-                ? bus.prediction_history
-                : [];
-
-            if (!bus.bus_id || history.length < 2) return;
-
-            data[bus.bus_id] = history.map(function (point) {
-                return {
-                    latitude: Number(point.latitude),
-                    longitude: Number(point.longitude),
-                    speed: Number(point.speed) || 0,
-                    time: point.time ? new Date(point.time).getTime() : Date.now()
-                };
-            }).filter(function (point) {
-                return Number.isFinite(point.latitude) &&
-                    Number.isFinite(point.longitude) &&
-                    Number.isFinite(point.time);
-            }).slice(-10);
-        });
-
-        try {
-            localStorage.setItem("noidaBusFeatureHistory", JSON.stringify(data));
-        } catch (_) {}
+        const cutoff = Date.now() - 45 * 60000;
+        for (const bus of items || []) {
+            if (!bus || !bus.bus_id) continue;
+            const id = String(bus.bus_id);
+            const byTime = new Map();
+            // Only genuine server history; older browser refresh samples are untrusted.
+            for (const point of [...(memory[id] || []), ...(bus.speed_history || [])]) {
+                const time = typeof point.time === "number" ? (point.time < 1e12 ? point.time * 1000 : point.time) : Date.parse(point.time);
+                if (point.speed == null || point.latitude == null || point.longitude == null) continue;
+                const speed = Number(point.speed), latitude = Number(point.latitude), longitude = Number(point.longitude);
+                if (!Number.isFinite(time) || time < cutoff || time > Date.now() + 120000 || !Number.isFinite(speed) || speed < 0 || speed > 120 || !Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude)>90 || Math.abs(longitude)>180) continue;
+                byTime.set(time, {time, speed, latitude, longitude});
+            }
+            memory[id] = [...byTime.values()].sort((a,b)=>a.time-b.time);
+        }
+        for (const id of Object.keys(memory)) {
+            memory[id] = memory[id].filter(p=>p.time>=cutoff);
+            if (!memory[id].length) delete memory[id];
+        }
+        try { localStorage.setItem("noidaBusFeatureHistory", JSON.stringify(memory)); } catch (_) {}
     }
-
-    function bind() {
-        if (typeof window.displayBuses !== "function") return;
-
-        var original = window.displayBuses;
-        if (original.__serverHistoryWrapped) return;
-
-        var wrapped = function (items) {
-            mergeServerHistory(items);
-            return original.apply(this, arguments);
-        };
-
-        wrapped.__serverHistoryWrapped = true;
-        window.displayBuses = wrapped;
-    }
-
-    function start() {
-        bind();
-        setTimeout(bind, 100);
-        setTimeout(bind, 500);
-    }
-
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", start, {once: true});
-    } else {
-        start();
-    }
+    window.noidaMergeServerHistory = mergeServerHistory;
+    window.noidaGetServerHistory = id => (memory[String(id)] || []).slice();
 })();

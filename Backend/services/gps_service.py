@@ -14,6 +14,9 @@ from io import BytesIO
 
 import dns.resolver
 
+from services.direction_service import calculate_bearing, moving_packet_heading
+from services.validation_service import is_local_electric_bus
+from services.history_config import GPS_HISTORY_SECONDS
 from utils.distance import calculate_distance
 
 GPS_API_URL = "https://margdarshi.upsrtcvlt.com/php/getGpsLiveData.php"
@@ -227,8 +230,7 @@ def _post_with_dns_fallback(url, headers, timeout=(4, 8)):
         raise last_error
 
 
-DIRECT_HISTORY_LIMIT = 36
-DIRECT_HISTORY_MAX_AGE_SECONDS = 1800
+DIRECT_HISTORY_MAX_AGE_SECONDS = GPS_HISTORY_SECONDS
 
 
 def _record_direct_history(buses):
@@ -239,7 +241,7 @@ def _record_direct_history(buses):
             bus_id = str(bus.get("bus_id") or "").strip().upper()
             source_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
 
-            if not bus_id or source_time is None:
+            if not bus_id or source_time is None or bus.get("speed_valid") is False or bus.get("vehicle_status") == "no_signal":
                 continue
             if source_time > now + 120 or source_time < now - DIRECT_HISTORY_MAX_AGE_SECONDS:
                 continue
@@ -258,23 +260,17 @@ def _record_direct_history(buses):
 
             history = _direct_history.setdefault(bus_id, [])
             point = {
-                "time": now,
+                "time": source_time,
                 "latitude": latitude,
                 "longitude": longitude,
                 "speed": speed,
+                "source_timestamp": bus.get("source_timestamp") or bus.get("timestamp"),
             }
 
-            if history:
-                previous = history[-1]
-                if now < previous["time"] - 1:
-                    continue
-                if abs(now - previous["time"]) <= 1:
-                    history[-1] = point
-                    continue
-
+            if not 0 <= speed <= 120 or any(p["time"] == source_time for p in history):
+                continue
             history.append(point)
-            if len(history) > DIRECT_HISTORY_LIMIT:
-                del history[:-DIRECT_HISTORY_LIMIT]
+            history.sort(key=lambda p: p["time"])
 
         stale_before = now - DIRECT_HISTORY_MAX_AGE_SECONDS
         for bus_id in list(_direct_history):
@@ -284,19 +280,32 @@ def _record_direct_history(buses):
                 _direct_history.pop(bus_id, None)
 
 
-def get_direct_bus_histories(bus_ids, limit=DIRECT_HISTORY_LIMIT):
-    normalized_ids = {
-        str(bus_id or "").strip().upper()
-        for bus_id in bus_ids
-        if str(bus_id or "").strip()
-    }
-    safe_limit = max(2, min(int(limit), DIRECT_HISTORY_LIMIT))
-
+def get_direct_bus_histories(bus_ids=None, limit=None):
+    cutoff = time.time() - DIRECT_HISTORY_MAX_AGE_SECONDS
     with _cache_lock:
-        return {
-            bus_id: [dict(point) for point in _direct_history.get(bus_id, [])[-safe_limit:]]
-            for bus_id in normalized_ids
-        }
+        ids = list(_direct_history) if bus_ids is None else {str(b or "").strip().upper() for b in bus_ids if str(b or "").strip()}
+        result = {bus_id: [dict(p) for p in _direct_history.get(bus_id, []) if p["time"] >= cutoff] for bus_id in ids}
+    if limit is not None:
+        return {bus_id: points[-max(1, int(limit)):] for bus_id, points in result.items()}
+    return result
+
+
+def merge_persisted_history(histories):
+    """Hydrate the RAM cache after restart without overwriting newer upstream fixes."""
+    cutoff = time.time() - DIRECT_HISTORY_MAX_AGE_SECONDS
+    with _cache_lock:
+        for bus_id, points in histories.items():
+            existing = _direct_history.get(bus_id, [])
+            combined = {p["time"]: dict(p) for p in points if p["time"] >= cutoff}
+            combined.update({p["time"]: p for p in existing if p["time"] >= cutoff})
+            _direct_history[bus_id] = sorted(combined.values(), key=lambda p: p["time"])
+
+
+def capture_live_snapshot():
+    started = time.perf_counter()
+    data = _fetch_live_data()
+    buses = get_direct_live_buses(data)
+    return data, buses, round((time.perf_counter() - started) * 1000, 1)
 
 
 def get_direct_live_buses(data=None, include_persisted_history=False):
@@ -323,7 +332,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
     for item in data:
         if not isinstance(item, dict):
             continue
-        if str(item.get("depot_name") or "").strip().upper() != "NOIDA ELECTRIC":
+        if not is_local_electric_bus(item):
             continue
 
         bus_id = str(item.get("bus_id") or "").strip().upper()
@@ -363,9 +372,11 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         bus = {
             "bus_id": bus_id,
             "depot_name": item.get("depot_name"),
+            "fuel_type": item.get("fuel_type"),
             "latitude": latitude,
             "longitude": longitude,
             "speed": max(0.0, speed) if math.isfinite(speed) else 0.0,
+            "speed_valid": item.get("speed") is not None and str(item.get("speed")).strip() != "" and math.isfinite(speed) and 0 <= speed <= 120,
             "vehicle_status": vehicle_status,
             "source_vehicle_status": item.get("vehicle_status"),
             "timestamp": source_timestamp,
@@ -376,12 +387,14 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
             "location_label": "Last known location" if freshness in {"stale", "unknown"} or vehicle_status == "no_signal" else "GPS location",
             "movement_status": "unknown",
             "direction": None,
-            "heading": None,
+            "gps_heading": item.get("heading"),
             "likely_towards": None,
             "prediction_available": False,
             "prediction_applied": False,
             "source": "MARGDARSHI",
         }
+
+        bus["gps_heading"] = bus["heading"] = moving_packet_heading(bus, min_speed=2)
 
         old = latest.get(bus_id)
         if old is None:
@@ -393,6 +406,23 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
                 latest[bus_id] = bus
 
     buses = list(latest.values())
+    _record_direct_history(buses)
+    histories = get_direct_bus_histories(latest, limit=2)
+    for bus in buses:
+        history = histories.get(bus["bus_id"], [])
+        if bus["heading"] is not None or len(history) < 2 or bus["gps_freshness"] != "fresh" or bus["is_stale"]:
+            continue
+        if bus["vehicle_status"] == "stationary" or bus["speed"] < 2:
+            continue
+        previous, current = history
+        seconds = current["time"] - previous["time"]
+        if current["time"] != _parse_timestamp(bus["timestamp"]) or not 0 < seconds <= 120:
+            continue
+        coordinates = (previous["latitude"], previous["longitude"], current["latitude"], current["longitude"])
+        metres = calculate_distance(*coordinates) * 1000
+        if 5 < metres <= 25 * seconds:
+            bus["heading"] = calculate_bearing(*coordinates)
+
     checked_at = time.time()
 
     with _cache_lock:
@@ -400,8 +430,6 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         _direct_snapshot_at = checked_at
         _direct_feed_checked_at = checked_at
         _direct_feed_state = "available" if buses else "empty"
-
-    _record_direct_history(buses)
 
     print(
         f"Raw MARGDARSHI GPS parsed: buses={len(buses)}; history-backed movement analysis follows",
@@ -441,6 +469,9 @@ def get_cached_direct_live_buses():
     for bus in buses:
         bus["snapshot_age_seconds"] = int(age)
         bus["snapshot_stale"] = snapshot_stale
+        if snapshot_stale or bus["gps_age_seconds"] is None or bus["gps_age_seconds"] + age > 120:
+            bus["gps_heading"] = bus["heading"] = None
+            bus["data_stale"] = True
         if snapshot_stale:
             bus["is_stale"] = True
             bus["data_stale"] = True
@@ -496,7 +527,7 @@ def _process_live_buses(data, upstream_latency_ms=None):
         item
         for item in data
         if isinstance(item, dict)
-        and str(item.get("depot_name") or "").strip().upper() == "NOIDA ELECTRIC"
+        and is_local_electric_bus(item)
     ]
 
     raw_electric_count = len(electric_buses)
@@ -543,7 +574,7 @@ def _process_live_buses(data, upstream_latency_ms=None):
 
     print(
         f"GPS feed received {len(data)} raw records; "
-        f"{raw_electric_count} NOIDA ELECTRIC records; "
+        f"{raw_electric_count} local electric fleet records; "
         f"{len(electric_buses)} unique buses after dedupe",
         flush=True,
     )
@@ -683,7 +714,10 @@ def _process_live_buses(data, upstream_latency_ms=None):
         )
 
     try:
-        histories = prepare_histories(trackable_buses)
+        histories = get_direct_bus_histories([bus["bus_id"] for bus in buses])
+        for bus in buses:
+            fix_time = _parse_timestamp(bus.get("timestamp"))
+            histories[bus["bus_id"]] = [point for point in histories.get(bus["bus_id"], []) if fix_time is not None and point["time"] <= fix_time]
     except Exception as error:
         print(f"GPS history processing failed; continuing without history: {error}", flush=True)
         histories = {}
@@ -754,7 +788,7 @@ def get_ingestion_stats():
 
 
 
-def refresh_noida_electric_buses():
+def refresh_noida_electric_buses(enrich=None, captured=None):
     global _last_good_buses, _last_good_at
     global _latest_processed_buses, _latest_processed_at
     global _latest_raw_electric_buses, _latest_raw_electric_at
@@ -762,17 +796,12 @@ def refresh_noida_electric_buses():
     started_at = time.perf_counter()
 
     try:
-        data = _fetch_live_data()
-        try:
-            get_direct_live_buses(data)
-        except Exception as direct_error:
-            print(f"Direct GPS snapshot refresh failed: {direct_error}", flush=True)
-        upstream_latency_ms = round((time.perf_counter() - started_at) * 1000, 1)
+        data, direct_buses, upstream_latency_ms = captured if captured is not None else capture_live_snapshot()
         raw_electric_buses = [
             dict(item)
             for item in data
             if isinstance(item, dict)
-            and str(item.get("depot_name") or "").strip().upper() == "NOIDA ELECTRIC"
+            and is_local_electric_bus(item)
         ]
 
         with _cache_lock:
@@ -780,6 +809,15 @@ def refresh_noida_electric_buses():
             _latest_raw_electric_at = time.time()
 
         buses = _process_live_buses(data, upstream_latency_ms=upstream_latency_ms)
+        if enrich and buses:
+            try:
+                from services.forecast_training_service import _load_model
+                _load_model()
+                buses = enrich(buses)
+            except Exception as error:
+                print(f"Background enrichment unavailable: {type(error).__name__}", flush=True)
+                for bus in buses:
+                    bus.setdefault("enrichment_status", "unavailable")
 
         with _cache_lock:
             _ingestion_stats["last_upstream_latency_ms"] = upstream_latency_ms
@@ -805,7 +843,13 @@ def refresh_noida_electric_buses():
 
 def refresh_direct_snapshot():
     data = _fetch_live_data()
-    return get_direct_live_buses(data, include_persisted_history=False)
+    buses = get_direct_live_buses(data, include_persisted_history=False)
+    try:
+        from services.ml_prediction_service import record_positions
+        record_positions(buses)
+    except Exception as error:
+        print(f"Persistent forecast history write failed; live tracking will continue: {type(error).__name__}", flush=True)
+    return buses
 
 
 def get_latest_raw_electric_buses():

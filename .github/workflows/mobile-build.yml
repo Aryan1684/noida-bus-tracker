@@ -1,0 +1,157 @@
+name: Android app build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile/**"
+      - "frontend/**"
+      - "!frontend/downloads/**"
+      - ".github/workflows/mobile-build.yml"
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "frontend/**"
+      - ".github/workflows/mobile-build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: noida-bus-tracker-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate missing Android project scaffolding
+        working-directory: mobile
+        run: flutter create --platforms=android --org com.noidabus .
+
+      - name: Package the shared fleet renderer
+        run: |
+          dest=mobile/android/app/src/main/assets/fleet
+          mkdir -p "$dest/assets" "$dest/vendor"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,site-status.js,analytics.js,manifest.json} "$dest/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
+          for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
+            curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
+          done
+
+      - name: Resolve dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Remove generated placeholder test
+        working-directory: mobile
+        run: rm -f test/widget_test.dart
+
+      - name: Analyze Flutter source
+        working-directory: mobile
+        run: flutter analyze lib/ --no-fatal-infos --no-fatal-warnings
+
+      - name: Test startup and reduced motion
+        working-directory: mobile
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart
+
+      - name: Build release APK
+        working-directory: mobile
+        run: flutter build apk --release
+
+      - name: Verify packaged fleet assets and APK size
+        run: |
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          test "$(stat -c %s "$apk")" -lt 150000000
+          cd mobile/android/app/src/main/assets/fleet
+          for file in $(find . -type f); do
+            unzip -p "$GITHUB_WORKSPACE/$apk" "assets/fleet/${file#./}" | cmp - "$file"
+          done
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: noida-bus-tracker-android
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish APK to stable GitHub Release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="mobile/build/app/outputs/flutter-apk/app-release.apk"
+          RELEASE_APK="mobile/build/app/outputs/flutter-apk/noida-bus-tracker.apk"
+          cp "$APK" "$RELEASE_APK"
+          VERSION="$(sed -n 's/^version: *\([^+]*\)+.*/\1/p' mobile/pubspec.yaml)"
+          NOTES="App version: $VERSION
+
+          Latest Android APK for Noida Bus Tracker. Download noida-bus-tracker.apk and install it to update the app."
+          if gh release view mobile-latest >/dev/null 2>&1; then
+            CURRENT_NOTES="$(gh release view mobile-latest --json body --jq .body)"
+            CURRENT_VERSION="$(printf '%s\n' "$CURRENT_NOTES" | sed -n 's/^App version: *//p' | head -n 1)"
+            if [ -n "$CURRENT_VERSION" ] && [ "$CURRENT_VERSION" != "$VERSION" ]; then
+              NEWEST="$(printf '%s\n' "$CURRENT_VERSION" "$VERSION" | sort -V | tail -n 1)"
+              if [ "$NEWEST" = "$CURRENT_VERSION" ]; then
+                echo "Skipping stale build $VERSION because release already has $CURRENT_VERSION."
+                exit 0
+              fi
+            fi
+            gh release upload mobile-latest "$RELEASE_APK" --clobber
+            gh release edit mobile-latest --title "Noida Bus Tracker for Android" --notes "$NOTES"
+          else
+            gh release create mobile-latest "$RELEASE_APK" --title "Noida Bus Tracker for Android" --notes "$NOTES"
+          fi
+
+      - name: Publish direct website APK and version manifest
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
+          VERSION="$(awk '/^version:/{split($2,a,"+");print a[1]}' mobile/pubspec.yaml)"
+          BYTES="$(stat -c %s "$APK")"
+          test "$BYTES" -lt 95000000
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo "Main advanced while building; the newer build should publish instead."
+            exit 0
+          fi
+          PUBLISH="$(mktemp -d)"
+          git worktree add --detach "$PUBLISH" origin/main
+          mkdir -p "$PUBLISH/frontend/downloads"
+          cp "$APK" "$PUBLISH/frontend/downloads/noida-bus-tracker.apk"
+          SHA256="$(sha256sum "$APK" | cut -d ' ' -f 1)"
+          export VERSION BYTES SHA256 PUBLISH
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          root = Path(os.environ["PUBLISH"])
+          version = os.environ["VERSION"]
+          release = {"version": version, "bytes": int(os.environ["BYTES"]), "sha256": os.environ["SHA256"]}
+          (root / "frontend/downloads/android.json").write_text(json.dumps(release, indent=2) + "\n")
+          policy_path = root / "mobile/app_version.json"
+          policy = json.loads(policy_path.read_text())
+          policy.update(latest_version=version, message="Public Android beta: readable GPS update ages and direct website downloads.", download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy_path.write_text(json.dumps(policy, indent=2) + "\n")
+          PY
+          cd "$PUBLISH"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f frontend/downloads/noida-bus-tracker.apk frontend/downloads/android.json mobile/app_version.json
+          test "$(git cat-file -s :frontend/downloads/noida-bus-tracker.apk)" = "$BYTES"
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Publish Android beta $VERSION to website"
+          git push origin HEAD:main

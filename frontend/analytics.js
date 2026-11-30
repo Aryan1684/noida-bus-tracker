@@ -1,5 +1,12 @@
 (function () {
-    const API = "https://noida-bus-tracker.onrender.com";
+    const USE_LOCAL_PROXY =
+        /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1" ||
+        /\.run\.app$/i.test(location.hostname);
+    const API = typeof TRACKER_API === "string" && TRACKER_API
+        ? TRACKER_API
+        : (USE_LOCAL_PROXY ? "/fleet-data" : "https://noida-bus-tracker.onrender.com");
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
     const LOCATION_CONSENT_KEY = "noidaBusApproxLocationConsent";
@@ -117,7 +124,7 @@
         const source = sourceName();
         return {
             event_name: "",
-            path: location.pathname,
+            path: document.documentElement.dataset.analyticsPath || location.pathname,
             session_id: sessionId(),
             visitor_id: visitorId(),
             source: source,
@@ -152,6 +159,19 @@
         }).catch(() => {});
     }
 
+    function shareDemandFromFix(lat, lon) {
+        // This is separate from browser GPS permission and legacy 1 km sharing.
+        if (!confirm("Help improve bus coverage? Share only your broad area (~5 km) with admin analytics. Counts from 1 upward may be shown on the area map. Optional; declining does not affect tracking.")) return;
+        const cell = value => Math.round(Number(value) / 0.05) * 0.05;
+        fetch(API + "/api/analytics/location-demand", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({latitude: cell(lat), longitude: cell(lon),
+                visitor_id: visitorId(), source: sourceName(), consent: true}),
+            keepalive: true
+        }).catch(() => {});
+    }
+
     function shareApproximateLocation() {
         if (!navigator.geolocation) {
             alert("Location sharing is not supported by this browser.");
@@ -177,7 +197,7 @@
                     body: JSON.stringify({
                         latitude: Number(position.coords.latitude),
                         longitude: Number(position.coords.longitude),
-                        path: location.pathname,
+                        path: document.documentElement.dataset.analyticsPath || location.pathname,
                         session_id: sessionId(),
                         visitor_id: visitorId(),
                         source: sourceName()
@@ -278,6 +298,7 @@
     window.noidaBusAnalytics = {
         track: track,
         shareApproximateLocation: shareApproximateLocation,
+        shareDemandFromFix: shareDemandFromFix,
         getVisitorId: visitorId,
         getSessionId: sessionId
     };

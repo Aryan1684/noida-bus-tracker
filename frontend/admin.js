@@ -1,8 +1,17 @@
-const API = "https://noida-bus-tracker.onrender.com";
+const USE_LOCAL_PROXY =
+    /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1" ||
+    /\.run\.app$/i.test(location.hostname);
+const API = typeof TRACKER_API === "string" && TRACKER_API
+    ? TRACKER_API
+    : (USE_LOCAL_PROXY ? "/fleet-data" : "https://noida-bus-tracker.onrender.com");
 const KEY = "noidaBusAdminToken";
 let token = sessionStorage.getItem(KEY) || "";
 let map = null;
 let layer = null;
+let mobileInstallMapInstance = null;
+let mobileInstallHeatLayer = null;
 
 function auth() {
     return {
@@ -151,7 +160,14 @@ function hourlyChart(items) {
     document.getElementById("peakHour").textContent = peak.hour == null ? "No activity yet" : "Peak " + String(peak.hour).padStart(2, "0") + ":00";
 }
 
-function demandMap(cells) {
+let demandData = {};
+let legacyDemandData = [];
+let demandHeat = null;
+function renderSelectedDemand() {
+    const mode = document.getElementById("demandPlatform")?.value || "web";
+    demandMap(mode === "legacy" ? legacyDemandData : demandData[mode], mode);
+}
+function demandMap(cells, mode = "legacy") {
     const summary = document.getElementById("heatmapSummary");
     if (!map) {
         map = L.map("map").setView([28.5355, 77.3910], 11);
@@ -163,12 +179,13 @@ function demandMap(cells) {
         layer = L.layerGroup().addTo(map);
     }
     layer.clearLayers();
+    if (demandHeat) { map.removeLayer(demandHeat); demandHeat = null; }
     const points = [];
     const valid = (cells || []).filter(x => {
         const lat = Number(x.latitude);
         const lon = Number(x.longitude);
         const shares = Number(x.shares);
-        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= 3;
+        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= (mode === "legacy" ? 3 : 1);
     });
     const maxShares = Math.max(1, ...valid.map(x => Number(x.shares)));
     valid.forEach(x => {
@@ -177,6 +194,10 @@ function demandMap(cells) {
         const shares = Number(x.shares);
         const intensity = Math.max(0.25, shares / maxShares);
         points.push([lat, lon]);
+        if (mode !== "legacy") {
+            const label = shares > 9 ? "9+" : String(shares);
+            L.marker([lat, lon], {icon: L.divIcon({className: "demand-count", html: '<span style="display:grid;place-items:center;background:' + (mode === "web" ? "#2563eb" : "#9333ea") + ';color:white;border:2px solid white;border-radius:50%;width:30px;height:30px;font-weight:bold;box-shadow:0 2px 7px #0005">' + label + '</span>', iconSize: [30,30], iconAnchor: [15,15]})}).bindPopup("Broad area · " + shares + " unique consenting identifiers").addTo(layer);
+        }
         if (typeof L.heatLayer !== "function") {
             L.circle([lat, lon], {
                 radius: 350 + Math.min(800, shares * 25),
@@ -193,7 +214,7 @@ function demandMap(cells) {
         }
     });
     if (typeof L.heatLayer === "function" && valid.length) {
-        L.heatLayer(valid.map(x => [
+        demandHeat = L.heatLayer(valid.map(x => [
             Number(x.latitude),
             Number(x.longitude),
             Math.max(0.2, Number(x.shares) / maxShares)
@@ -209,9 +230,177 @@ function demandMap(cells) {
         map.fitBounds(points, { padding: [20, 20], maxZoom: 13 });
         if (summary) summary.textContent = valid.length + " high-level areas shown. Stronger hotspots indicate more consented location shares in the selected reporting window.";
     } else if (summary) {
-        summary.textContent = "No area has reached 3 consented location shares in this reporting window yet. The map will populate as more visitors opt in.";
+        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : "No consented GPS demand in this reporting window yet.";
     }
     window.setTimeout(() => map && map.invalidateSize(), 100);
+}
+
+
+function renderMobileInstallMap(cells) {
+    const box = document.getElementById("mobileInstallMap");
+    const summary = document.getElementById("mobileInstallMapSummary");
+    if (!box) return;
+    if (!mobileInstallMapInstance) {
+        mobileInstallMapInstance = L.map(box).setView([28.5355, 77.3910], 10);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 18,
+            attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(mobileInstallMapInstance);
+        mobileInstallHeatLayer = L.layerGroup().addTo(mobileInstallMapInstance);
+    }
+    mobileInstallHeatLayer.clearLayers();
+    const valid = (cells || []).filter(item =>
+        Number.isFinite(Number(item.latitude)) &&
+        Number.isFinite(Number(item.longitude)) &&
+        Number(item.count) >= 3
+    );
+    const max = Math.max(1, ...valid.map(item => Number(item.count)));
+    const bounds = [];
+    valid.forEach(item => {
+        const lat = Number(item.latitude);
+        const lon = Number(item.longitude);
+        const count = Number(item.count);
+        bounds.push([lat, lon]);
+        L.circleMarker([lat, lon], {
+            radius: Math.min(20, 6 + Math.sqrt(count) * 2),
+            color: "#5c8b28",
+            weight: 1,
+            fillColor: "#b8f26b",
+            fillOpacity: 0.35 + 0.45 * count / max
+        }).bindPopup("Approximate first-open area · " + count + " installation(s)").addTo(mobileInstallHeatLayer);
+    });
+    if (typeof L.heatLayer === "function" && valid.length) {
+        L.heatLayer(valid.map(item => [
+            Number(item.latitude),
+            Number(item.longitude),
+            Math.max(0.2, Number(item.count) / max)
+        ]), {radius: 34, blur: 26, maxZoom: 13, max: 1, minOpacity: 0.25}).addTo(mobileInstallHeatLayer);
+    }
+    if (bounds.length) {
+        mobileInstallMapInstance.fitBounds(bounds, {padding: [18, 18], maxZoom: 12});
+        summary.textContent = valid.length + " approximate areas shown; only cells with at least 3 tracked installation IDs are displayed.";
+    } else {
+        summary.textContent = "No area has reached 3 tracked installation IDs with a successful IP lookup yet.";
+    }
+    window.setTimeout(() => mobileInstallMapInstance && mobileInstallMapInstance.invalidateSize(), 100);
+}
+
+function renderMobileAnalytics(data) {
+    document.getElementById("mobileAnalyticsStatus").textContent =
+        data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
+    document.getElementById("mobileInstalls").textContent = data.tracked_first_opens_all_time ?? "0";
+    document.getElementById("mobileActive").textContent = data.active_installations ?? "0";
+    document.getElementById("mobileSessions").textContent = data.active_sessions ?? "0";
+    document.getElementById("mobileOpens").textContent = data.app_opens ?? "0";
+    document.getElementById("mobileNewInstalls").textContent = data.tracked_first_opens_in_window ?? "0";
+    document.getElementById("mobileFeatureEvents").textContent = data.feature_events ?? "0";
+    document.getElementById("mobileTrackingNote").textContent = data.tracking_note ||
+        "First opens are a proxy for installation instances, not exact Play Store install counts or unique physical phones. Area map contains historical IP-derived first-open aggregates only; use the GPS demand map for new consented areas.";
+    dailyChartInto("mobileDailyChart", data.daily);
+    tableRows("mobileBrandTable", data.brands, "name");
+    tableRows("mobileManufacturerTable", data.manufacturers, "name");
+    tableRows("mobileModelTable", data.models, "name");
+    tableRows("mobileAndroidTable", data.android_versions, "name");
+    tableRows("mobileAppVersionTable", data.app_versions, "name");
+    tableRows("mobileEventTable", data.event_breakdown, "name");
+    tableRows("mobileInstallAreaTable", (data.install_areas || []).map(item => ({
+        name: item.name + " · " + Number(item.latitude).toFixed(2) + ", " + Number(item.longitude).toFixed(2),
+        count: item.count
+    })), "name");
+    renderMobileInstallMap(data.install_areas);
+}
+
+function dailyChartInto(id, items) {
+    const box = document.getElementById(id);
+    if (!box) return;
+    box.innerHTML = "";
+    const data = items || [];
+    if (!data.length) {
+        emptyState(box, "No Android activity recorded in this reporting window.");
+        return;
+    }
+    const max = Math.max(1, ...data.map(item => Math.max(
+        Number(item.visitors) || 0,
+        Number(item.sessions) || 0,
+        Number(item.events) || 0
+    )));
+    const hourly = data.length > 0 && /^\d{2}:\d{2}$/.test(String(data[0].label || ""));
+    box.classList.toggle("hourly-series", hourly);
+    data.forEach((item, index) => {
+        const column = document.createElement("div");
+        column.className = "day-col";
+        const bars = document.createElement("div");
+        bars.className = "day-bars";
+        [["visitors", "bar-visitors", "active installations"], ["sessions", "bar-sessions", "sessions"], ["events", "bar-events", "events"]].forEach(([key, className, label]) => {
+            const value = Number(item[key]) || 0;
+            const bar = document.createElement("i");
+            bar.className = "day-bar " + className;
+            bar.style.height = Math.max(2, Math.round(value / max * 145)) + "px";
+            bar.title = (item.date || item.label || "") + " · " + value + " " + label;
+            bars.appendChild(bar);
+        });
+        const date = document.createElement("span");
+        date.textContent = item.label || (item.date || "").slice(5);
+        date.title = item.date || "";
+        if (hourly && data.length > 24 && index % 4 !== 0 && index !== data.length - 1) date.hidden = true;
+        column.appendChild(bars);
+        column.appendChild(date);
+        box.appendChild(column);
+    });
+}
+
+function renderForecastModel(data) {
+    const status = document.getElementById("forecastModelStatus");
+    const trainingStatus = document.getElementById("forecastTrainingStatus");
+    const button = document.getElementById("trainForecastButton");
+    const lastAttempt = data.last_attempt_status || data.status;
+    status.textContent = data.active ? "ACTIVE" : String(data.status || "Unavailable").replaceAll("_", " ").toUpperCase();
+    document.getElementById("forecastModelType").textContent = data.model_type || "Random Forest";
+    document.getElementById("forecastTrainingSamples").textContent = data.training_samples ?? data.samples ?? "—";
+    document.getElementById("forecastValidationSamples").textContent = data.validation_samples ?? "—";
+    document.getElementById("forecastModelMae").textContent = data.model_mae_km == null ? "—" : Number(data.model_mae_km).toFixed(3) + " km";
+    document.getElementById("forecastBaselineMae").textContent = data.baseline_mae_km == null ? "—" : Number(data.baseline_mae_km).toFixed(3) + " km";
+    document.getElementById("forecastImprovement").textContent = data.improvement_percent == null ? "—" : Number(data.improvement_percent).toFixed(1) + "%";
+    if (data.error) trainingStatus.textContent = "Model status unavailable: " + data.error;
+    else if (lastAttempt === "not_promoted_baseline_better") trainingStatus.textContent = "Latest candidate did not beat the baseline by at least 3%, so it was not promoted.";
+    else if (lastAttempt === "promoted") trainingStatus.textContent = "A model passed time-based validation and was promoted.";
+    else if (data.status === "collecting_data") trainingStatus.textContent = "Collecting timestamped GPS history. Minimum sample target: " + (data.minimum_samples ?? "—") + ".";
+    else if (data.active) trainingStatus.textContent = "The active model is evaluated against later GPS timestamps before any replacement.";
+    else trainingStatus.textContent = String(data.status || "Model unavailable").replaceAll("_", " ");
+    button.disabled = data.status === "training_in_progress";
+}
+
+async function loadForecastModel() {
+    try {
+        renderForecastModel(await request("/api/admin/forecast-model"));
+    } catch (error) {
+        document.getElementById("forecastModelStatus").textContent = "UNAVAILABLE";
+        document.getElementById("forecastTrainingStatus").textContent = error.message;
+    }
+}
+
+async function trainForecastModelNow() {
+    const button = document.getElementById("trainForecastButton");
+    const note = document.getElementById("forecastTrainingStatus");
+    button.disabled = true;
+    button.textContent = "Training…";
+    note.textContent = "Building training samples and validating against the motion baseline…";
+    try {
+        const response = await fetch(API + "/api/admin/forecast-model/train", {
+            method: "POST",
+            headers: auth(),
+            cache: "no-store"
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.detail || "Training failed (HTTP " + response.status + ").");
+        renderForecastModel(data);
+        await loadForecastModel();
+    } catch (error) {
+        note.textContent = error.message;
+        button.disabled = false;
+    } finally {
+        button.textContent = "Train / retrain model";
+    }
 }
 
 function fleet(data) {
@@ -226,11 +415,18 @@ function fleet(data) {
     document.getElementById("fleetConfidence").textContent =
         data.average_prediction_confidence == null ? "—" : Math.round(Number(data.average_prediction_confidence) * 100) + "%";
     document.getElementById("collectorStatus").textContent =
-        data.prediction_collector_running ? "RUNNING" : "STOPPED";
+        data.live_gps_collector_running ? "RUNNING" : "STOPPED";
+    const trustCounts = data.position_confidence_counts || {};
+    const trustEl = document.getElementById("fleetTrust");
+    if (trustEl) {
+        trustEl.textContent =
+            (trustCounts.high ?? 0) + "H / " + (trustCounts.medium ?? 0) + "M / " + (trustCounts.low ?? 0) + "L";
+    }
 
     const box = document.getElementById("fleetTable");
     box.innerHTML = "";
     const buses = data.buses || [];
+    document.getElementById("fleetUpdated").textContent = buses.length + " buses in latest response";
     if (!buses.length) {
         emptyState(box);
         return;
@@ -252,10 +448,20 @@ function fleet(data) {
             "</div>";
     });
 
-    document.getElementById("fleetUpdated").textContent = "Live fleet response · " + buses.length + " buses";
+    const byDepot = new Map();
+    for (const bus of buses) {
+        const depot = String(bus.depot_name || "Depot unavailable").trim().toUpperCase();
+        byDepot.set(depot, (byDepot.get(depot) || 0) + 1);
+    }
+    document.getElementById("fleetUpdated").textContent = [...byDepot]
+        .map(([depot, count]) => depot + " · " + count).join("  /  ");
 }
 
 function recentTable(items) {
+    const picker = document.getElementById("activityPage");
+    const allItems = items || [];
+    picker.onchange = () => recentTable(allItems);
+    items = allItems.filter(item => !picker.value || item.path === picker.value);
     const box = document.getElementById("recentTable");
     box.innerHTML = "";
     if (!items || !items.length) {
@@ -264,7 +470,8 @@ function recentTable(items) {
     }
     items.forEach(x => {
         const time = x.time ? new Date(x.time).toLocaleString() : "—";
-        const subject = x.bus_id || x.place || x.path || "—";
+        const view = {"/fleet.html": "Fleet Map", "/nearby.html": "Nearby Buses"}[x.path];
+        const subject = [view, x.bus_id || x.place].filter(Boolean).join(" · ") || x.path || "—";
         box.innerHTML +=
             "<div class='recent-row'><span>" + esc(time) + "</span><strong>" + esc(x.event) + "</strong><span>" +
             esc(x.source) + "</span><span>" + esc(x.device) + "</span><span>" + esc(subject) + "</span></div>";
@@ -288,7 +495,10 @@ async function load() {
             const days = document.getElementById("days").value;
             const results = await Promise.allSettled([
                 request("/api/admin/analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/fleet")
+                request("/api/admin/fleet"),
+                request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
+                request("/api/admin/forecast-model"),
+                request("/api/admin/ingestion")
             ]);
 
             if (results[0].status === "rejected") throw results[0].reason;
@@ -356,7 +566,34 @@ async function load() {
             tableRows("searchTable", analytics.top_searches, "name");
             tableRows("referrerTable", analytics.referrers, "name");
             recentTable(analytics.recent_events);
-            demandMap(analytics.location_cells);
+            demandData = analytics.demand_cells_by_platform || {};
+            legacyDemandData = analytics.location_cells || [];
+            const demandSelect = document.getElementById('demandPlatform');
+            if (demandSelect) demandSelect.onchange = renderSelectedDemand;
+            renderSelectedDemand();
+
+            if (results[4] && results[4].status === "fulfilled") {
+                renderIngestion(results[4].value);
+            } else {
+                const badge = document.getElementById("ingestionHealth");
+                if (badge) badge.textContent = "UNAVAILABLE";
+            }
+            if (results[3].status === "fulfilled") {
+                renderForecastModel(results[3].value);
+            } else {
+                document.getElementById("forecastModelStatus").textContent = "UNAVAILABLE";
+                document.getElementById("forecastTrainingStatus").textContent = results[3].reason?.message || "Could not load forecast model status.";
+            }
+
+            if (results[2].status === "fulfilled") {
+                renderMobileAnalytics(results[2].value);
+            } else {
+                document.getElementById("mobileAnalyticsStatus").textContent = "Unavailable";
+                document.getElementById("mobileTrackingNote").textContent = "Mobile analytics could not be loaded. Check that the backend with the mobile analytics endpoint has deployed successfully.";
+                ["mobileInstalls", "mobileActive", "mobileSessions", "mobileOpens", "mobileNewInstalls", "mobileFeatureEvents"].forEach(id => {
+                    document.getElementById(id).textContent = "—";
+                });
+            }
 
             if (results[1].status === "fulfilled") {
                 fleet(results[1].value);
@@ -394,6 +631,38 @@ function maintenanceDurationMinutes() {
     const minutes = Math.max(0, Math.min(59, Number(document.getElementById("maintenanceMinutes").value) || 0));
     return Math.floor(hours * 60 + minutes);
 }
+
+async function androidVersionPolicy(save, version) {
+    const form = document.getElementById("androidVersionForm");
+    const input = document.getElementById("androidVersion");
+    const status = document.getElementById("androidVersionStatus");
+    for (const control of form.elements) control.disabled = true;
+    try {
+        let policy;
+        if (save) {
+            const response = await fetch(API + "/api/admin/android-version", {
+                method: "POST", headers: {...auth(), "Content-Type": "application/json"},
+                body: JSON.stringify({minimum_version: version, required_versions: version === null ? [] : document.getElementById("androidTargets").value.split(",").map(v => v.trim()).filter(Boolean)})
+            });
+            policy = await response.json();
+            if (!response.ok) throw new Error(typeof policy.detail === "string" ? policy.detail : "Enter a version such as 1.9.0.");
+        } else {
+            policy = await request("/api/admin/android-version");
+        }
+        input.value = policy.minimum_version;
+        document.getElementById("androidTargets").value = (policy.required_versions || []).join(", ");
+        status.textContent = "Required: " + policy.minimum_version + " or later · Latest: " + policy.latest_version;
+    } catch (error) {
+        status.textContent = error.message;
+    } finally {
+        for (const control of form.elements) control.disabled = false;
+    }
+}
+document.getElementById("androidVersionForm").onsubmit = event => {
+    event.preventDefault();
+    androidVersionPolicy(true, document.getElementById("androidVersion").value.trim());
+};
+document.getElementById("androidDefault").onclick = () => androidVersionPolicy(true, null);
 
 async function loadMaintenance() {
     const state = document.getElementById("maintenanceState");
@@ -456,6 +725,7 @@ async function setMaintenance(enabled) {
 
 document.getElementById("maintenanceToggle").addEventListener("click", () => setMaintenance(true));
 document.getElementById("maintenanceDisable").addEventListener("click", () => setMaintenance(false));
+document.getElementById("trainForecastButton").addEventListener("click", trainForecastModelNow);
 
 function login() {
     const value = document.getElementById("token").value.trim();
@@ -469,6 +739,7 @@ function login() {
         document.getElementById("login").hidden = true;
         document.getElementById("dash").hidden = false;
         load();
+        androidVersionPolicy(false);
         loadMaintenance();
     }).catch(error => {
         sessionStorage.removeItem(KEY);
@@ -492,5 +763,22 @@ if (token) {
     document.getElementById("login").hidden = true;
     document.getElementById("dash").hidden = false;
     load();
+    androidVersionPolicy(false);
     loadMaintenance();
+}
+
+
+function renderIngestion(data) {
+    const badge = document.getElementById("ingestionHealth");
+    if (badge) badge.textContent = String(data.last_source_health || "unknown").toUpperCase();
+    document.getElementById("ingestCycles").textContent = data.cycles ?? "0";
+    document.getElementById("ingestReceived").textContent = data.buses_received ?? "0";
+    document.getElementById("ingestAccepted").textContent = data.buses_accepted ?? "0";
+    document.getElementById("ingestRejected").textContent = data.buses_rejected ?? "0";
+    document.getElementById("ingestAvgAge").textContent =
+        data.last_avg_gps_age_seconds == null ? "—" : data.last_avg_gps_age_seconds + " s";
+    document.getElementById("ingestLatency").textContent =
+        data.last_upstream_latency_ms == null ? "—" : data.last_upstream_latency_ms + " ms";
+    const reasons = Object.entries(data.reject_reasons || {}).map(([name, count]) => ({ name, count }));
+    tableRows("ingestRejectReasons", reasons, "name");
 }

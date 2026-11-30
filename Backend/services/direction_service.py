@@ -18,7 +18,7 @@ LANDMARKS = {
     "Kisan Chowk": (28.6050, 77.4370),
     "Chaar Murti": (28.603653, 77.425343),
     "Ek Murti": (28.600000, 77.447500),
-    "Advant": (28.6205, 77.3785),
+    "Advant": (28.499307, 77.409718),
     "Surajpur Collectorate": (28.5095, 77.4770),
     "Surajpur": (28.5185, 77.4990),
     "Kasna Village": (28.4300, 77.5150),
@@ -29,53 +29,23 @@ LANDMARKS = {
     "Akshardham": (28.6127, 77.2773),
     "Kaushambi": (28.6450, 77.3210),
     "Anand Vihar Bus Station": (28.6469, 77.3168),
-    "Noida International Airport": (28.17556, 77.60500)
+    "Noida International Airport": (28.17556, 77.60500),
+    "Noida Sector 18": (28.570843, 77.326088),
+    "Okhla Bird Sanctuary": (28.55292, 77.32156),
+    "HCL Gate No. 1": (28.549997, 77.332677),
+    "Amity University": (28.546008, 77.337068),
+    "Lotus Valley": (28.5386, 77.3445),
+    "Panchsheel Balak Inter College": (28.507264, 77.390518),
+    "Sector 137": (28.503141, 77.400087),
+    "Sector 105": (28.527578, 77.365719),
+    "Sector 163": (28.480766, 77.43899),
+    "Sector 159": (28.470061, 77.451768),
+    "Galgotias University": (28.36715, 77.54208),
+    "Dankaur": (28.3510, 77.5540),
+    "Rabupura": (28.25132, 77.6009)
 }
 
 
-
-CITY_ROUTES = {
-    "R1": {
-        "name": "Botanical Garden ↔ Pari Chowk via Surajpur",
-        "stops": [
-            "Botanical Garden", "Golf Course", "Noida City Center",
-            "Hoshiyarpur", "Sector 51", "Parthala", "Gaur Chowk",
-            "Ek Murti", "Surajpur Collectorate", "Pari Chowk"
-        ]
-    },
-    "R2": {
-        "name": "Botanical Garden ↔ Jewar Airport",
-        "stops": [
-            "Botanical Garden", "Sector 44", "Chhalera", "Amity School",
-            "Expressway", "Pari Chowk", "Galgotias University",
-            "Dankaur", "Rabupura", "Jewar Airport"
-        ]
-    },
-    "R3": {
-        "name": "Botanical Garden ↔ Surajpur via Sector 37",
-        "stops": [
-            "Botanical Garden", "Sector 37", "Chhalera", "Agahpur",
-            "Barola", "Sector 50", "Sector 75", "Sector 75 North",
-            "Sector 116", "Sector 78", "Samshang Phase 2",
-            "Phulmundi", "Kulesara", "Surajpur"
-        ]
-    },
-    "R4": {
-        "name": "Botanical Garden ↔ New Bus Adda Ghaziabad",
-        "stops": [
-            "Botanical Garden", "Golf Course", "Noida City Center",
-            "Sector 52", "Sain Mandir", "Sector 61", "Sector 62",
-            "Pratap Vihar Ghaziabad", "RRTS Ghaziabad", "New Bus Adda Ghaziabad"
-        ]
-    },
-    "R5": {
-        "name": "Botanical Garden ↔ Anand Vihar Bus Station",
-        "stops": [
-            "Botanical Garden", "Sector 16", "Noida Entry Gate",
-            "Sector 14A", "Akshardham", "Kaushambi", "Anand Vihar Bus Station"
-        ]
-    }
-}
 
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
@@ -93,6 +63,7 @@ GR01_BUSES = {
 ROUTES = [
     {
         "id": "N-R01-OUT",
+        "catalog_id": "R1",
         "name": "Sector 90 ↔ Botanical ↔ Ek Murti ↔ Pari Chowk",
         "points": [
             "Sector 90",
@@ -111,6 +82,7 @@ ROUTES = [
     },
     {
         "id": "N-R01-RETURN",
+        "catalog_id": "R1",
         "name": "Pari Chowk ↔ Ek Murti ↔ Botanical ↔ Sector 90",
         "points": [
             "Pari Chowk",
@@ -129,6 +101,7 @@ ROUTES = [
     },
     {
         "id": "N-R01-BOTANICAL-OUT",
+        "catalog_id": "R1",
         "name": "Botanical ↔ Ek Murti ↔ Pari Chowk",
         "points": [
             "Botanical Garden",
@@ -146,6 +119,7 @@ ROUTES = [
     },
     {
         "id": "N-R01-PARI-RETURN",
+        "catalog_id": "R1",
         "name": "Pari Chowk ↔ Ek Murti ↔ Botanical",
         "points": [
             "Pari Chowk",
@@ -163,6 +137,7 @@ ROUTES = [
     },
     {
         "id": "GR01-OUT",
+        "catalog_id": "GR01",
         "name": "Sector 90 ↔ Botanical ↔ Chaar Murti ↔ Surajpur ↔ Kasna Village",
         "points": [
             "Sector 90",
@@ -175,6 +150,7 @@ ROUTES = [
     },
     {
         "id": "GR01-RETURN",
+        "catalog_id": "GR01",
         "name": "Kasna Village ↔ Surajpur ↔ Chaar Murti ↔ Botanical ↔ Sector 90",
         "points": [
             "Kasna Village",
@@ -187,6 +163,7 @@ ROUTES = [
     },
     {
         "id": "GR01-LOOP",
+        "catalog_id": "GR01",
         "name": "Botanical ↔ Chaar Murti ↔ Surajpur ↔ Kasna Village",
         "points": [
             "Botanical Garden",
@@ -198,6 +175,7 @@ ROUTES = [
     },
     {
         "id": "GR01-LOOP-RETURN",
+        "catalog_id": "GR01",
         "name": "Kasna Village ↔ Surajpur ↔ Chaar Murti ↔ Botanical",
         "points": [
             "Kasna Village",
@@ -205,6 +183,62 @@ ROUTES = [
             "Chaar Murti",
             "Botanical Garden"
         ],
+        "buses": GR01_BUSES
+    },
+    {
+        "id": "N-R02-ADVANT-OUT",
+        "catalog_id": "Expressway",
+        "name": "Botanical Garden ↔ Pari Chowk via Advant",
+        "points": [
+            "Botanical Garden",
+            "Noida Sector 18",
+            "Okhla Bird Sanctuary",
+            "HCL Gate No. 1",
+            "Amity University",
+            "Sector 105",
+            "Panchsheel Balak Inter College",
+            "Sector 137",
+            "Advant",
+            "Sector 163",
+            "Sector 159",
+            "Pari Chowk"
+        ],
+        "buses": R01_BUSES
+    },
+    {
+        "id": "N-R02-ADVANT-RETURN",
+        "catalog_id": "Expressway",
+        "name": "Pari Chowk ↔ Botanical Garden via Advant",
+        "points": [
+            "Pari Chowk",
+            "Sector 159",
+            "Sector 163",
+            "Advant",
+            "Sector 137",
+            "Panchsheel Balak Inter College",
+            "Sector 105",
+            "Amity University",
+            "HCL Gate No. 1",
+            "Okhla Bird Sanctuary",
+            "Noida Sector 18",
+            "Botanical Garden"
+        ],
+        "buses": R01_BUSES
+    },
+    {
+        "id": "R2-JEWAR-OUT",
+        "catalog_id": "R2",
+        "name": "Botanical Garden ↔ Noida Airport Bus Stop via Dankaur and Rabupura",
+        "points": ["Pari Chowk", "Galgotias University", "Dankaur", "Rabupura"],
+        "terminal": "Noida Airport Bus Stop (Jewar)",
+        "buses": GR01_BUSES
+    },
+    {
+        "id": "R2-JEWAR-RETURN",
+        "catalog_id": "R2",
+        "name": "Noida Airport Bus Stop ↔ Botanical Garden via Rabupura and Dankaur",
+        "points": ["Rabupura", "Dankaur", "Galgotias University", "Pari Chowk"],
+        "terminal": "Botanical Garden",
         "buses": GR01_BUSES
     }
 ]
@@ -440,12 +474,21 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
     previous_stop = segment["from"]
     next_stop = segment["to"]
     route_stops = best_route["points"]
-    terminal_stop = route_stops[-1]
+    terminal_stop = best_route.get("terminal", route_stops[-1])
+    destination_ambiguous = any(
+        candidate_route.get("terminal", candidate_route["points"][-1]) != terminal_stop
+        and score - best_score <= 2.5
+        and candidate_difference <= 35
+        and difference <= 35
+        for score, candidate_route, candidate_segment, candidate_difference in candidates[1:]
+    )
+    if destination_ambiguous:
+        confidence = "Low"
+        terminal_stop = None
+    route_name = "Shared corridor; destination not yet confirmed" if destination_ambiguous else best_route["name"]
 
     return {
-        "route_id": "R1" if best_route["id"].startswith("N-R01") else (
-            "GR01" if best_route["id"].startswith("GR01") else best_route["id"]
-        ),
+        "route_id": best_route["catalog_id"],
         "route_path_id": best_route["id"],
         "route_segment_from": previous_stop,
         "route_segment_to": next_stop,
@@ -454,8 +497,9 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         "likely_next_stop": next_stop,
         "likely_towards": next_stop,
         "likely_destination": terminal_stop,
+        "destination_confidence": "Unknown" if destination_ambiguous else confidence,
         "last_stop_confidence": confidence,
-        "route": best_route["name"],
+        "route": route_name,
         "route_confidence": confidence,
         "route_distance_km": round(segment["distance"], 2)
     }
@@ -560,6 +604,24 @@ def _safe_speed(value):
         return 0.0
 
 
+def moving_packet_heading(bus, min_speed=3):
+    """Compass degrees from a recent moving GPS fix; zero is due north."""
+    if bus.get("is_stale") or bus.get("data_stale") or bus.get("snapshot_stale"):
+        return None
+    status = str(bus.get("vehicle_status") or "").lower().replace("-", "_").replace(" ", "_")
+    if status in {"stationary", "no_signal", "nosignal", "offline", "unavailable"} or _safe_speed(bus.get("speed")) < min_speed:
+        return None
+    value = bus.get("gps_heading")
+    if isinstance(value, bool):
+        return None
+    try:
+        heading = float(value)
+        age = float(bus.get("gps_age_seconds")) + float(bus.get("snapshot_age_seconds", 0))
+    except (TypeError, ValueError):
+        return None
+    return heading % 360 if 0 <= heading <= 360 and 0 <= age <= 120 else None
+
+
 def update_bus_history(bus, history_points=None):
     bus_id = bus.get("bus_id")
 
@@ -568,7 +630,10 @@ def update_bus_history(bus, history_points=None):
 
     history = list(history_points or [])
 
-    if len(history) < 2:
+    packet_heading = moving_packet_heading(bus)
+    if history and (history[-1]["latitude"], history[-1]["longitude"]) != (bus.get("latitude"), bus.get("longitude")):
+        packet_heading = None
+    if not history or (len(history) < 2 and packet_heading is None):
         return {
             "direction": None,
             "heading": None,
@@ -596,13 +661,14 @@ def update_bus_history(bus, history_points=None):
     current_speed = _safe_speed(bus.get("speed"))
     current_status = str(bus.get("vehicle_status") or "").strip().lower()
 
+    previous_fix = history[-2] if len(history) >= 2 else last
     recent_distance_km = calculate_distance(
-        history[-2]["latitude"],
-        history[-2]["longitude"],
+        previous_fix["latitude"],
+        previous_fix["longitude"],
         history[-1]["latitude"],
         history[-1]["longitude"],
     )
-    recent_interval_seconds = max(1.0, history[-1]["time"] - history[-2]["time"])
+    recent_interval_seconds = max(1.0, history[-1]["time"] - previous_fix["time"])
     recent_implied_speed = recent_distance_km / (recent_interval_seconds / 3600.0)
     movement_evidence = (
         current_speed >= 3
@@ -611,7 +677,7 @@ def update_bus_history(bus, history_points=None):
         or recent_implied_speed >= 3
     )
 
-    bearing = _history_movement_bearing(history)
+    bearing = packet_heading if packet_heading is not None else _history_movement_bearing(history)
 
     if not movement_evidence and (current_status == "stationary" or current_speed < 3):
         return {
@@ -677,7 +743,8 @@ def update_bus_history(bus, history_points=None):
 
     result = {
         "direction": get_direction_name(bearing),
-        "heading": round(bearing, 1),
+        "heading": round(bearing, 1) % 360,
+        "heading_source": "gps_packet" if packet_heading is not None else "position_history",
         "likely_towards": None,
         "route": None,
         "route_id": None,
@@ -691,7 +758,7 @@ def update_bus_history(bus, history_points=None):
     if prediction:
         result.update(prediction)
 
-    if not result.get("likely_towards"):
+    if len(history) >= 2 and not result.get("likely_towards"):
         destination_prediction = _infer_nearest_destination(
             last["latitude"],
             last["longitude"],

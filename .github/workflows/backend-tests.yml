@@ -5,18 +5,20 @@ on:
     paths:
       - "Backend/**"
       - "frontend/**"
+      - "tests/fleet-motion.test.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
   pull_request:
     paths:
       - "Backend/**"
       - "frontend/**"
+      - "tests/fleet-motion.test.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: Backend
@@ -32,10 +34,9 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: '22'
       - name: Check frontend JavaScript syntax
-        working-directory: .
-        run: |
-          for file in frontend/*.js; do
-            node --check "$file"
-          done
+        run: for file in ../frontend/*.js ../frontend/*.mjs; do node --check "$file" || exit 1; done
+
+      - name: Check electric fleet filtering and motion
+        run: node --test ../tests/fleet-motion.test.mjs

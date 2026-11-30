@@ -10,6 +10,14 @@ MAX_JUMP_DISTANCE_KM = 0.5
 MAX_JUMP_INTERVAL_SECONDS = 5.0
 
 
+def is_local_electric_bus(bus):
+    depot = " ".join(str(bus.get("depot_name") or "").upper().split())
+    if depot not in {"NOIDA ELECTRIC", "GREATER NOIDA ELECTRIC"}:
+        return False
+    fuel = str(bus.get("fuel_type") or "").strip().upper()
+    return not fuel or fuel in {"ELECTRIC", "ELECTRICITY", "EV", "BEV", "BATTERY ELECTRIC"}
+
+
 def _parse_timestamp(value):
     if not value:
         return None
@@ -69,7 +77,7 @@ def validate_gps_batch(raw_buses, previous_points=None):
         bus = dict(raw or {})
         stages = []
 
-        if str(bus.get("depot_name") or "").strip().upper() != "NOIDA ELECTRIC":
+        if not is_local_electric_bus(bus):
             rejected.append(_reject(bus, "wrong_depot"))
             continue
 
@@ -86,9 +94,6 @@ def validate_gps_batch(raw_buses, previous_points=None):
             .replace(" ", "_")
             .replace("-", "_")
         )
-        if False:
-            rejected.append(_reject(bus, "no_signal"))
-            continue
         stages.append("signal_available")
 
         timestamp = bus.get("timestamp")
@@ -222,12 +227,15 @@ def validate_gps_batch(raw_buses, previous_points=None):
         stages.append("plausible_transition")
 
         normalized = {
+            "depot_name": bus["depot_name"],
+            "fuel_type": bus.get("fuel_type"),
             "bus_id": bus_id,
             "upstream_id": bus.get("bus_id"),
             "latitude": latitude,
             "longitude": longitude,
-            "speed": round(speed, 1),
-            "speed_valid": True,
+            "speed": round(max(0.0, speed), 1) if speed is not None else 0.0,
+            "speed_valid": speed is not None and speed >= 0,
+            "gps_heading": bus.get("heading"),
             "timestamp": timestamp,
             "timestamp_status": timestamp_status,
             "fix_unchanged": temporal_status == "unchanged_fix",

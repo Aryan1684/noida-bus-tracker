@@ -1,29 +1,202 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Bus Reports · Noida Bus Tracker</title>
-<link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>Reports &amp; Feedback · Noida Bus Tracker</title>
+  <link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="legal.css">
+  <link rel="stylesheet" href="departure.css">
+  <style>
+    .report-page-form{display:grid;gap:12px;margin-top:14px}
+    .report-page-form label{display:grid;gap:5px;font-size:11px;font-weight:700;color:inherit}
+    .report-page-form input,.report-page-form select,.report-page-form textarea{width:100%;padding:10px 11px;border:1px solid #dfe3e8;border-radius:10px;background:#f8fafb;color:#15181d;font:inherit;font-size:12px}
+    .report-page-form textarea{min-height:92px;resize:vertical}
+    .report-page-check{display:flex!important;grid-template-columns:none;align-items:flex-start;gap:8px;font-weight:500!important}
+    .report-page-check input{width:15px;height:15px;margin-top:2px;flex:0 0 auto}
+    .report-page-status{min-height:18px;font-size:11px;font-weight:600}
+    body.dark .report-page-form input,body.dark .report-page-form select,body.dark .report-page-form textarea{background:#181c22;border-color:#292e36;color:#f4f5f7}
+  </style>
+  <script src="site-status.js"></script>
+  <script src="theme.js?v=9" defer></script>
 </head>
-<body>
-<form name="bus-reports" method="POST" data-netlify="true" data-netlify-honeypot="bot-field">
-<input type="hidden" name="form-name" value="bus-reports">
-<input name="bus_id">
-<input name="report_type">
-<input name="value">
-<textarea name="note"></textarea>
-<label>I understand this report is processed for service improvement <input type="checkbox" name="consent"></label>
-<p style="position:absolute;overflow:hidden;clip:rect(0 0 0 0);height:1px;width:1px;margin:-1px;padding:0;border:0">
-<label>Do not fill this out <input name="bot-field"></label>
-</p>
-</form>
-<form name="site-feedback" method="POST" data-netlify="true" data-netlify-honeypot="bot-field">
-<input type="hidden" name="form-name" value="site-feedback">
-<input name="rating">
-<input name="feedback_type">
-<textarea name="message"></textarea>
-<input name="bot-field">
-</form>
+<body class="view-info">
+  <div class="legal-wrap">
+    <nav class="legal-top">
+      <a class="legal-brand" href="./">
+        <img class="legal-brand-mark" src="assets/noida-bus-tracker-mark.svg" alt="Noida Bus Tracker logo">
+        <span><strong>Noida Bus Tracker</strong><small>Independent transit project</small></span>
+      </a>
+      <a class="legal-back" href="./">← Back to tracker</a>
+    </nav>
+
+    <section class="legal-hero">
+      <div class="legal-kicker">COMMUNITY INPUT</div>
+      <h1>Bus Reports &amp; Feedback</h1>
+      <p>Report inaccurate bus positions or share suggestions to improve tracking across Noida and Greater Noida.</p>
+    </section>
+
+    <section class="legal-grid">
+      <article class="legal-card">
+        <h2>Report a bus issue</h2>
+        <p>Flag a bus with stuck GPS, wrong coordinates, or occupancy updates.</p>
+        <form id="busReportForm" class="report-page-form">
+          <label>Bus number (e.g. UP14TT1668)
+            <input id="pageReportBusId" name="bus_id" maxlength="40" required placeholder="UP14TT1668">
+          </label>
+          <label>Issue category
+            <select id="pageReportType" name="report_type" required>
+              <option value="">Choose an issue</option>
+              <option value="not_moving">Bus is not moving</option>
+              <option value="wrong_location">Location looks wrong</option>
+              <option value="already_passed">Bus already passed</option>
+              <option value="occupancy">Occupancy</option>
+            </select>
+          </label>
+          <label id="pageReportOccWrap" class="hidden">Occupancy
+            <select id="pageReportOcc" name="value">
+              <option value="">Choose occupancy</option>
+              <option value="empty">Empty</option>
+              <option value="seats_available">Seats available</option>
+              <option value="crowded">Crowded</option>
+              <option value="full">Full</option>
+            </select>
+          </label>
+          <label>Additional note (do not include personal info)
+            <textarea id="pageReportNote" name="note" maxlength="500" placeholder="Optional details..."></textarea>
+          </label>
+          <label class="report-page-check">
+            <input id="pageReportConsent" type="checkbox" required>
+            <span>I understand this report is processed for service improvement and includes no personal information.</span>
+          </label>
+          <button class="legal-btn" type="submit">Submit bus report</button>
+          <div id="pageReportStatus" class="report-page-status" role="status" aria-live="polite"></div>
+        </form>
+      </article>
+
+      <article class="legal-card">
+        <h2>Site feedback</h2>
+        <p>Tell us what works well or what should be fixed next on the web or Android tracker.</p>
+        <form id="siteFeedbackForm" class="report-page-form">
+          <label>Rating
+            <select id="pageFeedbackRating" name="rating" required>
+              <option value="">Choose a rating</option>
+              <option value="5">5 · Excellent</option>
+              <option value="4">4 · Good</option>
+              <option value="3">3 · Okay</option>
+              <option value="2">2 · Poor</option>
+              <option value="1">1 · Very poor</option>
+            </select>
+          </label>
+          <label>Category
+            <select id="pageFeedbackType" name="feedback_type" required>
+              <option value="">Choose a category</option>
+              <option value="general">General</option>
+              <option value="bus-data">Bus data / accuracy</option>
+              <option value="location">Location / map</option>
+              <option value="performance">Speed / performance</option>
+              <option value="design">Design / usability</option>
+              <option value="bug">Bug or problem</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>Message
+            <textarea id="pageFeedbackMessage" name="message" maxlength="1000" required placeholder="Share your feedback..."></textarea>
+          </label>
+          <button class="legal-btn" type="submit">Send feedback</button>
+          <div id="pageFeedbackStatus" class="report-page-status" role="status" aria-live="polite"></div>
+        </form>
+      </article>
+    </section>
+
+    <footer class="legal-footer">
+      <span>Noida Bus Tracker</span>
+      <div>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+        <a href="cookies.html">Cookies &amp; Storage</a>
+        <a href="accessibility.html">Accessibility</a>
+        <a href="data-sources.html">Data Sources</a>
+      </div>
+      <div>Independent project · Not affiliated with UPSRTC or any government department</div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var api = typeof TRACKER_API === "string" ? TRACKER_API : "https://noida-bus-tracker.onrender.com";
+      var reportForm = document.getElementById("busReportForm");
+      var reportType = document.getElementById("pageReportType");
+      var occWrap = document.getElementById("pageReportOccWrap");
+      var occSelect = document.getElementById("pageReportOcc");
+      var reportStatus = document.getElementById("pageReportStatus");
+
+      reportType.addEventListener("change", function () {
+        var isOcc = reportType.value === "occupancy";
+        occWrap.classList.toggle("hidden", !isOcc);
+        occSelect.required = isOcc;
+      });
+
+      reportForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var btn = reportForm.querySelector("button[type='submit']");
+        btn.disabled = true;
+        reportStatus.textContent = "Submitting report…";
+        try {
+          var res = await fetch(api + "/api/report", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              bus_id: document.getElementById("pageReportBusId").value.trim().toUpperCase(),
+              report_type: reportType.value,
+              value: reportType.value === "occupancy" ? occSelect.value : "",
+              note: document.getElementById("pageReportNote").value.trim(),
+              consent: "accepted",
+              time: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
+            })
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.success) throw new Error(data.detail || "Submission failed");
+          reportForm.reset();
+          occWrap.classList.add("hidden");
+          reportStatus.textContent = "Report submitted. Thank you.";
+        } catch (err) {
+          reportStatus.textContent = "Could not submit the report right now. Please try again shortly.";
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      var feedbackForm = document.getElementById("siteFeedbackForm");
+      var feedbackStatus = document.getElementById("pageFeedbackStatus");
+      feedbackForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        var btn = feedbackForm.querySelector("button[type='submit']");
+        btn.disabled = true;
+        feedbackStatus.textContent = "Sending feedback…";
+        try {
+          var res = await fetch(api + "/api/feedback", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({
+              rating: document.getElementById("pageFeedbackRating").value,
+              feedback_type: document.getElementById("pageFeedbackType").value,
+              message: document.getElementById("pageFeedbackMessage").value.trim(),
+              time: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
+            })
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok || !data.success) throw new Error(data.detail || "Submission failed");
+          feedbackForm.reset();
+          feedbackStatus.textContent = "Feedback sent. Thank you for helping us improve.";
+        } catch (err) {
+          feedbackStatus.textContent = "Could not send feedback right now. Please try again shortly.";
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

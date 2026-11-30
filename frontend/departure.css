@@ -1,0 +1,212 @@
+/* A night-time departure board, with the coral from the app icon. */
+.view-nearby {
+  --bg: #f5f4fa;
+  --primary: #30264f;
+  --accent: #5b49aa;
+  --accentSoft: #f0ebff;
+}
+.view-nearby.dark { --primary: #eee7ff; --accent: #afa1ff; --accentSoft: #302946; }
+.finder-actions .fleet-entry, .view-nearby .get-app-button {
+  color: white; background: #44336e; border-color: #44336e;
+}
+.finder-actions .fleet-entry:hover { background: #312452; }
+.get-app-button .beta-nav-label { display: inline !important; }
+.beta-launch {
+  position: relative; isolation: isolate; overflow: hidden; display: grid;
+  grid-template-columns: 1fr minmax(260px,.85fr); align-items: center;
+  margin-bottom: 22px; padding: clamp(20px,3vw,38px); border-radius: 22px;
+  color: #fff8ef; background: radial-gradient(ellipse at 84% 25%,#584780 0,transparent 48%),linear-gradient(110deg,#18192f,#302547);
+}
+.beta-copy { position: relative; z-index: 1; }
+.beta-copy .beta-kicker {
+  display: flex; gap: 10px; align-items: center; color: #e0d9ee;
+  font-size: 10px; font-weight: 800; letter-spacing: 1.6px; text-transform: uppercase;
+}
+.beta-kicker span { padding: 4px 8px; color: #ffd4c9; border: 1px solid #a77479; border-radius: 5px; }
+.beta-copy h2 { margin: 10px 0 8px; font-size: clamp(32px,4.3vw,64px); line-height: 1; letter-spacing: -.055em; }
+.beta-copy h2 em { color: #ffad95; font-family: Georgia,serif; font-weight: 500; }
+.beta-copy > p:not(.beta-kicker) { max-width: 46ch; font-size: 14px; line-height: 1.5; color: #e1dbe9; }
+.beta-download {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  margin-top: 15px; padding: 0 18px; border-radius: 10px; color: #261823;
+  background: #ffa78d; font-size: 14px; font-weight: 800; text-decoration: none;
+}
+.beta-download:hover { background: #ffbda9; }
+.beta-download:focus-visible { outline: 3px solid #a89aff; outline-offset: 3px; }
+.beta-download[aria-disabled="true"] { opacity: .76; }
+.beta-copy small { display: block; margin-top: 6px; color: #d4ccdd; font-size: 11px; }
+.beta-modal-download { width: 100%; }
+.departure-stage { position: relative; display: grid; place-items: center; height: 194px; perspective: 760px; pointer-events: none; }
+.departure-stage::before {
+  content: ""; position: absolute; bottom: 4%; width: 80%; height: 28%; border-radius: 50%;
+  background: radial-gradient(ellipse,#ac86fa65,transparent 70%); transform: rotate(-8deg);
+}
+.departure-phone {
+  position: relative; width: min(85%,310px); aspect-ratio: 1.85; padding: 6px; border: 1px solid #e1d9fd;
+  border-radius: 21px; background: #171624; transform-style: preserve-3d;
+  transform: rotateX(29deg) rotateY(-19deg) rotateZ(-11deg);
+  box-shadow: -1px 2px #ad9fc8,-2px 4px #837498,-3px 6px #645671,-4px 8px #40374e,-9px 21px 22px #100c2399;
+}
+.departure-screen { position: absolute; inset: 5px; border-radius: 16px; background: #27274c url("assets/departure-grid.svg") center/cover; transform-style: preserve-3d; }
+.departure-app { position: absolute; top: 9%; left: 5%; display: flex; align-items: center; gap: 5px; color: #fff9ef; font: 750 10px/1 system-ui; }
+.departure-app img { width: 22px; height: 22px; border-radius: 5px; }
+.departure-road { position: absolute; left: 10%; top: 64%; width: 79%; height: 5px; background: #ffad93; box-shadow: 0 0 8px #ffae9266; transform-origin: left; transform: rotateZ(-12deg); transform-style: preserve-3d; }
+.departure-road::before,.departure-road::after { content: ""; position: absolute; top: -3px; width: 10px; height: 10px; border: 2px solid #ffac94; background: #fff4dc; border-radius: 50%; box-sizing: border-box; }
+.departure-road::after { right: 0; }
+.departure-coach {
+  position: absolute; left: 0; top: -7px; width: 39px; height: 16px; border: 1px solid #ffe6c9;
+  border-radius: 4px; background: #ffad93; transform: translateX(76px) translateZ(6px); transform-style: preserve-3d;
+  box-shadow: 0 6px 4px #0c091a99;
+}
+.departure-coach::before { content: ""; position: absolute; inset: auto 0 -5px; height: 6px; transform-origin: top; transform: skewX(-16deg); border-radius: 1px 2px 3px 3px; background: repeating-linear-gradient(90deg,#27243d 0 6px,#d98270 6px 8px); border-bottom: 2px solid #ef947c; }
+.departure-coach b { position: absolute; inset: 3px 6px; background: #553541; clip-path: polygon(0 35%,65% 35%,65% 0,100% 50%,65% 100%,65% 65%,0 65%); }
+.departure-stop { position: absolute; color: #fff2e7; font: 650 9px/1 system-ui; text-shadow: 0 1px 3px #151323; }
+.stop-west { left: 8%; top: 72%; } .stop-east { right: 8%; top: 48%; }
+.app-coming-soon-card .departure-stage { background: radial-gradient(ellipse at 60% 10%,#514375,#211e39); border-radius: 14px; height: 132px; margin: 12px 0; }
+.app-coming-soon-card .departure-phone { width: 176px; }
+.view-fleet { --green: #5846a1; --mint: #e0d8ff; --tint: #f5f3fa; --ink: #27243d; }
+.view-fleet .masthead { background: #201d44; }
+.view-fleet .masthead nav .active { background: #453c69; }
+.view-info .legal-hero, .view-admin .login-panel { border-top: 3px solid #8574c0; }
+@keyframes phone-arrival {
+  from { opacity: .15; transform: translate3d(35px,16px,-60px) rotateX(57deg) rotateY(-34deg) rotateZ(-18deg); }
+  65% { transform: translateY(-4px) rotateX(22deg) rotateY(-15deg) rotateZ(-9deg); }
+}
+@keyframes ride-expressway { from { transform: translateX(5px) translateZ(6px); } to { transform: translateX(var(--trip,140px)) translateZ(6px); } }
+@keyframes platform-arrival { from { opacity: .35; translate: 0 9px; } }
+@keyframes panel-open { from { opacity: .35; transform: perspective(800px) rotateX(-6deg) translateY(8px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .departure-phone { animation: phone-arrival 1.35s cubic-bezier(.2,.7,.2,1) both; }
+  .departure-coach { animation: ride-expressway 3.2s .2s cubic-bezier(.45,.04,.25,1) both; }
+  .departure-stage:hover .departure-phone, .beta-launch:focus-within .departure-phone { rotate: 0 1 0 5deg; }
+  .departure-phone { transition: rotate .55s ease; }
+  .workspace-heading, .beta-copy, .legal-hero, .legal-card, .view-admin .panel, .explorer-head, .view-maintenance h1, .feedback-note { animation: platform-arrival .48s ease-out; }
+  #routeWarning[open], .app-coming-soon-modal:not(.hidden) .app-coming-soon-card { animation: panel-open .36s ease-out; }
+  @supports (animation-timeline: view()) {
+    .legal-card, .info-card, .view-admin .panel, .feedback-note {
+      animation: platform-arrival linear both; animation-timeline: view(); animation-range: entry 0% entry 65%;
+    }
+  }
+  :where(.finder-actions,.top-actions,.masthead,.legal-actions,.map-tools,.tabs,.login-row,.feedback-note) :is(a,button), .beta-download {
+    transition: translate .18s ease, background-color .18s ease;
+  }
+  @media (hover:hover) {
+    :where(.finder-actions,.top-actions,.masthead,.legal-actions,.map-tools,.tabs,.login-row,.feedback-note) :is(a,button):hover, .beta-download:hover { translate: 0 -2px; }
+    .beta-launch:hover .departure-phone { rotate: 0 1 0 5deg; }
+  }
+  .beta-download:active { translate: 0 1px; }
+}
+@media(max-width:700px) {
+  .beta-launch { grid-template-columns: 1fr; padding: 18px; gap: 5px; }
+  .beta-launch .departure-stage { grid-row: 1; height: 113px; }
+  .beta-launch .departure-phone { width: 183px; }
+  .beta-launch h2 { font-size: clamp(32px,8vw,44px); }
+  .departure-coach { --trip: 90px; }
+}
+.app-coming-soon-card .departure-coach { --trip: 80px; }
+@media(max-height:650px) { .app-coming-soon-card .departure-stage { height: 84px; } .app-coming-soon-card .departure-phone { width: 132px; } }
+/* Begin the departure when the welcome notice clears on a first visit. */
+.view-nearby:has(#warningModal:not(.hidden)) .beta-launch :is(.departure-phone,.departure-coach) {
+  animation: none;
+}
+@view-transition { navigation: auto; }
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) { animation-duration: .14s; }
+  ::view-transition-new(root) { animation: platform-arrival .27s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}
+
+/* The poster has two times of day. Its frame and map change with the sky. */
+.view-nearby:not(.dark) .beta-launch {
+  color: #302140;
+  background: radial-gradient(ellipse at 80% 15%, #fff3ca, transparent 50%),
+              linear-gradient(110deg, #fcf3eb, #f3d4cb 59%, #dacfe9);
+  box-shadow: inset 0 0 0 1px #74526d26;
+}
+.view-nearby:not(.dark) .beta-copy :is(.beta-kicker, small, p:not(.beta-kicker)) { color: #594859; }
+.view-nearby:not(.dark) .beta-kicker span { color: #67344a; border-color: #b48e93; }
+.view-nearby:not(.dark) .beta-copy h2 em { color: #963e37; }
+.view-nearby:not(.dark) .beta-download { color: #fff8f0; background: #633347; }
+.view-nearby:not(.dark) .beta-download:hover { background: #452535; }
+.view-nearby:not(.dark) .app-coming-soon-card .departure-stage {
+  background: linear-gradient(135deg, #fff1d8, #efd2d0 60%, #d7cce7);
+}
+.view-nearby:not(.dark) .departure-phone { background: #f8ede4; border-color: #fff9ed; }
+.view-nearby:not(.dark) .departure-screen { background: #f1e4d5; }
+.view-nearby:not(.dark) .departure-screen::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit;
+  background: url("assets/departure-grid.svg") center/cover;
+  filter: invert(.93) sepia(.22); opacity: .85;
+}
+.view-nearby:not(.dark) .departure-app, .view-nearby:not(.dark) .departure-stop { color: #372a40; text-shadow: 0 1px #fff9; }
+.view-nearby:not(.dark) .departure-road { background: #924448; box-shadow: none; }
+.departure-stage::after {
+  content: ""; position: absolute; top: 3%; right: 12%; width: 52px; aspect-ratio: 1;
+  border-radius: 50%; background: #ffd481; box-shadow: 0 0 0 8px #ffdc9b55, 0 0 0 17px #ffe6b633;
+  pointer-events: none;
+}
+.departure-phone { z-index: 1; }
+.dark .departure-stage::after {
+  width: 34px; background: transparent; box-shadow: inset -8px -4px #e4dcff,
+    -63px 7px 0 -15px #fff4db, 44px 34px 0 -15px #fff4db, -34px -8px 0 -16px #fff4db;
+}
+@keyframes stop-arrival {
+  from { opacity: .4; translate: 0 14px; scale: .98; }
+  72% { translate: 0 -1px; }
+}
+@keyframes station-underline { from { scale: 0 1; } }
+@keyframes dial-in { from { rotate: -50deg; scale: .85; } }
+@keyframes signal-ring {
+  from { opacity: .75; scale: .5; } to { opacity: 0; scale: 1.65; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .departure-stage::after { animation: stop-arrival .9s ease-out; }
+  .dark .departure-stage::after { animation-name: dial-in; }
+  .beta-launch, .departure-screen, .beta-download { transition: color .28s, background-color .28s, translate .18s; }
+
+  /* Follow the rider's actions. GPS refreshes leave the surrounding map steady. */
+  .selected-bus-panel:not(.hidden), .search-suggestions:not(.hidden),
+  .view-fleet #detail:not([hidden]), .view-fleet #layers:not([hidden]),
+  .feedback-form.open, .tracker-disclosure-modal:not(.hidden) .tracker-disclosure-card {
+    animation: stop-arrival .36s cubic-bezier(.2,.75,.25,1);
+  }
+  .search-wrap:focus-within .search-icon { animation: dial-in .32s ease-out; }
+  .view-nearby .bus-card.selected { outline: 1px solid var(--accent); outline-offset: -1px; }
+  .favorite-button:active, .map-tools button:active { scale: .9; }
+  .map-tools button, .favorite-button { transition: scale .18s ease-out; }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) {
+    position: relative; isolation: isolate; --tab: 0;
+  }
+  .view-fleet .tabs:has(button:nth-child(2)[aria-pressed="true"]) { --tab: 1; }
+  .view-fleet .tabs:has(button:nth-child(3)[aria-pressed="true"]) { --tab: 2; }
+  .view-fleet .tabs:has(button[aria-pressed="true"])::before {
+    content: ""; position: absolute; z-index: -1; inset: 3px auto 3px 3px;
+    width: calc((100% - 14px) / 3); border-radius: 5px; background: var(--ink);
+    transform: translateX(calc(var(--tab) * (100% + 4px)));
+    transition: transform .32s cubic-bezier(.2,.8,.2,1);
+  }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) button { background: transparent; transition: color .18s; }
+  .view-fleet .tabs:has(button[aria-pressed="true"]) button:hover { translate: none; }
+  .view-nearby .workspace-heading h1, .view-admin .topbar h1, .legal-hero h1 { position: relative; }
+  :is(.workspace-heading, .view-admin .topbar, .legal-hero) h1::after {
+    content: ""; display: block; width: 48px; height: 3px; margin: 8px 0 4px; border-radius: 3px;
+    background: linear-gradient(90deg,#f47f64,#8a6cd1); transform-origin: left;
+    animation: station-underline .68s cubic-bezier(.2,.8,.2,1) both;
+  }
+  .view-maintenance .visual svg { animation: dial-in .75s cubic-bezier(.2,.8,.2,1); }
+  .fleet-panel:focus-within .status-dot { position: relative; }
+  .fleet-panel:focus-within .status-dot::after {
+    content: ""; position: absolute; inset: -3px; border: 1px solid currentColor;
+    border-radius: 50%; animation: signal-ring 1s ease-out 2 both;
+  }
+  @media (hover:hover) {
+    .info-card, .legal-card, .view-admin .cards > div { transition: box-shadow .24s, rotate .24s; }
+    .info-card:hover, .legal-card:hover, .view-admin .cards > div:hover {
+      rotate: x 2deg; box-shadow: 0 10px 26px #65508024;
+    }
+    .masthead nav a svg, .legal-brand-mark, .brand-logo { transition: rotate .35s, scale .35s; }
+    .masthead nav a:hover svg, .legal-brand:hover .legal-brand-mark, .brand:hover .brand-logo { rotate: -8deg; scale: 1.08; }
+  }
+}
