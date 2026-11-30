@@ -5,3 +5,11 @@
   X-Content-Type-Options: nosniff
 /downloads/android.json
   Cache-Control: no-store
+/sw.js
+  Cache-Control: no-cache, must-revalidate
+/
+  Cache-Control: no-cache, must-revalidate
+/index.html
+  Cache-Control: no-cache, must-revalidate
+/fleet.html
+  Cache-Control: no-cache, must-revalidate
