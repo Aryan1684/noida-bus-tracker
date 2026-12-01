@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v38";
+const CACHE_NAME = "noida-bus-shell-v39";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,16 +7,17 @@ const APP_SHELL = [
   "./style.css?v=21",
   "./finder.css?v=3",
   "./fleet-map.css?v=3",
-  "./departure.css?v=2",
+  "./departure.css?v=3",
   "./legal.css",
   "./app.js?v=53",
   "./verified-speed-chart.js?v=1",
-  "./analytics.js?v=9",
-  "./beta-download.js?v=4",
-  "./features.js?v=31",
+  "./analytics.js?v=10",
+  "./beta-download.js?v=5",
+  "./features.js?v=32",
   "./server-history.js?v=3",
   "./theme.js?v=9",
-  "./site-status.js",
+  "./api-config.js?v=1",
+  "./site-status.js?v=2",
   "./manifest.json",
   "./assets/noida-bus-tracker-mark.svg",
   "./assets/app-icon-192.png",
@@ -43,7 +44,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname === "/beta-download.js") {
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
     return;
   }
 

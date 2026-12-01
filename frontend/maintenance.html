@@ -45,10 +45,10 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
   </section>
   <footer>Thank you for your patience.<br>Noida · Greater Noida</footer>
 </main>
+<script src="api-config.js?v=1"></script>
 <script>
 (function(){
-  var useLocalProxy=/^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) || location.hostname==="localhost" || location.hostname==="127.0.0.1" || /\.run\.app$/i.test(location.hostname);
-  var endpoint=useLocalProxy ? "/fleet-data/api/maintenance" : "https://noida-bus-tracker.onrender.com/api/maintenance";
+  var endpoint=window.NoidaApiConfig.baseUrl + "/api/maintenance";
   var feedbackEndpoint="https://api.web3forms.com/submit";
   var feedbackAccessKey="9f660460-b738-4ab4-88ae-2f986f049c5d";
   var endAt=null;
