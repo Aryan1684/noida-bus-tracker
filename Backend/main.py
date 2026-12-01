@@ -524,8 +524,7 @@ async def api_livez():
     return {"status": "ok"}
 
 
-@app.get("/api/health")
-async def api_health():
+def _health_details():
     snapshot = get_direct_snapshot_status()
     stale_after = max(120, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "60")) * 2)
     data_healthy = (
@@ -557,6 +556,19 @@ async def api_health():
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
         "live_gps_collector_running": collector_healthy,
     }
+
+
+@app.get("/api/health")
+async def api_health():
+    details = _health_details()
+    return {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+
+
+@app.get("/api/admin/health")
+def admin_health(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return _health_details()
 
 
 @app.post("/api/feedback")

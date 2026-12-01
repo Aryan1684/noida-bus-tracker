@@ -29,6 +29,19 @@ class PostgresMigrationTests(unittest.TestCase):
         with psycopg.connect(target) as db:
             self.assertEqual(bytes(db.execute("SELECT model_payload FROM public.forecast_model_artifacts").fetchone()[0]), payload)
             self.assertEqual(db.execute("SELECT id,speed FROM public.bus_positions").fetchone(), (7,42.0))
+            # Execute the exact documented Aiven checks against the migrated DDL.
+            from pathlib import Path
+            text = (Path(__file__).resolve().parents[2] / "docs/operations.md").read_text()
+            sql = text.split("**Aiven — read-only operator checks:**",1)[1].split("```sql",1)[1].split("```",1)[0]
+            statements = [q.strip() for q in sql.split(";") if q.strip()]
+            self.assertEqual(len(statements),4)
+            size, read_only = db.execute(statements[0]).fetchone()
+            self.assertGreater(size,0)
+            self.assertIn(read_only, ("on","off"))
+            self.assertEqual(len(db.execute(statements[1]).fetchall()),4)
+            self.assertEqual(db.execute(statements[2]).fetchone()[0],"double precision")
+            oldest,newest,count = db.execute(statements[3]).fetchone()
+            self.assertEqual((oldest.timestamp(),newest.timestamp(),count),(123,123,1))
             self.assertIsNone(db.execute("SELECT to_regclass('public.analytics_events')").fetchone()[0])
             self.assertEqual(db.execute("INSERT INTO public.bus_positions (bus_id,event_time,latitude,longitude) VALUES ('NEXT',124,28.5,77.5) RETURNING id").fetchone()[0],8)
         self.assertEqual(migrate(source,target), {"already_migrated":True})
