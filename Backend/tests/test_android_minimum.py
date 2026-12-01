@@ -86,3 +86,45 @@ class AndroidMinimumTest(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 main.set_android_legacy_notice(main.AndroidNotice(version="2.1.15"),"admin")
             put.assert_not_called()
+
+
+class AndroidBackendFloorTest(unittest.IsolatedAsyncioTestCase):
+    async def test_outdated_requests_blocked_without_affecting_website(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock
+        from starlette.datastructures import Headers
+        def request(path, headers=None, method="GET"):
+            return SimpleNamespace(url=SimpleNamespace(path=path), headers=Headers(headers or {}), method=method)
+        for headers in ({"X-App-Version":"2.0.1","X-App-Platform":"android"},
+                        {"X-App-Version":"1.2.0"},
+                        {"User-Agent":"Dart/3.8 (dart:io)"}):
+            next_handler = AsyncMock()
+            blocked = await main.enforce_maintenance_and_disable_caching(request("/api/buses/nearby",headers),next_handler)
+            self.assertEqual(blocked.status_code,503)
+            data=json.loads(blocked.body)
+            self.assertTrue(data["update_required"])
+            self.assertEqual(data["minimum_version"],"2.0.2")
+            self.assertEqual(data["download_url"],main.WEBSITE_ANDROID_APK)
+            next_handler.assert_not_awaited()
+            notice=await main.enforce_maintenance_and_disable_caching(request("/api/maintenance",headers),next_handler)
+            self.assertEqual(notice.status_code,200)
+            self.assertTrue(json.loads(notice.body)["enabled"])
+        for headers in ({"X-App-Version":"2.0.2","X-App-Platform":"android"},
+                        {"X-App-Version":"2.1.14","User-Agent":"Dart/3.8 (dart:io)"},
+                        {"User-Agent":"Mozilla/5.0","Origin":"https://noidabus.netlify.app"},
+                        {}):
+            next_handler=AsyncMock(return_value=main.Response(status_code=200))
+            with patch.object(main,"get_cached_maintenance_settings",return_value={"enabled":False}):
+                allowed=await main.enforce_maintenance_and_disable_caching(request("/api/buses/nearby",headers),next_handler)
+            self.assertEqual(allowed.status_code,200)
+            next_handler.assert_awaited_once()
+        old={"X-App-Version":"2.0.1","X-App-Platform":"android"}
+        for path in ("/api/android-version","/api/admin/android-version","/api/livez","/api/feedback"):
+            next_handler=AsyncMock(return_value=main.Response(status_code=200))
+            allowed=await main.enforce_maintenance_and_disable_caching(request(path,old),next_handler)
+            self.assertEqual(allowed.status_code,200)
+
+    def test_minimum_cannot_fall_below_202_when_manifest_unavailable(self):
+        with patch.object(main,"_release_version_policy",return_value={"latest_version":"2.1.14","minimum_version":"1.0.0"}), patch.object(main,"get_cached_maintenance_settings",return_value={}), patch.object(main,"_website_release",return_value=None):
+            self.assertEqual(main._get_mobile_version_policy()["minimum_version"],"2.0.2")
