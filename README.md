@@ -16,11 +16,59 @@ Independent web and Android tracker for Noida and Greater Noida electric buses, 
 | `tests/`, `Backend/tests/` | Frontend and backend regression tests. |
 | `.github/workflows/` | Automated tests, Android build and release publishing. |
 
-PostgreSQL stores rolling GPS history, analytics and maintenance data. Optional separate Aiven GPS/ML and Supabase analytics connections are documented in [docs/database-migration.md](docs/database-migration.md). SQLite is explicitly enabled only for local development. The collector captures real GPS fixes independently of enrichment and maintains a configurable 30–45 minute window (45 minutes by default).
+The split deployment uses Render for API and ML computation, Supabase for analytics and maintenance, and Aiven PostgreSQL for GPS/ML persistence when `ML_DATABASE_CUTOVER=1`.
+
+```mermaid
+flowchart TD
+    W["Netlify website / admin"] --> R["Render FastAPI"]
+    M["Android app"] --> R
+    G["MARGDARSHI GPS feed"] --> R
+    R --> S["Supabase: analytics and maintenance"]
+    R --> A["Aiven: GPS history, validation, ingestion and model artifacts"]
+    R --> F["Web3Forms: feedback and bus reports"]
+```
+
+| Store | Data |
+|---|---|
+| Supabase (`ANALYTICS_DATABASE_URL`) | `analytics_events` (web/app usage and report/feedback event counts), `maintenance_settings` (maintenance and Android update controls). The original operational tables are retained for rollback. |
+| Aiven (`ML_DATABASE_URL`) | `bus_positions`, `gps_validation_log`, `ingestion_log`, `forecast_model_artifacts` after successful cutover. |
+| Render | GPS polling, in-memory snapshots and rolling history, route inference, ETA calculation, model training and inference. |
+| Web3Forms | Submitted feedback and report contents; the analytics database records related usage events, not a dedicated reports table. |
+
+The collector captures genuine GPS fixes independently of persistence and maintains a configurable 30–45 minute window (45 minutes by default). SQLite is explicitly enabled only for local development. See [database migration and rollback](docs/database-migration.md).
+
+### Database outages and security
+
+If Aiven fails, upstream GPS polling and bounded in-memory history can continue independently; public requests use cached direct snapshots rather than waiting on database operations. Persistent history hydration/writes and retraining can fail, and enrichment or forecasts may be unavailable (a valid cached model may still be usable). ETA is withheld when GPS is stale, movement history is insufficient, or the route/next stop or speed is unreliable. A stale or expired upstream snapshot is a separate failure: stale data is marked, and unavailable snapshots can produce an HTTP 503. RAM history is lost on worker restart. There is no automatic write failover to Supabase during cutover; rollback requires an explicit configuration change and later reconciliation. See [collector](Backend/services/prediction_collector.py), [GPS service](Backend/services/gps_service.py) and [API](Backend/main.py).
+
+The admin frontend uses Render's authenticated API with an operator-entered `X-Admin-Token` held in session storage; it does not connect directly to Supabase. Keep the token and all database URLs out of shipped source/bundles. As checked on 2026-12-01, all six public tracker tables in the Supabase project had RLS enabled and neither `anon` nor `authenticated` had SELECT grants. Re-audit permissions after schema changes.
+
+### Supabase capacity and activity monitoring
+
+The Free plan includes a 500 MB database quota, separate from its fixed 2 GB physical disk; read-only protection currently starts at 95% disk usage. Low activity over seven days can trigger pausing. See [database/disk limits](https://supabase.com/docs/guides/platform/database-size) and [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
+
+Recommended operational alerts: database size at 70% (350 MB) and 85% (425 MB) of quota; physical disk usage at 70% and 85% in the provider dashboard; no real analytics events for 3 days (warning) or 5 days (urgent); immediate investigation of read-only or failed writes. Event inactivity is only a proxy for provider activity, not a prediction of the exact pause date. Supabase also emails the project owner before pausing. Monitor from outside the database, since a paused database cannot report its own status. The following read-only checks are suitable for an operator or external monitor; they are not a configured notification service:
+
+```sql
+SELECT pg_database_size(current_database()) AS database_bytes,
+       current_setting('transaction_read_only') AS read_only;
+SELECT max(event_time) AS latest_analytics_event
+FROM public.analytics_events;
+```
+
+Use the provider dashboard for actual physical disk usage (SQL database size excludes WAL and other disk usage). Do not create synthetic analytics events to avoid inactivity.
 
 ## What the ML does
 
-The background collector obtains upstream MARGDARSHI GPS fixes, normalizes timestamps and preserves recent real readings. The supervised three-minute forecast model (`RandomForestRegressor` in `Backend/services/forecast_training_service.py`) learns from recent GPS motion history to estimate a future position. Candidate models are evaluated on a later time window against a simple motion baseline and promoted only if validation criteria are met. Forecasts are not shown when inputs are insufficient or stale. Route context, direction and ETA also use deterministic GPS/mapped-route logic; not every displayed estimate is a machine-learning result. The speed-history chart displays genuine timestamped measurements, not model forecasts. Forecasts may be wrong, especially near turns, detours or signal gaps.
+The supervised three-minute position forecast is implemented in [forecast_training_service.py](Backend/services/forecast_training_service.py).
+
+- **Inputs:** current latitude, longitude and speed; four preceding GPS lags with north/east displacement, elapsed time and speed; cyclical time of day and weekday in IST.
+- **Method:** a 60-tree `RandomForestRegressor` predicts north/east displacement 180 seconds ahead. Training targets come from actual later GPS fixes nearest that horizon (within ±90 seconds).
+- **Evaluation:** chronological split with training targets before the approximately 80% time cutoff and validation origins at or after it. Mean Euclidean position error in kilometres is compared with extrapolating recent movement. A candidate is promoted only when its mean error is at least 3% lower than that baseline.
+
+**Measured historical benchmark:** the retained legacy Supabase model artifact trained on 2026-12-01 at 09:31 UTC recorded 2,034 training samples and 340 validation samples. Mean position error was **0.5381 km**, versus **0.6753 km** for the linear-motion baseline (20.32% lower, calculated from the recorded errors). These are stored evaluation results, not a newly run benchmark or confirmation of the current Aiven artifact.
+
+ETA is a separate deterministic estimate, not the Random Forest's prediction target: the API uses straight-line distance to a likely next landmark, a 1.2 distance factor, and a reliable current or historical speed. It suppresses estimates when GPS or route evidence is inadequate. No measured median ETA error is available; evaluating it requires matching logged estimates with actual subsequent arrivals. The speed-history chart contains genuine timestamped measurements. Forecasts may be wrong near turns, detours and signal gaps.
 
 ## Local development
 
@@ -50,7 +98,11 @@ Use hosting environment variables for backend secrets. See `.env.example`.
 
 | Variable | Purpose |
 |---|---|
-| DATABASE_URL | Persistent PostgreSQL connection string |
+| DATABASE_URL | Legacy PostgreSQL connection and rollback source |
+| ANALYTICS_DATABASE_URL | Supabase analytics and maintenance connection |
+| ML_DATABASE_URL | Aiven GPS/ML connection (TLS) |
+| ML_DATABASE_CUTOVER | Set to `1` only when ready to migrate/use Aiven |
+| ML_MIGRATION_SOURCE_URL | Optional original GPS/ML migration source |
 | ADMIN_TOKEN | Admin API authentication secret |
 | MAPTILER_API_KEY | Map/location search provider key |
 | WEB3FORMS_FEEDBACK_KEY, WEB3FORMS_REPORT_KEY | Feedback/report submission keys |
