@@ -644,6 +644,10 @@ function renderAndroidPolicy(policy) {
     send.disabled = !policy.release_ready || policy.announced_version === policy.website_version;
     send.textContent = policy.website_version ? "Send notification for v" + policy.website_version : "Send notification";
     document.getElementById("androidClearNotice").disabled = !policy.announced_version;
+    document.getElementById("androidLegacyVersion").textContent = policy.legacy_notice_version || "None";
+    document.getElementById("androidSendLegacy").disabled = !policy.legacy_notice_configured || !policy.release_ready || policy.legacy_notice_version === policy.website_version;
+    document.getElementById("androidClearLegacy").disabled = !policy.legacy_notice_configured;
+    document.getElementById("androidLegacyStatus").textContent = policy.legacy_notice_configured ? "" : "Backend GitHub permission is not configured. Older-app notices are unavailable.";
 }
 async function sendAndroidNotice(clear) {
     const status = document.getElementById("androidNoticeStatus");
@@ -661,6 +665,27 @@ async function sendAndroidNotice(clear) {
 }
 document.getElementById("androidSendNotice").onclick=()=>sendAndroidNotice(false);
 document.getElementById("androidClearNotice").onclick=()=>sendAndroidNotice(true);
+
+async function sendLegacyAndroidNotice(clear) {
+    const status = document.getElementById("androidLegacyStatus");
+    const version = clear ? null : currentAndroidPolicy?.website_version;
+    if (!currentAndroidPolicy?.legacy_notice_configured || (!clear && (!version || !currentAndroidPolicy.release_ready))) return;
+    if (!clear && !confirm("Send optional update to all older apps? Their popup may repeat on each launch until withdrawn.")) return;
+    document.getElementById("androidSendLegacy").disabled = true;
+    document.getElementById("androidClearLegacy").disabled = true;
+    try {
+        const response = await fetch(API + "/api/admin/android-legacy-notice", {method:"POST", headers:{...auth(),"Content-Type":"application/json"}, body:JSON.stringify({version,message:document.getElementById("androidNoticeMessage").value.trim()})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Legacy notice failed");
+        renderAndroidPolicy(data);
+        status.textContent = clear ? "Older-app notice withdrawn." : "Older-app notice enabled for v" + version + ". No APK released; minimum unchanged.";
+    } catch(error) {
+        if(currentAndroidPolicy)renderAndroidPolicy(currentAndroidPolicy);
+        status.textContent = error.message;
+    }
+}
+document.getElementById("androidSendLegacy").onclick=()=>sendLegacyAndroidNotice(false);
+document.getElementById("androidClearLegacy").onclick=()=>sendLegacyAndroidNotice(true);
 
 async function androidVersionPolicy(save, version) {
     const form = document.getElementById("androidVersionForm");

@@ -1,10 +1,6 @@
 name: Android app build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "mobile/pubspec.yaml"
   pull_request:
     paths:
       - "mobile/**"
@@ -84,7 +80,7 @@ jobs:
           published = json.loads(Path("frontend/downloads/android.json").read_text())
           previous = tuple(map(int, published["version"].split(".")))
           manual = os.environ.get("MANUAL_PUBLISH") == "true"
-          eligible = desired > previous or manual
+          eligible = manual
           if desired <= previous and manual:
               desired = (*previous[:2], previous[2]+1)
               number += 1
@@ -135,7 +131,7 @@ jobs:
 
       - name: Publish direct website APK and version manifest
         id: publish
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}

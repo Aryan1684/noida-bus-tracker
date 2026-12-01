@@ -37,6 +37,11 @@
     <textarea id="androidNoticeMessage" rows="2" maxlength="300" placeholder="A new Noida Bus Tracker update is available."></textarea>
     <div class="maintenance-actions"><button type="button" id="androidSendNotice" disabled>Send notification</button><button type="button" id="androidClearNotice" class="secondary">Withdraw notification</button></div>
     <p id="androidNoticeStatus" role="status"></p>
+    <h3>Older Android apps (2.1.13 and earlier)</h3>
+    <p>Legacy optional notices use the same message above and may appear on each app launch until withdrawn. They apply to all installed versions below the announced version, not individual versions. No APK is built or released.</p>
+    <p>Legacy announcement: <strong id="androidLegacyVersion">Unknown</strong></p>
+    <div class="maintenance-actions"><button type="button" id="androidSendLegacy" disabled>Send to older apps</button><button type="button" id="androidClearLegacy" disabled class="secondary">Withdraw older-app notification</button></div>
+    <p id="androidLegacyStatus" role="status"></p>
     <h3>Mandatory minimum version</h3>
     <form id="androidVersionForm" class="login-row">
       <label>Minimum version <input id="androidVersion" placeholder="1.9.0" maxlength="20"></label>
@@ -242,6 +247,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="api-config.js?v=1"></script>
-<script src="admin.js?v=21"></script>
+<script src="admin.js?v=22"></script>
 </body>
 </html>
