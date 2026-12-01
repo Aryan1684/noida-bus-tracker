@@ -10,7 +10,7 @@ Noida Bus Tracker is an independent electric bus tracker that brings live GPS lo
 
 <!-- public-site-screenshots -->
 
-Desktop and mobile views captured from the public website by CI, without requesting device location.
+Live Fleet Map on desktop and mobile, captured with visible real bus markers and without requesting device location.
 
 ### Desktop view
 
