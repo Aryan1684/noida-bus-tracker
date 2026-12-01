@@ -1,103 +1,90 @@
 # Noida Bus Tracker
 
-An independent web app for exploring Noida electric-bus GPS locations, nearby vehicles, movement history, estimated direction/ETA, and user-submitted service feedback.
+Independent web and Android tracker for Noida and Greater Noida electric buses, including buses serving destinations outside the city. GPS availability, route context and ETA are estimates, not official dispatch information.
+
+**[Live website](https://noidabus.netlify.app/)** · **[Android beta APK](https://noidabus.netlify.app/downloads/noida-bus-tracker.apk)** · [Release manifest](https://noidabus.netlify.app/downloads/android.json) · [Data sources](https://noidabus.netlify.app/data-sources.html)
 
 ## Architecture
 
-- `frontend/`: static website hosted on Netlify.
-- `Backend/`: FastAPI service hosted separately; serves GPS data, nearby-bus queries, route context, maintenance controls, analytics, feedback, and reports.
-- `Backend/services/gps_service.py`: upstream feed snapshots and GPS freshness.
-- `Backend/services/direction_service.py` and the background enrichment worker: route context and movement/ETA enrichment.
-- `Backend/services/analytics_service.py`: analytics storage and admin reporting.
-- PostgreSQL is used when `DATABASE_URL` is configured. The SQLite fallback is ephemeral on many hosting platforms and is intended for local/development use.
+| Path | Purpose |
+|---|---|
+| `frontend/` | Static HTML, CSS, JavaScript, nearby tracker, Fleet Map, admin UI and direct APK distribution (Netlify). |
+| `Backend/` | FastAPI API (Render), GPS ingestion, movement and ETA enrichment, analytics and maintenance. |
+| `mobile/` | Flutter Android app; the release workflow builds its APK and bundles shared Fleet Map assets from the frontend. |
+| `scripts/` | Release verification utilities, including the APK manifest integrity check. |
+| `supabase/` | PostgreSQL migration files, including tracker-table access protections. |
+| `tests/`, `Backend/tests/` | Frontend and backend regression tests. |
+| `.github/workflows/` | Automated tests, Android build and release publishing. |
+
+PostgreSQL stores rolling GPS history, analytics and maintenance data. SQLite is explicitly enabled only for local development. The collector captures real GPS fixes independently of enrichment and maintains a configurable 30–45 minute window (45 minutes by default).
+
+## What the ML does
+
+The background collector obtains upstream MARGDARSHI GPS fixes, normalizes timestamps and preserves recent real readings. The supervised three-minute forecast model (`RandomForestRegressor` in `Backend/services/forecast_training_service.py`) learns from recent GPS motion history to estimate a future position. Candidate models are evaluated on a later time window against a simple motion baseline and promoted only if validation criteria are met. Forecasts are not shown when inputs are insufficient or stale. Route context, direction and ETA also use deterministic GPS/mapped-route logic; not every displayed estimate is a machine-learning result. The speed-history chart displays genuine timestamped measurements, not model forecasts. Forecasts may be wrong, especially near turns, detours or signal gaps.
 
 ## Local development
 
-Requirements: Python version specified in `.python-version`.
+Requirements: Python version in `.python-version`; Flutter SDK for Android.
 
 ```bash
 cd Backend
 python -m venv .venv
-```
-
-Activate the virtual environment, then install dependencies and start the API:
-
-```bash
+# Activate the environment for your shell.
 python -m pip install -r requirements.txt
 ALLOW_SQLITE_DEV=1 uvicorn main:app --reload
 ```
 
-The API root is `http://127.0.0.1:8000/`. Interactive API documentation is available at `/docs` while the development server is running.
+API: http://127.0.0.1:8000/; interactive docs: /docs.
 
-Serve `frontend/` through a local static server. The deployed frontend is configured to call the production API, so local frontend testing may require updating the API base URL in the relevant frontend scripts.
+In a second terminal:
+
+```bash
+python -m http.server 8080 --directory frontend
+```
+
+Open http://localhost:8080. The frontend defaults to the local API on localhost; configure `frontend/api-config.js` for other deployments. The value is a public API base URL, never a secret. Remote preview deployments default to the existing /fleet-data proxy; production defaults to Render. For a different backend, configure its CORS allowlist and any hosting proxy rules as needed. Do not pass the API URL through untrusted query parameters.
 
 ## Configuration
 
-Set secrets in the hosting provider's environment-variable settings, not in source control.
+Use hosting environment variables for backend secrets. See `.env.example`.
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string for persistent GPS history, analytics and maintenance settings |
-| `ADMIN_TOKEN` | Secret used to authenticate admin API requests |
-| `MAPTILER_API_KEY` | Map/location search provider key |
-| `WEB3FORMS_FEEDBACK_KEY` | Backend feedback submission key |
-| `WEB3FORMS_REPORT_KEY` | Backend bus-report submission key |
-| `GPS_REFRESH_INTERVAL_SECONDS` | GPS refresh cadence, where supported by the collector |
-| `ANALYTICS_SQLITE_PATH` | Optional local SQLite path when PostgreSQL is not configured |
+| DATABASE_URL | Persistent PostgreSQL connection string |
+| ADMIN_TOKEN | Admin API authentication secret |
+| MAPTILER_API_KEY | Map/location search provider key |
+| WEB3FORMS_FEEDBACK_KEY, WEB3FORMS_REPORT_KEY | Feedback/report submission keys |
+| GPS_REFRESH_INTERVAL_SECONDS | Collector cadence |
+| GPS_HISTORY_MINUTES | Rolling GPS history, 30–45 minutes |
+| ALLOW_SQLITE_DEV | Explicit development-only SQLite fallback |
+| ANALYTICS_SQLITE_PATH | Optional local SQLite path |
 
-See `.env.example` for the currently documented environment variables. Do not commit real tokens, database credentials, or provider keys.
+## Key API endpoints
 
-## Key endpoints
+`GET /api/health`, `/api/livez`, `/api/maintenance`, `/api/buses`, `/api/buses/nearby?lat=28.6&lon=77.3&radius=5`, `/api/routes`. Analytics uses `POST /api/analytics/event`, `/api/analytics/location-demand` (explicit opt-in) and `/api/analytics/search-area`. Admin endpoints require `X-Admin-Token`; never embed this secret in frontend code.
 
-- `GET /`: API/service information.
-- `GET /api/health`: GPS snapshot and collector health.
-- `GET /api/livez`: process liveness.
-- `GET /api/maintenance`: public maintenance status.
-- `GET /api/buses`: available bus snapshot.
-- `GET /api/buses/nearby?lat=28.6&lon=77.3&radius=5`: nearby buses; replace coordinates with a supported location.
-- `GET /api/routes`: route/landmark context.
-- `POST /api/analytics/event`: product analytics event.
-- `POST /api/analytics/location`: optional, visitor-confirmed approximate location sharing.
-- `GET/POST /api/admin/maintenance`: authenticated maintenance controls.
-- `GET /api/admin/analytics`: authenticated analytics dashboard data.
+Maintenance mode blocks tracker operations while leaving maintenance status, health and authorized admin controls available.
 
-Admin endpoints require the `X-Admin-Token` header. Never expose the admin token in frontend code.
+## Android beta and integrity
 
-## Maintenance mode
-
-The admin API stores maintenance state and an optional expiry. While maintenance is enabled, tracker API operations return HTTP 503 with a maintenance response. The public maintenance-status endpoint remains available so the static site can redirect users, and authenticated admin routes remain available so maintenance can be disabled.
+The APK is built from [mobile/](mobile/) by [GitHub Actions](.github/workflows/mobile-build.yml). The website displays the published version, file size and SHA-256 from the [release manifest](https://noidabus.netlify.app/downloads/android.json). After downloading, compare the file checksum using `sha256sum noida-bus-tracker.apk` (Linux), `shasum -a 256 noida-bus-tracker.apk` (macOS), or `Get-FileHash .\noida-bus-tracker.apk -Algorithm SHA256` (PowerShell). A matching hash verifies consistency with the manifest, not that the APK has been independently audited. Maintainer release instructions: [docs/android-release.md](docs/android-release.md).
 
 ## Privacy
 
-Basic product analytics does not require browser GPS. The admin heat map uses only approximate locations visitors deliberately share through the separate location-sharing control. The map suppresses cells with fewer than three distinct visitor identifiers. Hosting and network providers may process request metadata under their own policies; see `frontend/privacy.html`.
+General usage analytics is enabled. Optional GPS-area sharing is initially off and can be changed in the website or app; when enabled, user-initiated location requests send a broad approximately 5 km cell and pseudonymous visitor identifier for separate web/app demand maps. Selected search destinations are counted separately. Legacy approximate-location aggregates use a minimum of three distinct identifiers; current broad-area demand counts may include one. Automatic IP geolocation was removed. See the [privacy notice](https://noidabus.netlify.app/privacy.html).
 
 ## Tests
-
-Run backend unit tests:
 
 ```bash
 cd Backend
 python -m unittest discover -s tests -v
+cd ..
+node --test tests/*.test.mjs
+python -m unittest discover -s tests -p test_android_release_sync.py
 ```
 
-GitHub Actions also runs JavaScript syntax checks for files in `frontend/*.js`. These checks catch syntax errors but do not replace browser-based end-to-end, accessibility, performance, or live-provider tests.
+GitHub Actions checks JavaScript syntax, unit tests, Flutter analysis and Android build. These do not replace real-device testing, accessibility testing or live GPS verification.
 
-## Deployment checklist
+## License
 
-1. Configure persistent PostgreSQL and all required environment variables.
-2. Confirm `/api/health` reports a healthy collector and fresh GPS snapshot.
-3. Confirm the frontend API base URL points to the intended backend.
-4. Test maintenance enable, expiry, manual disable, and tracker API blocking.
-5. Verify optional location sharing and ensure declined sharing does not add a heat-map location.
-6. Test feedback/report submission, admin authentication, and database retention.
-7. Review the privacy notice whenever analytics collection or third-party providers change.
-
-This is an independent project and is not affiliated with UPSRTC or any government department. GPS availability, estimated directions, and ETA may be delayed or inaccurate; do not treat estimates as official dispatch information.
-
-## GPS history and area analytics
-
-The collector captures GPS independently of ML, persists a rolling 45-minute window (GPS_HISTORY_MINUTES=30–45), restores available history after restart, and publishes prediction enrichment asynchronously. The demand heatmap separates web and app opt-in broad-area shares. General analytics remains enabled; automatic IP geolocation is removed.
-
-## Android release → Netlify production
-
-The Android workflow publishes the APK, its SHA-256, bytes, version/build and app policy in one Git commit. Netlify must deploy `main` with `frontend` as the publish directory (relative to the repository root). Enable automatic production publishing and remove any deploy lock. If Git-triggered builds are unreliable, create a Netlify build hook for production branch `main` and save its URL as the GitHub Actions repository secret `NETLIFY_BUILD_HOOK`. Never commit the hook URL. The workflow then triggers Netlify and independently checks the public manifest and downloaded APK SHA-256; a stale production site fails the release check. Website version text follows only the actual served APK manifest, not an unpublished source version.
+[MIT](LICENSE) for original project code. Third-party libraries, maps, upstream GPS data, trademarks and assets remain subject to their respective licenses and provider terms. No affiliation with UPSRTC or any government department.

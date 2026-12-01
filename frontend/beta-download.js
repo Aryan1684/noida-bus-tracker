@@ -1,6 +1,7 @@
 (function () {
     const links = document.querySelectorAll("[data-beta-download]");
     const status = document.querySelectorAll("[data-beta-status]");
+    const hashes = document.querySelectorAll("[data-beta-sha]");
     const url = "/downloads/noida-bus-tracker.apk";
     let running = false;
     let lastRelease = null;
@@ -22,6 +23,7 @@
         showLink(assetUrl);
         const size = (release.bytes / 1000000).toFixed(1);
         status.forEach(node => { node.textContent = "Android beta v" + release.version + " · " + size + " MB · Free"; });
+        hashes.forEach(node => { node.textContent = release.sha256; });
     }
     // The APK is committed with its manifest and verified by the release workflow.
     // Browser HEAD requests can fail due to network/cache/proxy behavior, so they
@@ -46,8 +48,10 @@
             if (lastRelease) {
                 showRelease(lastRelease);
                 status.forEach(node => { node.textContent += " · Last checked"; });
+                hashes.forEach(node => { node.textContent = "Last checked: " + lastRelease.sha256 + " — refresh manifest before verifying a new download"; });
             } else {
                 showLink(url);
+                hashes.forEach(node => { node.textContent = "Unavailable — check release manifest before installing"; });
                 status.forEach(node => { node.textContent = "Android beta · Free · Version check unavailable"; });
             }
         } finally { running = false; }
