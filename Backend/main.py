@@ -43,7 +43,9 @@ MOBILE_VERSION_POLICY_CACHE_SECONDS = 60
 _mobile_version_policy_lock = threading.Lock()
 _mobile_version_policy_cache = {
     "checked_at": 0.0,
-    "latest_version": os.getenv("LATEST_MOBILE_APP_VERSION", "1.2.1"),
+    "latest_version": os.getenv("LATEST_MOBILE_APP_VERSION", "2.1.13"),
+    "published_sha256": "",
+    "published_bytes": None,
     "minimum_version": os.getenv("MINIMUM_MOBILE_APP_VERSION", "1.0.0"),
     "message": "Update Noida Bus Tracker to continue.",
     "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
@@ -70,10 +72,12 @@ def _release_version_policy():
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, dict):
-                for key in ("latest_version", "minimum_version", "message", "download_url"):
-                    value = payload.get(key)
+                for key in ("latest_version", "minimum_version", "message", "download_url", "published_sha256"):
+                    value = payload.get("published_version", payload.get(key)) if key == "latest_version" else payload.get(key)
                     if isinstance(value, str) and value.strip():
                         _mobile_version_policy_cache[key] = value.strip()
+                if isinstance(payload.get("published_bytes"), int):
+                    _mobile_version_policy_cache["published_bytes"] = payload["published_bytes"]
         except (requests.RequestException, ValueError):
             pass
 
@@ -81,15 +85,84 @@ def _release_version_policy():
         return dict(_mobile_version_policy_cache)
 
 
+WEBSITE_ANDROID_MANIFEST = "https://noidabus.netlify.app/downloads/android.json"
+WEBSITE_ANDROID_APK = "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk"
+_website_release_lock = threading.Lock()
+_website_release_cache = {"checked_at": 0.0, "release": None}
+
+def _website_release(force=False):
+    """Live-site metadata only; never substitute an unpublished GitHub version."""
+    now = time.monotonic()
+    with _website_release_lock:
+        if not force and now - _website_release_cache["checked_at"] < 60:
+            return _website_release_cache["release"]
+        release = None
+        try:
+            response = requests.get(WEBSITE_ANDROID_MANIFEST + "?t=" + str(time.time_ns()),
+                                    headers={"Cache-Control": "no-cache"}, timeout=3)
+            response.raise_for_status()
+            data = response.json()
+            if (isinstance(data, dict) and re.fullmatch(r"\d+\.\d+\.\d+", str(data.get("version","")))
+                and re.fullmatch(r"[a-f0-9]{64}", str(data.get("sha256","")))
+                and type(data.get("bytes")) is int and 0 < data["bytes"] < 150000000
+                and type(data.get("build_number")) is int and data["build_number"] > 0):
+                release = {key: data[key] for key in ("version","sha256","bytes","build_number")}
+        except (requests.RequestException, ValueError, TypeError):
+            pass
+        _website_release_cache.update(checked_at=time.monotonic(), release=release)
+        return release
+
+def _release_ready(release, live):
+    return bool(live and release.get("latest_version") == live["version"]
+                and release.get("published_sha256") == live["sha256"]
+                and release.get("published_bytes") == live["bytes"])
+
+def _verified_download_version():
+    """Confirm current source and Netlify agree, and the APK is reachable at the expected size."""
+    release = _release_version_policy()
+    live = _website_release(force=True)
+    if not _release_ready(release, live):
+        raise HTTPException(status_code=409, detail="Website APK is not synchronized with the latest published release. No notice or new forced update was sent.")
+    try:
+        response = requests.head(WEBSITE_ANDROID_APK + "?v=" + live["version"] + "&sha=" + live["sha256"],
+                                 headers={"Cache-Control":"no-cache","Accept-Encoding":"identity"},
+                                 allow_redirects=True, timeout=5)
+        response.raise_for_status()
+        if int(response.headers.get("Content-Length","0")) != live["bytes"]:
+            raise ValueError("APK size mismatch")
+    except (requests.RequestException, ValueError, TypeError):
+        raise HTTPException(status_code=503, detail="The public APK could not be verified. No update rules were changed.")
+    return live["version"]
+
 def _get_mobile_version_policy():
-    policy = _release_version_policy()
+    release = _release_version_policy()
     settings = get_cached_maintenance_settings()
-    policy["required_versions"] = settings.get("android_targets", [])
+    live = _website_release()
+    minimum = release["minimum_version"]
     configured = settings.get("android_minimum")
-    if configured and _version_tuple(configured) > _version_tuple(policy["minimum_version"]):
-        policy["minimum_version"] = configured
-        policy["message"] = f"Install Android version {configured} or later to continue."
-    return policy
+    # Do not escalate an existing floor to an APK the website cannot currently serve.
+    if configured and live and _version_tuple(configured) <= _version_tuple(live["version"]) and _version_tuple(configured) > _version_tuple(minimum):
+        minimum = configured
+    target_version = settings.get("android_target_version")
+    targets = settings.get("android_targets", [])
+    # A targeted forced-update rule stays pinned until the admin edits it.
+    if not live or not target_version or _version_tuple(target_version) > _version_tuple(live["version"]):
+        targets = []
+    announced = settings.get("android_notice_version")
+    notice = announced if live and announced and _version_tuple(announced) <= _version_tuple(live["version"]) else None
+    return {"latest_version": live["version"] if live else minimum,
+            "minimum_version": minimum, "required_versions": targets,
+            "target_version": target_version, "notice_version": notice,
+            "notice_message": settings.get("android_notice_message") if notice else None,
+            "download_url": WEBSITE_ANDROID_APK,
+            "message": f"Install Android version {minimum} or later to continue.",
+            "published_version": release["latest_version"],
+            "website_version": live["version"] if live else None,
+            "release_ready": _release_ready(release, live),
+            "configured_minimum": configured,
+            "configured_targets": settings.get("android_targets", []),
+            "announced_version": announced}
+
 
 
 MAINTENANCE_DEFAULT_MESSAGE = "We are making a few improvements. Please check back shortly."
@@ -260,6 +333,9 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS expires_at BIGINT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_targets TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_minimum VARCHAR(32)")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_target_version VARCHAR(32)")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_version VARCHAR(32)")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_message TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -280,6 +356,9 @@ def _ensure_maintenance_table(connection):
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_targets TEXT")
         if "android_minimum" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN android_minimum TEXT")
+        for name in ("android_target_version", "android_notice_version", "android_notice_message"):
+            if name not in columns:
+                connection.execute(f"ALTER TABLE maintenance_settings ADD COLUMN {name} TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -303,7 +382,7 @@ def _maintenance_row():
     try:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -329,6 +408,9 @@ def _maintenance_row():
             "expires_at": int(expires_at) if expires_at is not None else None,
             "android_minimum": row[4],
             "android_targets": row[5].split(",") if row[5] else [],
+            "android_target_version": row[6],
+            "android_notice_version": row[7],
+            "android_notice_message": row[8],
         }
     finally:
         connection.close()
@@ -451,9 +533,9 @@ class AndroidMinimum(BaseModel):
 def public_android_version(response: Response, x_app_version: str | None = Header(default=None)):
     response.headers["Cache-Control"] = "no-store"
     policy = _get_mobile_version_policy()
-    if x_app_version in policy["required_versions"]:
-        policy["minimum_version"] = policy["latest_version"]
-    return policy
+    if x_app_version in policy["required_versions"] and _version_tuple(policy["target_version"]) > _version_tuple(policy["minimum_version"]):
+        policy["minimum_version"] = policy["target_version"]
+    return {key: policy[key] for key in ("latest_version","minimum_version","notice_version","notice_message","download_url","message")}
 
 
 @app.get("/api/admin/android-version")
@@ -476,20 +558,15 @@ def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Hea
         if any(not re.fullmatch(r"(0|[1-9][0-9]{0,5})(\.(0|[1-9][0-9]{0,5})){2}", v) for v in targets):
             raise HTTPException(status_code=400, detail="Enter installed versions in x.y.z format, separated by commas.")
         targets = sorted(set(targets), key=_version_tuple)
+    pinned = None
     if version or targets:
-        # main may already describe an APK that CI has not published yet.
-        try:
-            response = requests.get("https://api.github.com/repos/Aryan1684/noida-bus-tracker/releases/tags/mobile-latest", timeout=5)
-            response.raise_for_status()
-            published = re.search(r"(?m)^App version: (\d+\.\d+\.\d+)", response.json().get("body", ""))
-            if not published:
-                raise ValueError("Missing release version")
-        except (requests.RequestException, ValueError):
-            raise HTTPException(status_code=503, detail="Could not verify the published APK. Please retry.")
-        if any(_version_tuple(v) >= _version_tuple(published[1]) for v in targets or []):
-            raise HTTPException(status_code=400, detail="Target only installed versions older than the published APK.")
-        if version and _version_tuple(version) > _version_tuple(published[1]):
-            raise HTTPException(status_code=400, detail="That APK has not been published yet.")
+        published = _verified_download_version()
+        if any(_version_tuple(v) >= _version_tuple(published) for v in targets or []):
+            raise HTTPException(status_code=400, detail="Target only installed versions older than the verified website APK.")
+        if version and _version_tuple(version) > _version_tuple(published):
+            raise HTTPException(status_code=400, detail="That APK is not available on the website yet.")
+        if targets:
+            pinned = published
     init_analytics_db()
     connection = analytics_connect()
     try:
@@ -497,8 +574,33 @@ def set_android_minimum(payload: AndroidMinimum, x_admin_token: str | None = Hea
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
             marker = "%s" if ANALYTICS_DATABASE_URL else "?"
             if targets is not None:
-                cursor.execute(f"UPDATE maintenance_settings SET android_targets = {marker} WHERE id = 1", (",".join(targets),))
+                cursor.execute(f"UPDATE maintenance_settings SET android_targets = {marker}, android_target_version = {marker} WHERE id = 1", (",".join(targets), pinned))
             cursor.execute(f"UPDATE maintenance_settings SET android_minimum = {marker} WHERE id = 1", (version,))
+        connection.commit()
+    finally:
+        connection.close()
+    refresh_maintenance_cache()
+    return _get_mobile_version_policy()
+
+
+class AndroidNotice(BaseModel):
+    version: str | None = Field(..., pattern=r"^\d+\.\d+\.\d+$")
+    message: str | None = Field(default=None, max_length=300)
+
+@app.post("/api/admin/android-notice")
+def set_android_notice(payload: AndroidNotice, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    if payload.version and payload.version != _verified_download_version():
+        raise HTTPException(status_code=409, detail="Release changed. Refresh the dashboard before sending.")
+    message = (payload.message or "A new Noida Bus Tracker update is available.").strip()[:300] if payload.version else None
+    init_analytics_db()
+    connection = analytics_connect()
+    try:
+        _ensure_maintenance_schema_once(connection)
+        with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+            marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            cursor.execute(f"UPDATE maintenance_settings SET android_notice_version = {marker}, android_notice_message = {marker} WHERE id = 1", (payload.version,message))
         connection.commit()
     finally:
         connection.close()

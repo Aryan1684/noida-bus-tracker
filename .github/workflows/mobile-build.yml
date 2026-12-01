@@ -2,20 +2,20 @@ name: Android app build
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
-      - "mobile/**"
-      - "!mobile/app_version.json"
-      - "frontend/**"
-      - "!frontend/downloads/**"
-      - ".github/workflows/mobile-build.yml"
+      - "mobile/pubspec.yaml"
   pull_request:
     paths:
       - "mobile/**"
       - "frontend/**"
       - ".github/workflows/mobile-build.yml"
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish a new Android APK (does not notify users)'
+        type: boolean
+        default: false
 
 concurrency:
   group: noida-bus-tracker-android-${{ github.ref }}
@@ -70,6 +70,8 @@ jobs:
       - name: Determine next release version
         id: version
         shell: bash
+        env:
+          MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
         run: |
           python3 - <<'PY'
           import json, os, re
@@ -81,7 +83,9 @@ jobs:
           number = int(match[2])
           published = json.loads(Path("frontend/downloads/android.json").read_text())
           previous = tuple(map(int, published["version"].split(".")))
-          if desired <= previous:
+          manual = os.environ.get("MANUAL_PUBLISH") == "true"
+          eligible = desired > previous or manual
+          if desired <= previous and manual:
               desired = (*previous[:2], previous[2]+1)
               number += 1
           number = max(number, int(published.get("build_number", 0))+1)
@@ -89,6 +93,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               print(f"version={version}", file=out)
               print(f"build_number={number}", file=out)
+              print(f"eligible={str(eligible).lower()}", file=out)
           PY
 
       - name: Build release APK (retry transient SDK failures)
@@ -130,7 +135,7 @@ jobs:
 
       - name: Publish direct website APK and version manifest
         id: publish
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true'
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -145,7 +150,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin main
             # Backend-only changes need not cancel a valid app build.
-            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile frontend .github/workflows/mobile-build.yml ':!mobile/app_version.json' ':!frontend/downloads'; then
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css frontend/fleet-\*.mjs frontend/coach-model.mjs frontend/fleet-routes.js frontend/api-config.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg .github/workflows/mobile-build.yml; then
               echo "App or web inputs changed; the newer build must publish instead."
               exit 0
             fi
@@ -171,7 +176,7 @@ jobs:
           pubspec.write_text(re.sub(r"^version: .+$", f"version: {version}+{number}", pubspec.read_text(), count=1, flags=re.M))
           policy_path = root / "mobile/app_version.json"
           policy = json.loads(policy_path.read_text())
-          policy.update(latest_version=version, download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy.update(latest_version="0.0.0", published_version=version, published_sha256=os.environ["SHA256"], published_bytes=int(os.environ["BYTES"]), download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
           policy_path.write_text(json.dumps(policy, indent=2)+"\n")
           PY
             then
