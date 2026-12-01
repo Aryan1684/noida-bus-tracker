@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v37";
+const CACHE_NAME = "noida-bus-shell-v38";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -12,7 +12,7 @@ const APP_SHELL = [
   "./app.js?v=53",
   "./verified-speed-chart.js?v=1",
   "./analytics.js?v=9",
-  "./beta-download.js?v=3",
+  "./beta-download.js?v=4",
   "./features.js?v=31",
   "./server-history.js?v=3",
   "./theme.js?v=9",
