@@ -42,6 +42,7 @@ LOCATION_LABEL_CACHE_SECONDS = 1800
 LOCATION_LABEL_CACHE_LIMIT = 300
 MOBILE_VERSION_POLICY_URL = "https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/main/mobile/app_version.json"
 MOBILE_VERSION_POLICY_CACHE_SECONDS = 60
+HARD_ANDROID_MINIMUM = "2.0.2"
 _mobile_version_policy_lock = threading.Lock()
 _mobile_version_policy_cache = {
     "checked_at": 0.0,
@@ -143,7 +144,7 @@ def _get_mobile_version_policy():
     release = _release_version_policy()
     settings = get_cached_maintenance_settings()
     live = _website_release()
-    minimum = release["minimum_version"]
+    minimum = max(HARD_ANDROID_MINIMUM, release["minimum_version"], key=_version_tuple)
     configured = settings.get("android_minimum")
     # Do not escalate an existing floor to an APK the website cannot currently serve.
     if configured and _version_tuple(configured) > _version_tuple(minimum) and (not live or _version_tuple(configured) <= _version_tuple(live["version"])):
@@ -251,9 +252,40 @@ app.add_middleware(
 )
 
 
+
+def _unsupported_android_request(request):
+    """Identify versioned Android requests and legacy unversioned native Dart tracking calls."""
+    version = request.headers.get("x-app-version", "").strip()
+    platform = request.headers.get("x-app-platform", "").strip().lower()
+    if version and platform in ("", "android") and re.fullmatch(r"\d{1,6}\.\d{1,6}\.\d{1,6}", version):
+        return _version_tuple(version) < _version_tuple(HARD_ANDROID_MINIMUM)
+    # Before version headers were introduced, native Flutter tracking requests
+    # used Dart's HTTP user-agent. Do not classify ordinary browsers/WebViews
+    # or other public API consumers as old Android apps.
+    dart = bool(re.match(r"^Dart/", request.headers.get("user-agent", ""), re.I))
+    return (not version and dart and platform in ("", "android")
+            and not request.headers.get("origin")
+            and request.url.path in ("/api/buses", "/api/buses/nearby", "/api/maintenance"))
+
+def _android_upgrade_response(maintenance_status=False):
+    message = ("Update required: This version of Noida Bus Tracker is no longer supported. "
+               "Install the latest version from noidabus.netlify.app to continue live bus tracking.")
+    return JSONResponse(status_code=200 if maintenance_status else 503,
+        content={"enabled": True, "maintenance": True, "update_required": True,
+                 "minimum_version": HARD_ANDROID_MINIMUM, "message": message,
+                 "download_url": WEBSITE_ANDROID_APK, "expires_at": None, "updated_at": None},
+        headers={"Cache-Control": "no-store", "Vary": "X-App-Version, X-App-Platform, User-Agent"})
+
 @app.middleware("http")
 async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
+    if (getattr(request, "method", "GET") != "OPTIONS"
+            and path.startswith("/api/") and not path.startswith("/api/admin/")
+            and path not in {"/api/android-version", "/api/health", "/api/livez", "/api/feedback"}
+            and _unsupported_android_request(request)):
+        # Legacy clients already understand the maintenance response envelope.
+        # This is scoped to an outdated request, not global maintenance mode.
+        return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
         "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/android-version",
     }
