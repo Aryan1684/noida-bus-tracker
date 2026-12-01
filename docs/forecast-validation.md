@@ -23,7 +23,7 @@ Source: retained legacy Supabase model artifact trained on 1 December 2026 at 09
 
 ETA is a separate deterministic estimate using distance to a likely next landmark, a 1.2 distance factor and reliable speed; it is not the Random Forest's prediction target. Median ETA error has not yet been measured against actual arrivals. Forecasts may be unreliable near turns, detours and GPS signal gaps.
 
-[Forecast implementation](Backend/services/forecast_training_service.py) · [API and ETA implementation](Backend/main.py)
+[Forecast implementation](../Backend/services/forecast_training_service.py) · [API and ETA implementation](../Backend/main.py)
 
 ## Limitations and current evidence
 

@@ -48,6 +48,7 @@ def scan_archive(data, name):
 
 def main():
     problems = []
+    historical_archive_warnings = []
     root = Path("frontend")
     for file in root.rglob("*"):
         if file.is_file():
@@ -72,13 +73,21 @@ def main():
         data=subprocess.check_output(["git","cat-file","blob",oid])
         count+=1
         if name.lower().endswith(".apk"):
-            problems.extend(scan_archive(data,"git:"+oid[:12]+":"+name))
+            location = "git:"+oid[:12]+":"+name
+            if not zipfile.is_zipfile(io.BytesIO(data)):
+                rules = findings(data)
+                if rules: problems.append((location,rules))
+                historical_archive_warnings.append(location)
+            else:
+                problems.extend(scan_archive(data,location))
         else:
             rules=findings(data)
             if rules: problems.append(("git:"+oid[:12]+":"+name,rules))
     for location,rules in problems:
         print(location+": "+", ".join(sorted(rules)))
-    print("Scanned current frontend/APK and",count,"reachable Git blobs; findings:",len(problems))
+    for location in historical_archive_warnings:
+        print("WARNING: historical non-ZIP APK path; scanned raw bytes only:", location)
+    print("Scanned current frontend/APK and",count,"reachable Git blobs; findings:",len(problems),"; historical non-ZIP warnings:",len(historical_archive_warnings))
     return bool(problems)
 if __name__=="__main__":
     sys.exit(main())

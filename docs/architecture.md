@@ -21,7 +21,7 @@ With the ML database cutover enabled, the platform separates user analytics from
 | Aiven | `bus_positions`, `gps_validation_log`, `ingestion_log`, `forecast_model_artifacts` |
 | Web3Forms | Feedback and report contents; Supabase records related analytics events |
 
-The GPS collector preserves a configurable rolling 30–45 minute history (45 minutes by default). [Database migration and rollback guide](docs/database-migration.md).
+The GPS collector preserves a configurable rolling 30–45 minute history (45 minutes by default). [Database migration and rollback guide](database-migration.md).
 
 ## Reliability & security
 
@@ -48,7 +48,7 @@ Monitor externally so a paused database cannot silence the check. Use the provid
 
 ## Environment configuration
 
-See [`.env.example`](.env.example). Store production secrets in the backend hosting environment.
+See [`.env.example`](../.env.example). Store production secrets in the backend hosting environment.
 
 | Variable | Purpose |
 | :--- | :--- |
@@ -88,3 +88,5 @@ Admin endpoints require `X-Admin-Token`. Maintenance mode blocks tracker operati
 ### Credential protection
 
 RLS and revoked client grants restrict the Data API roles; privileged Postgres connections may bypass RLS. Store `DATABASE_URL`, `ML_DATABASE_URL`, `ANALYTICS_DATABASE_URL`, and admin secrets in Render environment settings. Never ship them to a browser or APK, or commit them. The API config file is public. Use separate least-privileged backend roles where operational schema migration permits. Run the repository credential scan; it checks for credential-bearing PostgreSQL URLs and assignments, not every possible secret or obfuscation. If a credential was exposed, rotate it first, then remediate git history and deployments. Do not print secret values in scan reports.
+
+The authenticated admin demand map can include broad GPS-area cells with one pseudonymous identifier separately for web and app. Before sharing beyond authorized administration, suppress cells with fewer than three distinct identifiers at the API level and reassess privacy risks.

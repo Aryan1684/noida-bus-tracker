@@ -4,11 +4,11 @@ Independent tracker for electric buses across Noida and Greater Noida, on the we
 
 [**Live website**](https://noidabus.netlify.app/) · [**Download Android beta**](https://noidabus.netlify.app/downloads/noida-bus-tracker.apk) · [Data sources](https://noidabus.netlify.app/data-sources.html) · [Release manifest](https://noidabus.netlify.app/downloads/android.json)
 
-**600+ unique tracked visitors · approximately 50–100 daily users on busier days.** Reported adoption milestones, not verified people or a daily average. Analytics snapshot on 1 December 2026: 746 distinct identifiers; 66 and 76 on 30 and 29 November respectively (22–76 per day over the seven completed days).
+**700+ tracked visitor identifiers · 22–76 daily identifiers (24–30 November 2026).** Analytics snapshot on 1 December 2026: 746 distinct pseudonymous browser/app identifiers, not verified individual people.
 
 ## Features
 
-Nearby electric buses, interactive Fleet Map, genuine recent speed readings, experimental three-minute position forecasts, Flutter Android beta and an admin dashboard. See the [live tracker](https://noidabus.netlify.app/) for the actual interface.
+Nearby electric buses, interactive Fleet Map, genuine recent speed readings, experimental three-minute position forecasts, Flutter Android beta and an admin dashboard. See the [live tracker](https://noidabus.netlify.app/) for the actual interface. Actual desktop/mobile screenshots can be captured by the [public-site screenshot workflow](.github/workflows/site-screenshots.yml); no fabricated screenshots are included.
 
 ## Architecture
 
@@ -21,7 +21,7 @@ flowchart LR
     R --> A[Aiven / GPS and ML storage]
 ```
 
-With `ML_DATABASE_CUTOVER=1`, Aiven stores operational GPS and model data; Supabase stores analytics and maintenance. Render runs the collector, training and inference. GPS history is retained for 30–45 minutes (45 by default). [Architecture, configuration, reliability and monitoring](docs/architecture.md) · [Migration and rollback](docs/database-migration.md).
+With `ML_DATABASE_CUTOVER=1` and a successful migration, Aiven stores operational GPS and model data; Supabase stores analytics and maintenance. The earlier production health response supplied by the operator indicated cutover=true and ready, and Supabase's latest legacy GPS fix was 1 December 2026 09:53:26 UTC while analytics advanced to 12:50 UTC. Current Render settings and Aiven writes remain independently unverified. Render runs the collector, training and inference. GPS history is retained for 30–45 minutes (45 by default). [Architecture, configuration, reliability and monitoring](docs/architecture.md) · [Migration and rollback](docs/database-migration.md).
 
 The Random Forest estimates displacement three minutes ahead using recent motion and calendar features. Candidate promotion requires a lower held-out mean position error than a linear baseline. Short-window metrics are not all-day accuracy; the legacy benchmark is documented separately from new Aiven evaluations. [Model and evaluation details](docs/forecast-validation.md).
 
