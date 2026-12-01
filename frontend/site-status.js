@@ -1,12 +1,4 @@
-const USE_LOCAL_PROXY =
-    /^deploy-preview-\d+--noidabus\.netlify\.app$/.test(location.hostname) ||
-    location.hostname === "localhost" ||
-    location.hostname === "127.0.0.1" ||
-    /\.run\.app$/i.test(location.hostname);
-
-const TRACKER_API = USE_LOCAL_PROXY
-    ? "/fleet-data"
-    : "https://noida-bus-tracker.onrender.com";
+const TRACKER_API = window.NoidaApiConfig.baseUrl;
 
 // All public tracking views honour the same switch as the operator dashboard.
 const trackerReady = (function () {

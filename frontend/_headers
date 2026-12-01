@@ -23,3 +23,8 @@
 
 /beta-download.js
   Cache-Control: no-store
+
+/api-config.js
+  Cache-Control: no-cache, must-revalidate
+/site-status.js
+  Cache-Control: no-cache, must-revalidate

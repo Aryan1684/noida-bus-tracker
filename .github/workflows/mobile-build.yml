@@ -45,7 +45,7 @@ jobs:
         run: |
           dest=mobile/android/app/src/main/assets/fleet
           mkdir -p "$dest/assets" "$dest/vendor"
-          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,site-status.js,analytics.js,manifest.json} "$dest/"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,api-config.js,site-status.js,analytics.js,manifest.json} "$dest/"
           cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
           for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"

@@ -1,5 +1,5 @@
 (function () {
-    var API = typeof TRACKER_API === "string" && TRACKER_API ? TRACKER_API : "https://noida-bus-tracker.onrender.com";
+    var API = window.NoidaApiConfig.baseUrl;
     var HISTORY_KEY = "noidaBusFeatureHistory";
     var FAVORITES_KEY = "noidaBusFavorites";
     var FAVORITE_PLACES_KEY = "noidaBusFavoritePlaces";
@@ -767,7 +767,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=36").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=39").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;
