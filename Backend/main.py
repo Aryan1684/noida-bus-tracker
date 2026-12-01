@@ -1,3 +1,5 @@
+import base64
+import json
 import math
 import os
 import re
@@ -44,6 +46,7 @@ _mobile_version_policy_lock = threading.Lock()
 _mobile_version_policy_cache = {
     "checked_at": 0.0,
     "latest_version": os.getenv("LATEST_MOBILE_APP_VERSION", "2.1.13"),
+    "legacy_notice_version": None,
     "published_sha256": "",
     "published_bytes": None,
     "minimum_version": os.getenv("MINIMUM_MOBILE_APP_VERSION", "1.0.0"),
@@ -72,6 +75,8 @@ def _release_version_policy():
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, dict):
+                legacy = payload.get("latest_version")
+                _mobile_version_policy_cache["legacy_notice_version"] = legacy if isinstance(legacy, str) and re.fullmatch(r"\d+\.\d+\.\d+", legacy) and legacy != "0.0.0" else None
                 for key in ("latest_version", "minimum_version", "message", "download_url", "published_sha256"):
                     value = payload.get("published_version", payload.get(key)) if key == "latest_version" else payload.get(key)
                     if isinstance(value, str) and value.strip():
@@ -161,7 +166,9 @@ def _get_mobile_version_policy():
             "release_ready": _release_ready(release, live),
             "configured_minimum": configured,
             "configured_targets": settings.get("android_targets", []),
-            "announced_version": announced}
+            "announced_version": announced,
+            "legacy_notice_version": release.get("legacy_notice_version"),
+            "legacy_notice_configured": bool(os.getenv("LEGACY_NOTICE_GITHUB_TOKEN", "").strip())}
 
 
 
@@ -607,6 +614,56 @@ def set_android_notice(payload: AndroidNotice, x_admin_token: str | None = Heade
         connection.close()
     refresh_maintenance_cache()
     return _get_mobile_version_policy()
+
+
+
+LEGACY_NOTICE_CONTENTS_URL = "https://api.github.com/repos/Aryan1684/noida-bus-tracker/contents/mobile/app_version.json"
+
+def _write_legacy_notice(version, message):
+    """Only update the old client's optional notice, never the APK or minimum."""
+    token = os.getenv("LEGACY_NOTICE_GITHUB_TOKEN", "").strip()
+    if not token:
+        raise HTTPException(status_code=503, detail="Legacy notices require LEGACY_NOTICE_GITHUB_TOKEN on the backend.")
+    if version and version != _verified_download_version():
+        raise HTTPException(status_code=409, detail="Release changed. Refresh before sending.")
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28"}
+    try:
+        response = requests.get(LEGACY_NOTICE_CONTENTS_URL, params={"ref": "main"},
+                                headers=headers, timeout=8, allow_redirects=False)
+        if response.status_code != 200:
+            raise ValueError("Unable to read manifest")
+        data = response.json()
+        manifest = json.loads(base64.b64decode(data["content"]))
+        if not isinstance(manifest, dict) or not isinstance(data["sha"], str):
+            raise ValueError("Invalid manifest")
+        if version:
+            live = _website_release(force=True)
+            if not live or (manifest.get("published_version"), manifest.get("published_sha256"), manifest.get("published_bytes")) != (version, live["sha256"], live["bytes"]) or live["version"] != version:
+                raise HTTPException(status_code=409, detail="APK changed or is not synchronized. No legacy notice sent.")
+        manifest["latest_version"] = version or "0.0.0"
+        manifest["message"] = (message or "A new Noida Bus Tracker update is available.").strip()[:300] if version else "Automatic optional notices disabled; use the admin-controlled update policy."
+        content = base64.b64encode((json.dumps(manifest, indent=2) + "\n").encode()).decode()
+        response = requests.put(LEGACY_NOTICE_CONTENTS_URL, headers=headers, timeout=12, allow_redirects=False,
+                                json={"message": "Admin: set legacy Android optional notice" if version else "Admin: withdraw legacy Android optional notice",
+                                      "content": content, "sha": data["sha"], "branch": "main"})
+        if response.status_code == 409:
+            raise HTTPException(status_code=409, detail="Manifest changed. Refresh before retrying.")
+        if response.status_code != 200:
+            raise ValueError("Unable to write manifest")
+    except (requests.RequestException, ValueError, TypeError, KeyError):
+        raise HTTPException(status_code=503, detail="GitHub manifest update could not be confirmed. Check repository permissions and refresh the dashboard.")
+    with _mobile_version_policy_lock:
+        _mobile_version_policy_cache["legacy_notice_version"] = version
+
+@app.post("/api/admin/android-legacy-notice")
+def set_android_legacy_notice(payload: AndroidNotice, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    _write_legacy_notice(payload.version, payload.message)
+    policy = _get_mobile_version_policy()
+    policy["legacy_notice_version"] = payload.version
+    return policy
 
 
 @app.get("/api/admin/maintenance")
