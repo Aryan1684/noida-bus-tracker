@@ -96,7 +96,7 @@ The supervised forecasting pipeline uses a 60-tree `RandomForestRegressor` to es
 | Linear-motion baseline error | 0.6753 km |
 | Relative error reduction | **20.32%** |
 
-Source: retained legacy Supabase model artifact trained on 1 December 2026 at 09:31 UTC. This historical benchmark is not a fresh evaluation of an Aiven artifact. The exact validation time span was not persisted in the model metadata, so it cannot be recovered reliably from the rolling history. With a 30–45 minute lookback and a chronological 80/20 split, the validation period may cover only roughly 6–9 minutes (illustrative, not measured; timestamps and the forecast horizon affect the actual span). This short-window result is not evidence of generalization across routes, days or traffic conditions. Fresh Aiven evaluations record mean and median error, actual validation start/end times, and sample counts in model metadata and the admin dashboard. A new measured result will replace this historical table only after its Aiven provenance is verified.
+Historical Supabase result, trained 1 December 2026 at 09:31 UTC; validation timestamps and median error were not recorded, and a verified Aiven result is not yet available. Fresh evaluations include dates, median errors and actual validation windows; see [forecast validation](docs/forecast-validation.md) for limitations.
 
 ETA is a separate deterministic estimate using distance to a likely next landmark, a 1.2 distance factor and reliable speed; it is not the Random Forest's prediction target. Median ETA error has not yet been measured against actual arrivals. Forecasts may be unreliable near turns, detours and GPS signal gaps.
 
@@ -112,39 +112,7 @@ ETA is a separate deterministic estimate using distance to a likely next landmar
 
 ### Operational monitoring
 
-Recommended Supabase alerts: database size at 350 MB / 425 MB (70% / 85% of the Free-plan 500 MB database quota); physical disk utilization at 70% / 85%; no real analytics events for 3 / 5 days; and read-only mode or failed writes. Event inactivity is a proxy, not a prediction of provider pausing. The Free-plan physical disk limit is distinct from the database quota; consult [Supabase database limits](https://supabase.com/docs/guides/platform/database-size) and [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
-
-**Supabase — read-only operator checks:**
-
-```sql
-SELECT pg_database_size(current_database()) AS database_bytes,
-       current_setting('transaction_read_only') AS read_only;
-SELECT max(event_time) AS latest_analytics_event
-FROM public.analytics_events;
-```
-
-**Aiven — read-only operator checks:**
-
-Run these against the Aiven ML database, without changing the session to read-only before checking its setting:
-
-```sql
-SELECT pg_database_size(current_database()) AS database_bytes,
-       current_setting('transaction_read_only') AS read_only;
-SELECT relname AS table_name,
-       pg_total_relation_size(relid) AS total_bytes
-FROM pg_stat_user_tables
-WHERE schemaname = 'public' AND relname IN
- ('bus_positions', 'gps_validation_log', 'ingestion_log', 'forecast_model_artifacts')
-ORDER BY total_bytes DESC;
-SELECT to_timestamp(min(event_time)) AS oldest_fix,
-       to_timestamp(max(event_time)) AS newest_fix,
-       count(*) AS retained_fixes
-FROM public.bus_positions;
-```
-
-Alert on a read-only database, stale GPS writes despite a fresh upstream feed, or oldest retained fixes substantially older than the configured rolling window. Monitor Aiven storage at 70% and 85% of its actual provisioned quota; relation size can include reclaimed pages and indexes, so check physical disk and vacuum metrics separately.
-
-Monitor externally so a paused database cannot silence the check. Use the provider dashboard for actual physical disk usage, and never create synthetic analytics events to prevent inactivity.
+[Operations guide](docs/operations.md) — Aiven and Supabase storage, retention, write freshness and database read-only checks.
 
 ## Getting started
 
@@ -198,7 +166,8 @@ See [`.env.example`](.env.example). Store production secrets in the backend host
 
 | Endpoint | Purpose |
 | :--- | :--- |
-| `GET /api/health` | Service and storage configuration health |
+| `GET /api/health` | Public service status, snapshot age and bus count |
+| `GET /api/admin/health` | Authenticated database and collector diagnostics |
 | `GET /api/livez` | Process liveness |
 | `GET /api/maintenance` | Maintenance status |
 | `GET /api/buses` | Live fleet |

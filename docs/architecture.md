@@ -69,7 +69,8 @@ See [`.env.example`](../.env.example). Store production secrets in the backend h
 
 | Endpoint | Purpose |
 | :--- | :--- |
-| `GET /api/health` | Service and storage configuration health |
+| `GET /api/health` | Public service health summary |
+| `GET /api/admin/health` | Authenticated detailed health and storage configuration |
 | `GET /api/livez` | Process liveness |
 | `GET /api/maintenance` | Maintenance status |
 | `GET /api/buses` | Live fleet |
@@ -83,10 +84,12 @@ Admin endpoints require `X-Admin-Token`. Maintenance mode blocks tracker operati
 
 ### Database verification
 
-`/api/health` reports the cutover flag, migration readiness and cached live read-only probes for both databases (provider, connectivity, check time and latest observed event timestamp). These probes are not executed for each public request. A connected database with an old latest event timestamp is not proof of fresh writes. Aiven hosts storage; Render performs computation. Supabase keeps legacy GPS tables temporarily for rollback. Compare timestamps in both databases before removing any old data.
+Authenticated `/api/admin/health` reports the cutover flag, migration readiness and cached live read-only probes for both databases (provider, connectivity, check time and latest observed event timestamp). These probes are not executed for each public request. A connected database with an old latest event timestamp is not proof of fresh writes. Aiven hosts storage; Render performs computation. Supabase keeps legacy GPS tables temporarily for rollback. Compare timestamps in both databases before removing any old data.
 
 ### Credential protection
 
 RLS and revoked client grants restrict the Data API roles; privileged Postgres connections may bypass RLS. Store `DATABASE_URL`, `ML_DATABASE_URL`, `ANALYTICS_DATABASE_URL`, and admin secrets in Render environment settings. Never ship them to a browser or APK, or commit them. The API config file is public. Use separate least-privileged backend roles where operational schema migration permits. Run the repository credential scan; it checks for credential-bearing PostgreSQL URLs and assignments, not every possible secret or obfuscation. If a credential was exposed, rotate it first, then remediate git history and deployments. Do not print secret values in scan reports.
 
 The authenticated GPS demand map suppresses cells with fewer than three distinct consenting identifiers per platform; legacy location cells also require three identifiers. Search counts are separate. See the README for both providers' read-only monitoring queries.
+
+[Operations guide](operations.md) contains the provider-specific monitoring SQL and health endpoint usage.
