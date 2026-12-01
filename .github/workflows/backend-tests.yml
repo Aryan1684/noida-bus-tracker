@@ -9,6 +9,7 @@ on:
       - "frontend/**"
       - "tests/fleet-motion.test.mjs"
       - "tests/location-demand-consent.test.mjs"
+      - "tests/beta-download.test.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
   pull_request:
@@ -19,6 +20,7 @@ on:
       - "frontend/**"
       - "tests/fleet-motion.test.mjs"
       - "tests/location-demand-consent.test.mjs"
+      - "tests/beta-download.test.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
 
@@ -48,4 +50,4 @@ jobs:
         run: for file in ../frontend/*.js ../frontend/*.mjs; do node --check "$file" || exit 1; done
 
       - name: Check electric fleet filtering and motion
-        run: node --test ../tests/fleet-motion.test.mjs ../tests/location-demand-consent.test.mjs
+        run: node --test ../tests/fleet-motion.test.mjs ../tests/location-demand-consent.test.mjs ../tests/beta-download.test.mjs
