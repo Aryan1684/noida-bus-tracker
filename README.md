@@ -16,7 +16,7 @@ Independent web and Android tracker for Noida and Greater Noida electric buses, 
 | `tests/`, `Backend/tests/` | Frontend and backend regression tests. |
 | `.github/workflows/` | Automated tests, Android build and release publishing. |
 
-PostgreSQL stores rolling GPS history, analytics and maintenance data. SQLite is explicitly enabled only for local development. The collector captures real GPS fixes independently of enrichment and maintains a configurable 30–45 minute window (45 minutes by default).
+PostgreSQL stores rolling GPS history, analytics and maintenance data. Optional separate Aiven GPS/ML and Supabase analytics connections are documented in [docs/database-migration.md](docs/database-migration.md). SQLite is explicitly enabled only for local development. The collector captures real GPS fixes independently of enrichment and maintains a configurable 30–45 minute window (45 minutes by default).
 
 ## What the ML does
 

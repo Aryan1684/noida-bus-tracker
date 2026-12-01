@@ -14,7 +14,10 @@ from sklearn.linear_model import Ridge
 
 from utils.distance import calculate_distance
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+from services.database_config import CONFIG
+from services.ml_database_migration import ensure_migrated
+
+DATABASE_URL = CONFIG["ml"]
 ALLOW_SQLITE_DEV = os.getenv("ALLOW_SQLITE_DEV", "").strip().lower() in {"1", "true", "yes"}
 SQLITE_PATH = os.getenv("PREDICTION_DB_PATH", "/tmp/noidabus_prediction_history.sqlite3")
 MAX_HISTORY = 10
@@ -36,6 +39,7 @@ def _connect():
     if DATABASE_URL:
         import psycopg
 
+        ensure_migrated()
         connection = psycopg.connect(DATABASE_URL, connect_timeout=8)
 
         if not _initialized:

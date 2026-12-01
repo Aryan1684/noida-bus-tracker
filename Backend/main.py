@@ -27,6 +27,8 @@ from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
 from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
+from services.database_config import CONFIG as DATABASE_CONFIG
+from services.ml_database_migration import migration_status
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -529,8 +531,10 @@ async def api_health():
         and snapshot["snapshot_age_seconds"] <= stale_after
     )
     collector_healthy = collector_running()
+    migration = migration_status()
+    storage_ready = not DATABASE_CONFIG["cutover"] or migration["state"] == "ready"
     return {
-        "status": "ok" if data_healthy and collector_healthy else "degraded",
+        "status": "ok" if data_healthy and collector_healthy and storage_ready else "degraded",
         "data_source": "MARGDARSHI",
         "snapshot_state": snapshot["state"],
         "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
@@ -538,7 +542,11 @@ async def api_health():
         "last_feed_check_at": snapshot["last_feed_check_at"],
         "max_snapshot_age_seconds": snapshot["max_age_seconds"],
         "stale_after_seconds": stale_after,
-        "database_configured": bool(os.getenv("DATABASE_URL")),
+        "database_configured": bool(ANALYTICS_DATABASE_URL and DATABASE_CONFIG["ml"]),
+        "analytics_database_configured": bool(ANALYTICS_DATABASE_URL),
+        "ml_database_configured": bool(DATABASE_CONFIG["ml"]),
+        "ml_database_cutover": DATABASE_CONFIG["cutover"],
+        "ml_migration_state": migration["state"],
         "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
@@ -788,6 +796,13 @@ def admin_train_forecast_model(x_admin_token: str | None = Header(default=None))
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return train_forecast_model(force=True)
+
+
+@app.get("/api/admin/database-migration")
+def admin_database_migration(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return migration_status()
 
 
 @app.get("/api/admin/ingestion")
