@@ -150,7 +150,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin main
             # Backend-only changes need not cancel a valid app build.
-            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css frontend/fleet-\*.mjs frontend/coach-model.mjs frontend/fleet-routes.js frontend/api-config.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg .github/workflows/mobile-build.yml; then
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css 'frontend/fleet-*.mjs' frontend/coach-model.mjs frontend/fleet-routes.js frontend/api-config.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg .github/workflows/mobile-build.yml; then
               echo "App or web inputs changed; the newer build must publish instead."
               exit 0
             fi

@@ -141,7 +141,7 @@ def _get_mobile_version_policy():
     minimum = release["minimum_version"]
     configured = settings.get("android_minimum")
     # Do not escalate an existing floor to an APK the website cannot currently serve.
-    if configured and live and _version_tuple(configured) <= _version_tuple(live["version"]) and _version_tuple(configured) > _version_tuple(minimum):
+    if configured and _version_tuple(configured) > _version_tuple(minimum) and (not live or _version_tuple(configured) <= _version_tuple(live["version"])):
         minimum = configured
     target_version = settings.get("android_target_version")
     targets = settings.get("android_targets", [])
@@ -521,7 +521,8 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 
 @app.get("/api/maintenance")
 def public_maintenance_status():
-    return read_maintenance_settings()
+    settings = read_maintenance_settings()
+    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at")}
 
 
 class AndroidMinimum(BaseModel):
