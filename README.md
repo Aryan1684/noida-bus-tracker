@@ -2,7 +2,7 @@
 
 **Track electric buses across Noida and Greater Noida — on the web or Android.**
 
-Noida Bus Tracker is an independent public transport tracking platform that brings live GPS locations, nearby bus discovery, fleet maps and experimental arrival estimates into one place. It also covers Noida electric buses serving destinations outside the city.
+Noida Bus Tracker is an independent electric bus tracker that brings live GPS locations, nearby bus discovery, fleet maps and experimental arrival estimates into one place. It also covers Noida electric buses serving destinations outside the city.
 
 [**Live website**](https://noidabus.netlify.app/) · [**Download Android beta**](https://noidabus.netlify.app/downloads/noida-bus-tracker.apk) · [Data sources](https://noidabus.netlify.app/data-sources.html) · [Release manifest](https://noidabus.netlify.app/downloads/android.json)
 
@@ -10,18 +10,18 @@ Noida Bus Tracker is an independent public transport tracking platform that brin
 
 | Metric | Milestone |
 | :--- | :--- |
-| Unique visitors | **600+** |
-| Daily users on busier days | **Approximately 50–100** |
+| Tracked visitor identifiers | **700+** |
+| Daily visitor identifiers (24–30 Nov 2026) | **22–76** |
 | Platforms | Web and Android |
 | Android release | Public beta |
 
-Analytics snapshot (1 December 2026): 746 distinct tracked visitor identifiers overall; 66 and 76 on 30 and 29 November respectively. The seven completed days from 24–30 November ranged from 22 to 76 daily identifiers. The busy-day range is an approximate adoption estimate, not a measured daily average or a count of verified individual people.
+Analytics snapshot, 1 December 2026: 746 distinct tracked visitor identifiers overall; 22–76 per completed calendar day (IST) from 24–30 November 2026. Identifiers are pseudonymous browser/app identifiers, not verified individual people.
 
 ## Features
 
 - **Nearby buses:** Discover electric buses around your location and see their distance, speed and GPS freshness.
 - **Fleet Map:** Explore the fleet on an interactive map with direction indicators and route context.
-- **Movement intelligence:** View recent genuine GPS fixes, speed history and experimental three-minute position forecasts.
+- **Live movement:** View recent genuine GPS fixes, speed history and experimental three-minute position forecasts.
 - **Estimated arrival times:** See an approximate ETA to a likely next landmark when reliable movement and route evidence is available.
 - **Android beta:** Track buses from a dedicated Flutter application with shared Fleet Map assets and direct APK downloads.
 - **Admin dashboard:** Monitor web and app analytics, GPS ingestion, model validation, maintenance and Android update controls.
@@ -34,7 +34,7 @@ Analytics snapshot (1 December 2026): 746 distinct tracked visitor identifiers o
 | Mobile | Flutter, Dart |
 | Backend | Python, FastAPI |
 | Machine learning | scikit-learn, Random Forest |
-| GPS and ML persistence | Aiven PostgreSQL |
+| GPS and ML persistence | PostgreSQL (Aiven supported via optional cutover) |
 | Analytics and maintenance | Supabase PostgreSQL |
 | Deployment | Netlify, Render |
 | CI and Android releases | GitHub Actions |
@@ -48,17 +48,17 @@ flowchart TD
     M["Android / Flutter"] --> R
     G["MARGDARSHI GPS feed"] --> R
     R --> S["Supabase / Analytics and maintenance"]
-    R --> A["Aiven / GPS history and ML artifacts"]
+    R --> A["Aiven / GPS history and ML artifacts (conditional)"]
     R --> F["Web3Forms / Feedback and reports"]
 ```
 
-With the ML database cutover enabled, the platform separates user analytics from GPS and model storage:
+**Production status (1 December 2026):** Render hosts the API and the Supabase analytics database is active. The production Aiven cutover and migration readiness could not be verified from the live health endpoint. Aiven is supported by the repository, but is not confirmed as the active GPS/ML store. The diagram shows the intended split when cutover is enabled. With `ML_DATABASE_CUTOVER=0`, GPS/ML storage uses the legacy PostgreSQL connection; with `ML_DATABASE_CUTOVER=1`, it uses Aiven after successful migration.
 
 | Component | Responsibility |
 | :--- | :--- |
 | Render | API, GPS polling, in-memory snapshots, route inference, ETA, model training and inference |
 | Supabase | `analytics_events` and `maintenance_settings`; original operational tables retained for rollback |
-| Aiven | `bus_positions`, `gps_validation_log`, `ingestion_log`, `forecast_model_artifacts` |
+| Aiven (after cutover) | `bus_positions`, `gps_validation_log`, `ingestion_log`, `forecast_model_artifacts` |
 | Web3Forms | Feedback and report contents; Supabase records related analytics events |
 
 The GPS collector preserves a configurable rolling 30–45 minute history (45 minutes by default). [Database migration and rollback guide](docs/database-migration.md).
@@ -82,7 +82,7 @@ The supervised forecasting pipeline uses a 60-tree `RandomForestRegressor` to es
 | Linear-motion baseline error | 0.6753 km |
 | Relative error reduction | **20.32%** |
 
-Source: retained legacy Supabase model artifact trained on 1 December 2026 at 09:31 UTC. This historical benchmark is not a fresh evaluation of the current Aiven artifact.
+Source: retained legacy Supabase model artifact trained on 1 December 2026 at 09:31 UTC. This historical benchmark is not a fresh evaluation of an Aiven artifact. The exact validation time span was not persisted in the model metadata, so it cannot be recovered reliably from the rolling history. With a 30–45 minute lookback and a chronological 80/20 split, the validation period may cover only roughly 6–9 minutes (illustrative, not measured; timestamps and the forecast horizon affect the actual span). This short-window result is not evidence of generalization across routes, days or traffic conditions. A longer independent evaluation with recorded validation start/end times is needed.
 
 ETA is a separate deterministic estimate using distance to a likely next landmark, a 1.2 distance factor and reliable speed; it is not the Random Forest's prediction target. Median ETA error has not yet been measured against actual arrivals. Forecasts may be unreliable near turns, detours and GPS signal gaps.
 
@@ -218,7 +218,7 @@ CI checks JavaScript syntax, unit tests, Flutter analysis and Android builds. Li
 
 ## Privacy & disclaimer
 
-General usage analytics is enabled. Optional GPS-area sharing is initially off; when explicitly enabled, user-initiated location requests share a broad approximately 5 km area and a pseudonymous visitor identifier for separate web/app demand maps. Search destinations are counted separately. Legacy approximate-location aggregates retain a three-identifier minimum; current broad-area demand counts may include one. Automatic IP geolocation has been removed.
+General usage analytics is enabled. Optional GPS-area sharing is initially off; when explicitly enabled, user-initiated location requests share a broad approximately 5 km area and a pseudonymous visitor identifier for separate web/app demand maps. Search destinations are counted separately. Legacy approximate-location aggregates retain a three-identifier minimum; the authenticated admin map currently includes broad GPS demand cells with one identifier, separately for web and app. Before sharing such a map beyond authorized administration, suppress cells with fewer than three distinct identifiers at the API level and reassess privacy risks. Automatic IP geolocation has been removed.
 
 [Privacy notice](https://noidabus.netlify.app/privacy.html) · [Data sources and limitations](https://noidabus.netlify.app/data-sources.html)
 
