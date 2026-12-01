@@ -531,8 +531,10 @@ async def api_health():
         and snapshot["snapshot_age_seconds"] <= stale_after
     )
     collector_healthy = collector_running()
+    migration = migration_status()
+    storage_ready = not DATABASE_CONFIG["cutover"] or migration["state"] == "ready"
     return {
-        "status": "ok" if data_healthy and collector_healthy else "degraded",
+        "status": "ok" if data_healthy and collector_healthy and storage_ready else "degraded",
         "data_source": "MARGDARSHI",
         "snapshot_state": snapshot["state"],
         "snapshot_age_seconds": snapshot["snapshot_age_seconds"],
@@ -544,7 +546,7 @@ async def api_health():
         "analytics_database_configured": bool(ANALYTICS_DATABASE_URL),
         "ml_database_configured": bool(DATABASE_CONFIG["ml"]),
         "ml_database_cutover": DATABASE_CONFIG["cutover"],
-        "ml_migration_state": migration_status()["state"],
+        "ml_migration_state": migration["state"],
         "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),

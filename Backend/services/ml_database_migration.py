@@ -65,7 +65,7 @@ _last_attempt = 0.0
 _status = {"state": "pending" if CONFIG["cutover"] else "legacy", "tables": {}}
 
 def migration_status():
-    return {"state": _status["state"], "tables": dict(_status.get("tables", {}))}
+    return {"state": _status["state"], "tables": dict(_status.get("tables", {})), "error": _status.get("error")}
 
 def _digest_rows(cursor, sql):
     cursor.execute(sql)
@@ -133,6 +133,8 @@ def migrate(source_url, target_url):
                             max_id = dst.fetchone()[0]
                             dst.execute("SELECT setval(pg_get_serial_sequence(%s, 'id'), %s, %s)",
                                         (f"public.{table}", max_id or 1, max_id is not None))
+            dst.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON public.bus_positions(bus_id, event_time DESC)")
+            dst.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON public.bus_positions(event_time)")
             dst.execute("INSERT INTO public.tracker_ml_migration (name) VALUES (%s)", (MARKER,))
         # Context commits all tables and marker together; exceptions roll back.
     return counts
