@@ -26,6 +26,20 @@ Analytics snapshot, 1 December 2026: 746 distinct tracked visitor identifiers ov
 - **Android beta:** Track buses from a dedicated Flutter application with shared Fleet Map assets and direct APK downloads.
 - **Admin dashboard:** Monitor web and app analytics, GPS ingestion, model validation, maintenance and Android update controls.
 
+## Screenshots
+
+<!-- public-site-screenshots -->
+
+Desktop and mobile views captured from the public website by CI, without requesting device location.
+
+### Desktop view
+
+![Desktop tracker](docs/screenshots/desktop.png)
+
+### Mobile view
+
+<img src="docs/screenshots/mobile.png" alt="Mobile tracker" width="390">
+
 ## Technology stack
 
 | Layer | Technology |
