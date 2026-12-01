@@ -89,7 +89,11 @@ def _run_forecast_training():
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
             from services.database_config import CONFIG
-            needs_aiven_evaluation = CONFIG["cutover"] and not status.get("last_evaluation") and status.get("status") != "storage_unavailable"
+            from services.database_health import storage_provider
+            evaluation = status.get("last_evaluation") or {}
+            needs_aiven_evaluation = (CONFIG["cutover"] and storage_provider(CONFIG["ml"]) == "aiven"
+                                      and evaluation.get("provider") != "aiven"
+                                      and status.get("status") != "storage_unavailable")
             if needs_aiven_evaluation or not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):
                 result = train_forecast_model(force=needs_aiven_evaluation)
                 print(f"Forecast training attempt: {result.get('status')}", flush=True)

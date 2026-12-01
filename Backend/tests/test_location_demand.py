@@ -13,8 +13,21 @@ class DemandTests(unittest.TestCase):
             event("android", "a"), event("web", "c", "location_shared"),
             event("web", None),
         ])
-        self.assertEqual(result["web"][0]["shares"], 2)
-        self.assertEqual(result["app"][0]["shares"], 1)
+        self.assertEqual(result["web"], [])
+        self.assertEqual(result["app"], [])
+
+    def test_three_distinct_identifiers_per_cell_and_platform(self):
+        def row(source, visitor, lat=28.55):
+            return dict(event_name="location_demand", source=source, visitor_id=visitor, coarse_lat=lat, coarse_lon=77.35)
+        result = demand_cells_by_platform([
+            row("web","a"), row("web","b"), row("web","c"), row("web","a"),
+            row("android","a"), row("ios","a"), row("installed_app","b"),
+            row("web","d",28.60), row("web","e",28.60),
+        ])
+        self.assertEqual(result["web"], [{"latitude":28.55,"longitude":77.35,"shares":3}])
+        self.assertEqual(result["app"], [])
+        result = demand_cells_by_platform([row("android","a"),row("ios","b"),row("installed_app","c")])
+        self.assertEqual(result["app"][0]["shares"],3)
 
     @patch("services.analytics_service._write_event", return_value=True)
     def test_coarse_only(self, write):
