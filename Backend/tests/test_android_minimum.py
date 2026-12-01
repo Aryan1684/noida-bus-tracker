@@ -48,3 +48,41 @@ class AndroidMinimumTest(unittest.TestCase):
         release={"latest_version":"2.1.13","published_sha256":"a"*64,"published_bytes":123}
         self.assertFalse(main._release_ready(release,{"version":"2.1.11","sha256":"a"*64,"bytes":123}))
         self.assertTrue(main._release_ready(release,{"version":"2.1.13","sha256":"a"*64,"bytes":123}))
+
+    def test_legacy_notice_updates_manifest_only_and_requires_admin(self):
+        import base64
+        import json
+        from unittest.mock import Mock
+        manifest = {"latest_version":"0.0.0","published_version":"2.1.14",
+                    "minimum_version":"2.0.2","published_sha256":"a"*64,
+                    "published_bytes":123,"download_url":main.WEBSITE_ANDROID_APK,
+                    "message":"Disabled"}
+        read = Mock(status_code=200)
+        read.json.return_value = {"sha":"old-sha","content":base64.b64encode(json.dumps(manifest).encode()).decode()}
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(main.os.environ, {"LEGACY_NOTICE_GITHUB_TOKEN":"test-token"}))
+            stack.enter_context(patch.object(main,"verify_admin_token",side_effect=lambda token: token=="admin"))
+            stack.enter_context(patch.object(main,"_verified_download_version",return_value="2.1.14"))
+            stack.enter_context(patch.object(main,"_website_release",return_value={"version":"2.1.14","sha256":"a"*64,"bytes":123}))
+            stack.enter_context(patch.object(main,"_get_mobile_version_policy",return_value={}))
+            stack.enter_context(patch.object(main,"_mobile_version_policy_cache",new={}))
+            stack.enter_context(patch.object(main.requests,"get",return_value=read))
+            put = stack.enter_context(patch.object(main.requests,"put",return_value=Mock(status_code=200)))
+            with self.assertRaises(HTTPException) as denied:
+                main.set_android_legacy_notice(main.AndroidNotice(version="2.1.14"),"guest")
+            self.assertEqual(denied.exception.status_code,401)
+            put.assert_not_called()
+            main.set_android_legacy_notice(main.AndroidNotice(version="2.1.14",message="Update available"),"admin")
+            body=put.call_args.kwargs["json"]
+            self.assertEqual(body["sha"],"old-sha")
+            updated=json.loads(base64.b64decode(body["content"]))
+            self.assertEqual(updated,{**manifest,"latest_version":"2.1.14","message":"Update available"})
+            main.set_android_legacy_notice(main.AndroidNotice(version=None),"admin")
+            cleared=json.loads(base64.b64decode(put.call_args.kwargs["json"]["content"]))
+            self.assertEqual(cleared["latest_version"],"0.0.0")
+            self.assertEqual(cleared["minimum_version"],manifest["minimum_version"])
+            self.assertEqual(cleared["published_version"],manifest["published_version"])
+            put.reset_mock()
+            with self.assertRaises(HTTPException):
+                main.set_android_legacy_notice(main.AndroidNotice(version="2.1.15"),"admin")
+            put.assert_not_called()
