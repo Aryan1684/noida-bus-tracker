@@ -1,7 +1,7 @@
 {
-  "latest_version": "0.0.0",
+  "latest_version": "2.1.14",
   "minimum_version": "2.0.2",
-  "message": "Automatic optional notices disabled; use the admin-controlled update policy.",
+  "message": "A new Noida Bus Tracker update is available.",
   "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
   "published_version": "2.1.14",
   "published_sha256": "9e1595357b2899dbba6e7908e16fd35f7b12aa7972a574c6f7a67974d491e5b5",
