@@ -10,6 +10,16 @@ Independent tracker for electric buses across Noida and Greater Noida, on the we
 
 Nearby electric buses, interactive Fleet Map, genuine recent speed readings, experimental three-minute position forecasts, Flutter Android beta and an admin dashboard. See the [live tracker](https://noidabus.netlify.app/) for the actual interface. Actual desktop/mobile screenshots can be captured by the [public-site screenshot workflow](.github/workflows/site-screenshots.yml); no fabricated screenshots are included.
 
+## Screenshots
+
+<!-- public-site-screenshots -->
+
+Desktop and mobile views captured from the public website by CI, without requesting device location.
+
+![Desktop tracker](docs/screenshots/desktop.png)
+
+![Mobile tracker](docs/screenshots/mobile.png)
+
 ## Architecture
 
 ```mermaid
