@@ -12,7 +12,9 @@ from services.table_security import secure_tracker_table
 
 INDIA_TIMEZONE = timezone(timedelta(hours=5, minutes=30))
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+from services.database_config import CONFIG
+
+DATABASE_URL = CONFIG["analytics"]
 SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite3")
 
 ALLOWED_EVENTS = {
