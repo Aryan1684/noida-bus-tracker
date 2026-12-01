@@ -477,10 +477,11 @@ def demand_cells_by_platform(rows):
         if platform is None:
             continue
         cell = (float(row["coarse_lat"]), float(row["coarse_lon"]))
-        groups[platform][cell].add((source, row["visitor_id"]))
+        groups[platform][cell].add(row["visitor_id"])
     return {platform: [
         {"latitude": lat, "longitude": lon, "shares": len(visitors)}
         for (lat, lon), visitors in sorted(cells.items(), key=lambda item: (-len(item[1]), item[0]))
+        if len(visitors) >= 3
     ] for platform, cells in groups.items()}
 
 

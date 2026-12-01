@@ -6,6 +6,20 @@ Noida Bus Tracker is an independent electric bus tracker that brings live GPS lo
 
 [**Live website**](https://noidabus.netlify.app/) · [**Download Android beta**](https://noidabus.netlify.app/downloads/noida-bus-tracker.apk) · [Data sources](https://noidabus.netlify.app/data-sources.html) · [Release manifest](https://noidabus.netlify.app/downloads/android.json)
 
+## Screenshots
+
+<!-- public-site-screenshots -->
+
+Desktop and mobile views captured from the public website by CI, without requesting device location.
+
+### Desktop view
+
+![Desktop tracker](docs/screenshots/desktop.png)
+
+### Mobile view
+
+<img src="docs/screenshots/mobile.png" alt="Mobile tracker" width="390">
+
 ## Community & adoption
 
 | Metric | Milestone |
@@ -25,20 +39,6 @@ Analytics snapshot, 1 December 2026: 746 distinct tracked visitor identifiers ov
 - **Estimated arrival times:** See an approximate ETA to a likely next landmark when reliable movement and route evidence is available.
 - **Android beta:** Track buses from a dedicated Flutter application with shared Fleet Map assets and direct APK downloads.
 - **Admin dashboard:** Monitor web and app analytics, GPS ingestion, model validation, maintenance and Android update controls.
-
-## Screenshots
-
-<!-- public-site-screenshots -->
-
-Desktop and mobile views captured from the public website by CI, without requesting device location.
-
-### Desktop view
-
-![Desktop tracker](docs/screenshots/desktop.png)
-
-### Mobile view
-
-<img src="docs/screenshots/mobile.png" alt="Mobile tracker" width="390">
 
 ## Technology stack
 
@@ -66,7 +66,7 @@ flowchart TD
     R --> F["Web3Forms / Feedback and reports"]
 ```
 
-**Production status (1 December 2026):** Aiven is the configured production PostgreSQL database for GPS history and ML artifacts, while Supabase handles analytics and maintenance. The production health response supplied by the operator reported `ml_database_cutover=true`, `ml_migration_state=ready` and `status=ok`, confirming the reported successful cutover. A read-only Supabase check also showed legacy GPS writes had stopped while analytics continued. Render performs GPS processing, model training and inference; Aiven provides persistent storage. The original Supabase operational tables are retained for rollback. Ongoing Aiven writes and current connectivity require separate live verification.
+GPS history and model artifacts are stored in Aiven; analytics and maintenance are in Supabase. [Live service health](https://noida-bus-tracker.onrender.com/api/health).
 
 | Component | Responsibility |
 | :--- | :--- |
@@ -86,7 +86,7 @@ The supervised forecasting pipeline uses a 60-tree `RandomForestRegressor` to es
 - **Validation:** chronological split with training targets before an approximately 80% time cutoff and validation origins at or after it.
 - **Promotion:** mean Euclidean position error must be at least 3% lower than a linear-motion baseline.
 
-### Recorded validation benchmark
+### Historical validation benchmark (legacy Supabase artifact)
 
 | Metric | Result |
 | :--- | ---: |
@@ -114,7 +114,7 @@ ETA is a separate deterministic estimate using distance to a likely next landmar
 
 Recommended Supabase alerts: database size at 350 MB / 425 MB (70% / 85% of the Free-plan 500 MB database quota); physical disk utilization at 70% / 85%; no real analytics events for 3 / 5 days; and read-only mode or failed writes. Event inactivity is a proxy, not a prediction of provider pausing. The Free-plan physical disk limit is distinct from the database quota; consult [Supabase database limits](https://supabase.com/docs/guides/platform/database-size) and [project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
 
-Read-only operator checks:
+**Supabase — read-only operator checks:**
 
 ```sql
 SELECT pg_database_size(current_database()) AS database_bytes,
@@ -122,6 +122,27 @@ SELECT pg_database_size(current_database()) AS database_bytes,
 SELECT max(event_time) AS latest_analytics_event
 FROM public.analytics_events;
 ```
+
+**Aiven — read-only operator checks:**
+
+Run these against the Aiven ML database, without changing the session to read-only before checking its setting:
+
+```sql
+SELECT pg_database_size(current_database()) AS database_bytes,
+       current_setting('transaction_read_only') AS read_only;
+SELECT relname AS table_name,
+       pg_total_relation_size(relid) AS total_bytes
+FROM pg_stat_user_tables
+WHERE schemaname = 'public' AND relname IN
+ ('bus_positions', 'gps_validation_log', 'ingestion_log', 'forecast_model_artifacts')
+ORDER BY total_bytes DESC;
+SELECT to_timestamp(min(event_time)) AS oldest_fix,
+       to_timestamp(max(event_time)) AS newest_fix,
+       count(*) AS retained_fixes
+FROM public.bus_positions;
+```
+
+Alert on a read-only database, stale GPS writes despite a fresh upstream feed, or oldest retained fixes substantially older than the configured rolling window. Monitor Aiven storage at 70% and 85% of its actual provisioned quota; relation size can include reclaimed pages and indexes, so check physical disk and vacuum metrics separately.
 
 Monitor externally so a paused database cannot silence the check. Use the provider dashboard for actual physical disk usage, and never create synthetic analytics events to prevent inactivity.
 
@@ -163,7 +184,7 @@ See [`.env.example`](.env.example). Store production secrets in the backend host
 | `DATABASE_URL` | Legacy PostgreSQL connection / rollback source |
 | `ANALYTICS_DATABASE_URL` | Supabase analytics and maintenance |
 | `ML_DATABASE_URL` | Aiven PostgreSQL connection (TLS) |
-| `ML_DATABASE_CUTOVER` | `1` enables Aiven GPS/ML storage (production cutover enabled in the reported health response) |
+| `ML_DATABASE_CUTOVER` | `1` enables Aiven GPS/ML storage |
 | `ML_MIGRATION_SOURCE_URL` | Optional original GPS/ML migration source |
 | `ADMIN_TOKEN` | Backend admin authentication |
 | `MAPTILER_API_KEY` | Map and location search provider |
@@ -232,7 +253,7 @@ CI checks JavaScript syntax, unit tests, Flutter analysis and Android builds. Li
 
 ## Privacy & disclaimer
 
-General usage analytics is enabled. Optional GPS-area sharing is initially off; when explicitly enabled, user-initiated location requests share a broad approximately 5 km area and a pseudonymous visitor identifier for separate web/app demand maps. Search destinations are counted separately. Legacy approximate-location aggregates retain a three-identifier minimum; the authenticated admin map currently includes broad GPS demand cells with one identifier, separately for web and app. Before sharing such a map beyond authorized administration, suppress cells with fewer than three distinct identifiers at the API level and reassess privacy risks. Automatic IP geolocation has been removed.
+General usage analytics is enabled. Optional GPS-area sharing is initially off; when explicitly enabled, user-initiated location requests share a broad approximately 5 km area and a pseudonymous visitor identifier for separate web/app demand maps. Search destinations are counted separately. The API suppresses GPS-demand map cells with fewer than three distinct consenting identifiers per platform, and legacy approximate-location cells with fewer than three identifiers. Search-destination counts are separate and are not GPS-location shares. Automatic IP geolocation has been removed.
 
 [Privacy notice](https://noidabus.netlify.app/privacy.html) · [Data sources and limitations](https://noidabus.netlify.app/data-sources.html)
 

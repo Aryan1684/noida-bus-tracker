@@ -35,6 +35,13 @@ jobs:
           cp screenshots/{desktop,mobile}.png docs/screenshots/
           python3 - <<'PY'
           from pathlib import Path
+          p=Path('README.md')
+          s=p.read_text()
+          s=s.replace('Desktop and mobile views captured from the public website by CI, without requesting device location.', 'Live Fleet Map on desktop and mobile, captured with visible real bus markers and without requesting device location.')
+          p.write_text(s)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
           p=Path("README.md")
           s=p.read_text()
           marker="<!-- public-site-screenshots -->"

@@ -179,7 +179,7 @@ function demandMap(cells, mode = "legacy") {
         const lat = Number(x.latitude);
         const lon = Number(x.longitude);
         const shares = Number(x.shares);
-        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= (mode === "legacy" ? 3 : 1);
+        return Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(shares) && shares >= (mode.startsWith("search_") ? 1 : 3);
     });
     const metric = mode.startsWith("search_") ? "selected place searches" : "unique consenting identifiers";
     const maxShares = Math.max(1, ...valid.map(x => Number(x.shares)));
@@ -225,7 +225,7 @@ function demandMap(cells, mode = "legacy") {
         map.fitBounds(points, { padding: [20, 20], maxZoom: 13 });
         if (summary) summary.textContent = valid.length + " areas shown · " + metric + " in selected reporting window.";
     } else if (summary) {
-        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : (mode.startsWith("search_") ? "No selected search areas in this reporting window yet." : "No consented GPS demand in this reporting window yet.");
+        summary.textContent = mode === "legacy" ? "No area has reached 3 consented shares." : (mode.startsWith("search_") ? "No selected search areas in this reporting window yet." : "No GPS demand cell has reached 3 distinct consented identifiers in this reporting window.");
     }
     window.setTimeout(() => map && map.invalidateSize(), 100);
 }
