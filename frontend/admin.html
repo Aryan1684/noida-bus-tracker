@@ -30,9 +30,16 @@
 <section id="dash" hidden>
   <section class="panel" aria-labelledby="androidPolicyHeading">
     <h2 id="androidPolicyHeading">Android update notices</h2>
-    <p>Require an update below a minimum, or target individual installed versions. Other outdated versions keep the optional reminder. Exact targeting is supported from Android 2.0.2.</p>
+    <p>APK publication does not send a notification. Optional announcements and mandatory update rules are independent. Both require a synchronized website APK before changing.</p>
+    <div class="cards fleet"><div><span>GitHub release</span><b id="androidPublished">—</b></div><div><span>Website APK</span><b id="androidWebsite">—</b></div><div><span>Announced version</span><b id="androidAnnounced">None</b></div></div>
+    <p id="androidReleaseState" role="status"></p>
+    <label for="androidNoticeMessage">Optional notification message</label>
+    <textarea id="androidNoticeMessage" rows="2" maxlength="300" placeholder="A new Noida Bus Tracker update is available."></textarea>
+    <div class="maintenance-actions"><button type="button" id="androidSendNotice" disabled>Send notification</button><button type="button" id="androidClearNotice" class="secondary">Withdraw notification</button></div>
+    <p id="androidNoticeStatus" role="status"></p>
+    <h3>Mandatory minimum version</h3>
     <form id="androidVersionForm" class="login-row">
-      <label>Minimum version <input id="androidVersion" required placeholder="1.9.0" maxlength="20"></label>
+      <label>Minimum version <input id="androidVersion" placeholder="1.9.0" maxlength="20"></label>
       <label>Also require these installed versions <input id="androidTargets" placeholder="Comma-separated x.y.z versions" maxlength="1800"></label>
       <button type="submit">Save update rules</button>
       <button type="button" id="androidDefault">Reset both rules</button>
@@ -235,6 +242,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="api-config.js?v=1"></script>
-<script src="admin.js?v=20"></script>
+<script src="admin.js?v=21"></script>
 </body>
 </html>

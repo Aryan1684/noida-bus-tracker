@@ -295,19 +295,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Future<void> _checkForUpdate() async {
   try {
     final info = await PackageInfo.fromPlatform();
-    final manifestUri = Uri.parse('https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/main/mobile/app_version.json?ts=${DateTime.now().millisecondsSinceEpoch}');
-    final response = await http.get(manifestUri, headers: const {'Cache-Control': 'no-cache'}).timeout(const Duration(seconds: 8));
+    final manifestUri = Uri.parse('$api/api/android-version?ts=${DateTime.now().millisecondsSinceEpoch}');
+    final response = await http.get(manifestUri, headers: {'Cache-Control': 'no-cache','X-App-Version':info.version}).timeout(const Duration(seconds: 8));
     if (response.statusCode != 200) return;
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) return;
 
     final data = decoded;
-    final latest = data['latest_version']?.toString() ?? info.version;
-    final optionalUpdate = _isVersionNewer(latest, info.version);
-    if (!optionalUpdate) return;
+    final latest = data['notice_version']?.toString();
+    if (latest == null || !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(latest) || !_isVersionNewer(latest, info.version)) return;
+    final prefs = await SharedPreferences.getInstance();
+    final noticeKey = 'android_optional_notice_seen_$latest';
+    if (prefs.getBool(noticeKey) == true || !mounted) return;
+    await prefs.setBool(noticeKey, true);
     if (!mounted) return;
 
-    final message = data['message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
+    final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = data['download_url']?.toString() ?? '';
     final updateUri = Uri.tryParse(rawUrl);
     final validUpdateUri = updateUri != null &&

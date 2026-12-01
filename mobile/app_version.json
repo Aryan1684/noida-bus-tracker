@@ -1,6 +1,9 @@
 {
-  "latest_version": "2.1.13",
+  "latest_version": "0.0.0",
   "minimum_version": "2.0.2",
-  "message": "Public Android beta: animated transit loading, background GPS history and progressive predictions.",
-  "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk"
+  "message": "Automatic optional notices disabled; use the admin-controlled update policy.",
+  "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
+  "published_version": "2.1.13",
+  "published_sha256": "7a31bc8fbad9f974942ad67e7d4f53ec49aa81ef9ff37256844e8c184b794d7c",
+  "published_bytes": 55211362
 }

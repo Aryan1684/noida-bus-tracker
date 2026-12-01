@@ -633,6 +633,35 @@ function maintenanceDurationMinutes() {
     return Math.floor(hours * 60 + minutes);
 }
 
+let currentAndroidPolicy = null;
+function renderAndroidPolicy(policy) {
+    currentAndroidPolicy = policy;
+    document.getElementById("androidPublished").textContent = policy.published_version || "Unknown";
+    document.getElementById("androidWebsite").textContent = policy.website_version || "Unavailable";
+    document.getElementById("androidAnnounced").textContent = policy.announced_version || "None";
+    document.getElementById("androidReleaseState").textContent = policy.release_ready ? "Website APK synchronized. Choose whether to announce this release." : "Waiting for Netlify to serve the matching APK. No new announcement or mandatory rule can be sent.";
+    const send = document.getElementById("androidSendNotice");
+    send.disabled = !policy.release_ready || policy.announced_version === policy.website_version;
+    send.textContent = policy.website_version ? "Send notification for v" + policy.website_version : "Send notification";
+    document.getElementById("androidClearNotice").disabled = !policy.announced_version;
+}
+async function sendAndroidNotice(clear) {
+    const status = document.getElementById("androidNoticeStatus");
+    const version = clear ? null : currentAndroidPolicy?.website_version;
+    if (!clear && (!version || !currentAndroidPolicy?.release_ready)) return;
+    const buttons = [document.getElementById("androidSendNotice"),document.getElementById("androidClearNotice")];
+    buttons.forEach(b=>b.disabled=true);
+    try {
+        const response = await fetch(API + "/api/admin/android-notice",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({version,message:document.getElementById("androidNoticeMessage").value.trim()})});
+        const data = await response.json();
+        if(!response.ok)throw new Error(data.detail || "Update notice failed");
+        renderAndroidPolicy(data);
+        status.textContent=clear ? "Optional announcement withdrawn." : "Optional announcement enabled for v" + version + ". Users see it in the updated app on next launch; minimum unchanged.";
+    } catch(error) { status.textContent=error.message; if(currentAndroidPolicy)renderAndroidPolicy(currentAndroidPolicy); }
+}
+document.getElementById("androidSendNotice").onclick=()=>sendAndroidNotice(false);
+document.getElementById("androidClearNotice").onclick=()=>sendAndroidNotice(true);
+
 async function androidVersionPolicy(save, version) {
     const form = document.getElementById("androidVersionForm");
     const input = document.getElementById("androidVersion");
@@ -643,16 +672,17 @@ async function androidVersionPolicy(save, version) {
         if (save) {
             const response = await fetch(API + "/api/admin/android-version", {
                 method: "POST", headers: {...auth(), "Content-Type": "application/json"},
-                body: JSON.stringify({minimum_version: version, required_versions: version === null ? [] : document.getElementById("androidTargets").value.split(",").map(v => v.trim()).filter(Boolean)})
+                body: JSON.stringify({minimum_version: version, required_versions: document.getElementById("androidTargets").value.split(",").map(v => v.trim()).filter(Boolean)})
             });
             policy = await response.json();
             if (!response.ok) throw new Error(typeof policy.detail === "string" ? policy.detail : "Enter a version such as 1.9.0.");
         } else {
             policy = await request("/api/admin/android-version");
         }
-        input.value = policy.minimum_version;
-        document.getElementById("androidTargets").value = (policy.required_versions || []).join(", ");
-        status.textContent = "Required: " + policy.minimum_version + " or later · Latest: " + policy.latest_version;
+        renderAndroidPolicy(policy);
+        input.value = policy.configured_minimum || "";
+        document.getElementById("androidTargets").value = (policy.configured_targets || []).join(", ");
+        status.textContent = "Effective minimum: " + policy.minimum_version + " · Target update: " + (policy.target_version || "not set") + " · APK publication never changes these rules.";
     } catch (error) {
         status.textContent = error.message;
     } finally {
@@ -661,9 +691,9 @@ async function androidVersionPolicy(save, version) {
 }
 document.getElementById("androidVersionForm").onsubmit = event => {
     event.preventDefault();
-    androidVersionPolicy(true, document.getElementById("androidVersion").value.trim());
+    androidVersionPolicy(true, document.getElementById("androidVersion").value.trim() || null);
 };
-document.getElementById("androidDefault").onclick = () => androidVersionPolicy(true, null);
+document.getElementById("androidDefault").onclick = () => { document.getElementById("androidTargets").value = ""; androidVersionPolicy(true, null); };
 
 async function loadMaintenance() {
     const state = document.getElementById("maintenanceState");
