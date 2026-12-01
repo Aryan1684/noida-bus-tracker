@@ -1,4 +1,8 @@
 import io
+import json
+import statistics
+from contextlib import closing
+from datetime import timezone
 import math
 import os
 import pickle
@@ -8,6 +12,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
+from services.database_health import storage_provider
 
 from sklearn.ensemble import RandomForestRegressor
 
@@ -72,6 +77,8 @@ def _initialize_schema(connection):
                 )
                 """
             )
+            cursor.execute("ALTER TABLE forecast_model_artifacts ADD COLUMN IF NOT EXISTS last_evaluation_json TEXT")
+            cursor.execute("ALTER TABLE forecast_model_artifacts ADD COLUMN IF NOT EXISTS model_evaluation_json TEXT")
             secure_tracker_table(cursor, "forecast_model_artifacts")
     else:
         connection.execute(
@@ -92,6 +99,10 @@ def _initialize_schema(connection):
             )
             """
         )
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(forecast_model_artifacts)")}
+        for name in ("last_evaluation_json", "model_evaluation_json"):
+            if name not in columns:
+                connection.execute(f"ALTER TABLE forecast_model_artifacts ADD COLUMN {name} TEXT")
     connection.commit()
 
 
@@ -106,7 +117,7 @@ def _read_artifact():
                     SELECT model_payload, model_trained_at, training_samples,
                            validation_samples, model_mae_km, baseline_mae_km,
                            last_attempt_at, last_attempt_status, last_attempt_samples,
-                           last_attempt_model_mae_km, last_attempt_baseline_mae_km
+                           last_attempt_model_mae_km, last_attempt_baseline_mae_km, last_evaluation_json, model_evaluation_json
                     FROM forecast_model_artifacts
                     WHERE model_key = %s
                     """,
@@ -119,7 +130,7 @@ def _read_artifact():
                 SELECT model_payload, model_trained_at, training_samples,
                        validation_samples, model_mae_km, baseline_mae_km,
                        last_attempt_at, last_attempt_status, last_attempt_samples,
-                       last_attempt_model_mae_km, last_attempt_baseline_mae_km
+                       last_attempt_model_mae_km, last_attempt_baseline_mae_km, last_evaluation_json, model_evaluation_json
                 FROM forecast_model_artifacts
                 WHERE model_key = ?
                 """,
@@ -143,6 +154,8 @@ def _read_artifact():
         "last_attempt_samples": row[8],
         "last_attempt_model_mae_km": row[9],
         "last_attempt_baseline_mae_km": row[10],
+        "last_evaluation": json.loads(row[11]) if row[11] else None,
+        "model_evaluation": json.loads(row[12]) if row[12] else None,
     }
 
 
@@ -180,6 +193,9 @@ def forecast_model_status():
         "model_type": "RandomForestRegressor",
         "horizon_minutes": HORIZON_SECONDS // 60,
         "model_version": FEATURE_VERSION,
+        "storage_provider": storage_provider(DATABASE_URL),
+        "last_evaluation": artifact["last_evaluation"],
+        "model_evaluation": artifact["model_evaluation"],
         "trained_at": artifact["model_trained_at"],
         "training_samples": artifact["training_samples"],
         "validation_samples": artifact["validation_samples"],
@@ -405,6 +421,25 @@ def _even_sample(items, maximum):
     return [items[round(index * step)] for index in range(maximum)]
 
 
+def evaluation_metrics(predictions, validation, training, cutoff, provider, evaluated_at=None):
+    """Observed held-out position errors, not ETA accuracy or all-day evidence."""
+    errors = [math.hypot(float(p[0])-s["target"][0], float(p[1])-s["target"][1])/1000 for p,s in zip(predictions, validation)]
+    baseline = [math.hypot(s["baseline"][0]-s["target"][0], s["baseline"][1]-s["target"][1])/1000 for s in validation]
+    if len(errors) != len(validation) or not errors:
+        raise ValueError("Missing validation predictions")
+    stamp = lambda t: datetime.fromtimestamp(t, timezone.utc).isoformat()
+    return {"evaluated_at": stamp(time.time() if evaluated_at is None else evaluated_at), "provider": provider,
+            "scope": "single_rolling_window_not_all_day", "training_samples": len(training), "validation_samples": len(validation),
+            "training_start": stamp(min(s["origin_time"] for s in training)), "training_end": stamp(max(s["time"] for s in training)),
+            "cutoff": stamp(cutoff), "validation_start": stamp(min(s["origin_time"] for s in validation)),
+            "validation_end": stamp(max(s["time"] for s in validation)),
+            "validation_span_minutes": round((max(s["time"] for s in validation)-min(s["origin_time"] for s in validation))/60,2),
+            "validation_bus_count": len({s["bus_id"] for s in validation}),
+            "model_mean_km": round(statistics.mean(errors),4), "baseline_mean_km": round(statistics.mean(baseline),4),
+            "model_median_km": round(statistics.median(errors),4), "baseline_median_km": round(statistics.median(baseline),4),
+            "improvement_percent": round((1-statistics.mean(errors)/statistics.mean(baseline))*100,2) if statistics.mean(baseline)>0 else None}
+
+
 def _mean_error_m(predictions, samples, key):
     errors = [
         math.hypot(float(prediction[0]) - sample[key][0], float(prediction[1]) - sample[key][1])
@@ -413,7 +448,7 @@ def _mean_error_m(predictions, samples, key):
     return sum(errors) / len(errors) if errors else None
 
 
-def _write_attempt(status, sample_count, training_count=0, validation_count=0, model_mae_km=None, baseline_mae_km=None, payload=None):
+def _write_attempt(status, sample_count, training_count=0, validation_count=0, model_mae_km=None, baseline_mae_km=None, payload=None, evaluation=None):
     now = time.time()
     connection = _connect()
     try:
@@ -470,6 +505,13 @@ def _write_attempt(status, sample_count, training_count=0, validation_count=0, m
                 """,
                 values,
             )
+        if evaluation is not None:
+            encoded = json.dumps(evaluation, allow_nan=False)
+            marker = "%s" if DATABASE_URL else "?"
+            with closing(connection.cursor()) as cursor:
+                cursor.execute(f"UPDATE forecast_model_artifacts SET last_evaluation_json={marker} WHERE model_key={marker}", (encoded, MODEL_KEY))
+                if payload is not None:
+                    cursor.execute(f"UPDATE forecast_model_artifacts SET model_evaluation_json={marker} WHERE model_key={marker}", (encoded, MODEL_KEY))
         connection.commit()
     finally:
         connection.close()
@@ -567,10 +609,12 @@ def train_forecast_model(force=False):
         model_mae_km = round(model_error / 1000.0, 4)
         baseline_mae_km = round(baseline_error / 1000.0, 4)
 
-        if model_error > baseline_error * 0.97:
+        evaluation = evaluation_metrics(predictions, validation_samples, training_samples, cutoff, storage_provider(DATABASE_URL))
+        evaluation["promoted"] = baseline_error > 0 and model_error <= baseline_error * 0.97
+        if not evaluation["promoted"]:
             _write_attempt(
                 "not_promoted_baseline_better", len(samples), len(training_samples),
-                len(validation_samples), model_mae_km, baseline_mae_km,
+                len(validation_samples), model_mae_km, baseline_mae_km, evaluation=evaluation,
             )
             return {
                 "status": "not_promoted_baseline_better",
@@ -581,6 +625,7 @@ def train_forecast_model(force=False):
                 "model_mae_km": model_mae_km,
                 "baseline_mae_km": baseline_mae_km,
                 "required_improvement_percent": 3.0,
+                "evaluation": evaluation,
             }
 
         bundle = {
@@ -597,7 +642,7 @@ def train_forecast_model(force=False):
         payload = buffer.getvalue()
         _write_attempt(
             "promoted", len(samples), len(training_samples), len(validation_samples),
-            model_mae_km, baseline_mae_km, payload,
+            model_mae_km, baseline_mae_km, payload, evaluation=evaluation,
         )
 
         global _model_cache, _model_cache_checked_at
@@ -615,6 +660,7 @@ def train_forecast_model(force=False):
             "baseline_mae_km": baseline_mae_km,
             "improvement_percent": round((baseline_mae_km - model_mae_km) / baseline_mae_km * 100, 2) if baseline_mae_km > 0 else None,
             "trained_at": bundle["trained_at"],
+            "evaluation": evaluation,
             "horizon_minutes": HORIZON_SECONDS // 60,
         }
     except Exception as error:

@@ -29,6 +29,7 @@ from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
 from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
+from services.database_health import database_health, start_database_health, stop_database_health
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -201,11 +202,13 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 def startup_live_gps_collector():
     start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
+    start_database_health()
 
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
     stop_collector()
+    stop_database_health()
     _maintenance_refresh_stop.set()
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
@@ -532,7 +535,8 @@ async def api_health():
     )
     collector_healthy = collector_running()
     migration = migration_status()
-    storage_ready = not DATABASE_CONFIG["cutover"] or migration["state"] == "ready"
+    storage = database_health()
+    storage_ready = (not DATABASE_CONFIG["cutover"] or migration["state"] == "ready") and all(v["state"] == "connected" for v in storage.values() if v["provider"] != "sqlite")
     return {
         "status": "ok" if data_healthy and collector_healthy and storage_ready else "degraded",
         "data_source": "MARGDARSHI",
@@ -547,6 +551,7 @@ async def api_health():
         "ml_database_configured": bool(DATABASE_CONFIG["ml"]),
         "ml_database_cutover": DATABASE_CONFIG["cutover"],
         "ml_migration_state": migration["state"],
+        "database_health": storage,
         "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
