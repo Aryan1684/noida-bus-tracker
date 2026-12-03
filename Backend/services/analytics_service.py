@@ -600,7 +600,7 @@ def _parse_time(value):
     return parsed.astimezone(timezone.utc)
 
 
-def _daily_platform_usage(days=7, now=None):
+def _daily_platform_usage(days=30, now=None):
     """Exact calendar-day counts, independent of the rolling dashboard window."""
     now = now or datetime.now(timezone.utc)
     today = now.astimezone(INDIA_TIMEZONE).date()
