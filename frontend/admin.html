@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=5">
+<link rel="stylesheet" href="admin.css?v=7">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -84,6 +84,21 @@
     </div>
   </section>
 
+
+  <section class="panel" id="dailyUsersSection" aria-labelledby="dailyUsersTitle">
+    <div class="panel-head"><div><span class="eyebrow">CALENDAR-DAY USAGE</span><h2 id="dailyUsersTitle">Daily unique users</h2></div><span id="dailyUsersDate" class="badge">Today · IST</span></div>
+    <div class="cards daily-users-cards">
+      <div><span>Website users today (including installed PWA)</span><b id="dailyWebsiteUsers">—</b></div>
+      <div><span>Android APK users today</span><b id="dailyAndroidUsers">—</b></div>
+    </div>
+    <p>One count per visitor identifier per platform per calendar day (midnight IST). Android uses native installation identifiers, not embedded Fleet Map browser IDs. Different browsers, installations or cleared storage may represent the same person.</p>
+    <p id="dailyUsersStatus" role="status">Loading daily usage…</p>
+    <div class="daily-users-history-scroll" tabindex="0" role="region" aria-label="30-day unique user history"><table class="daily-users-table">
+      <caption>Last 30 calendar days, including today (IST)</caption>
+      <thead><tr><th scope="col">Date</th><th scope="col">Website</th><th scope="col">Android APK</th></tr></thead>
+      <tbody id="dailyUsersHistory"></tbody>
+    </table></div>
+  </section>
 
   <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
     <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
@@ -247,6 +262,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="api-config.js?v=1"></script>
-<script src="admin.js?v=22"></script>
+<script src="admin.js?v=24"></script>
 </body>
 </html>
