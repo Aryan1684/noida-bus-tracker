@@ -495,7 +495,7 @@ function renderDailyUsers(data) {
     website.textContent = today.website;
     android.textContent = today.android;
     date.textContent = today.date + " · IST";
-    status.textContent = "Calendar-day counts; independent of the reporting window above.";
+    status.textContent = "Today updates as activity arrives. Previous days are completed IST calendar days. History is independent of the reporting window above.";
     for (const day of data.days) {
         const row = document.createElement("tr");
         for (const value of [day.date, day.website, day.android]) {
