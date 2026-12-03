@@ -8,7 +8,7 @@ import main
 
 class MaintenanceMiddlewareTests(unittest.TestCase):
     def run_middleware(self, path, enabled=True):
-        request = SimpleNamespace(url=SimpleNamespace(path=path))
+        request = SimpleNamespace(url=SimpleNamespace(path=path), headers={}, method="GET")
         called = []
 
         async def call_next(_request):
