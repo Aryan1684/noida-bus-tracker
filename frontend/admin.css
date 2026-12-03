@@ -148,3 +148,13 @@ button:disabled{opacity:.6;cursor:wait}
 @media(max-width:960px){.mobile-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:620px){.mobile-summary{grid-template-columns:repeat(2,minmax(0,1fr))}#mobileInstallMap{height:260px}}
 #fleetTrust{font-size:15px;white-space:nowrap}
+
+.daily-users-cards{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+.daily-users-cards>div:first-child{border-left:4px solid #1769d2}
+.daily-users-cards>div:last-child{border-left:4px solid #27774a}
+.daily-users-cards span{font-size:11px}.daily-users-cards b{font-size:32px;font-variant-numeric:tabular-nums}
+.daily-users-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.daily-users-table caption{text-align:left;font-size:11px;font-weight:700;padding:10px 0}
+.daily-users-table th,.daily-users-table td{text-align:right;padding:9px 6px;border-bottom:1px solid #edf0f2}
+.daily-users-table th:first-child,.daily-users-table td:first-child{text-align:left}
+.daily-users-table tbody tr:first-child{font-weight:700}
