@@ -600,6 +600,59 @@ def _parse_time(value):
     return parsed.astimezone(timezone.utc)
 
 
+def _daily_platform_usage(days=7, now=None):
+    """Exact calendar-day counts, independent of the rolling dashboard window."""
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(INDIA_TIMEZONE).date()
+    first_day = today - timedelta(days=days - 1)
+    start = datetime.combine(first_day, datetime.min.time(), tzinfo=INDIA_TIMEZONE).astimezone(timezone.utc)
+    _init_db()
+    connection = _connect()
+    # Count stable native IDs only: the embedded Fleet Map can have its own
+    # WebView visitor ID. Native fleet_map_opened already records the visit.
+    counts = """
+        count(DISTINCT CASE WHEN source IN ('web', 'installed_app')
+            THEN NULLIF(trim(visitor_id), '') END),
+        count(DISTINCT CASE WHEN source = 'android'
+            AND path IN ('/mobile', '/mobile/fleet')
+            THEN NULLIF(trim(visitor_id), '') END)
+    """
+    eligible = """
+        AND event_name NOT IN ('location_demand', 'search_area_demand')
+        AND NULLIF(trim(visitor_id), '') IS NOT NULL
+    """
+    try:
+        if DATABASE_URL:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    f"""SELECT (event_time AT TIME ZONE 'Asia/Kolkata')::date AS day, {counts}
+                        FROM analytics_events
+                        WHERE event_time >= %s AND event_time <= %s {eligible}
+                        GROUP BY 1 ORDER BY 1""",
+                    (start, now),
+                )
+                result = cursor.fetchall()
+        else:
+            result = connection.execute(
+                f"""SELECT date(event_time, '+330 minutes') AS day, {counts}
+                    FROM analytics_events
+                    WHERE julianday(event_time) >= julianday(?)
+                      AND julianday(event_time) <= julianday(?) {eligible}
+                    GROUP BY 1 ORDER BY 1""",
+                (start.isoformat(), now.isoformat()),
+            ).fetchall()
+    finally:
+        connection.close()
+
+    counts_by_day = {str(day): (int(web), int(android)) for day, web, android in result}
+    history = []
+    for offset in range(days):
+        day = (today - timedelta(days=offset)).isoformat()
+        web, android = counts_by_day.get(day, (0, 0))
+        history.append({"date": day, "website": web, "android": android})
+    return {"timezone": "Asia/Kolkata", "as_of": now.isoformat(), "days": history}
+
+
 def _traffic_series(rows, days=30, hours=None):
     now = datetime.now(timezone.utc)
     span = timedelta(hours=hours) if hours is not None else timedelta(days=days)
@@ -1088,6 +1141,7 @@ def dashboard(days=30, hours=None):
         "days": days,
         "total_events": len(rows),
         "unique_visitors": len(visitor_keys),
+        "daily_platform_usage": _daily_platform_usage(),
         "unique_sessions": len(sessions),
         "returning_visitors": returning_visitors,
         "page_views": event_counts["page_view"] + event_counts["app_open"],
