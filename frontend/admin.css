@@ -158,3 +158,7 @@ button:disabled{opacity:.6;cursor:wait}
 .daily-users-table th,.daily-users-table td{text-align:right;padding:9px 6px;border-bottom:1px solid #edf0f2}
 .daily-users-table th:first-child,.daily-users-table td:first-child{text-align:left}
 .daily-users-table tbody tr:first-child{font-weight:700}
+
+.daily-users-history-scroll{max-height:420px;overflow:auto;margin-top:8px;overscroll-behavior:contain}
+.daily-users-table thead th{position:sticky;top:0;background:#fff;z-index:1}
+.daily-users-history-scroll:focus-visible{outline:2px solid #1769d2;outline-offset:2px}
