@@ -38,10 +38,12 @@ class DailyPlatformUsageTests(unittest.TestCase):
                  patch.object(analytics_service, "_init_db"), \
                  patch.object(analytics_service, "_connect", side_effect=lambda: sqlite3.connect(db)):
                 result = analytics_service._daily_platform_usage(
-                    days=3, now=datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+                    now=datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
                 )
             self.assertEqual(result["timezone"], "Asia/Kolkata")
-            self.assertEqual(result["days"], [
+            self.assertEqual(len(result["days"]), 30)
+            self.assertEqual(result["days"][-1], {"date": "2026-11-04", "website": 0, "android": 0})
+            self.assertEqual(result["days"][:3], [
                 {"date": "2026-12-03", "website": 2, "android": 2},
                 {"date": "2026-12-02", "website": 1, "android": 0},
                 {"date": "2026-12-01", "website": 0, "android": 0},
