@@ -1,7 +1,7 @@
 {
-  "latest_version": "0.0.0",
+  "latest_version": "2.1.14",
   "minimum_version": "2.0.2",
-  "message": "Automatic optional notices disabled; use the admin-controlled update policy.",
+  "message": "\ud83d\ude80 Upgrade Your Daily Commute!\n\nExperience the latest Noida Bus Tracker Beta with smoother 3D maps, improved live bus tracking, enhanced animations, smarter route predictions, faster performance, and important bug fixes.\n\nOlder versions may no longer be supported.\n\nUpdate now for a smarter, smoother",
   "download_url": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
   "published_version": "2.1.14",
   "published_sha256": "9e1595357b2899dbba6e7908e16fd35f7b12aa7972a574c6f7a67974d491e5b5",
