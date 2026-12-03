@@ -478,6 +478,35 @@ function recentTable(items) {
     });
 }
 
+function renderDailyUsers(data) {
+    const website = document.getElementById("dailyWebsiteUsers");
+    const android = document.getElementById("dailyAndroidUsers");
+    const status = document.getElementById("dailyUsersStatus");
+    const date = document.getElementById("dailyUsersDate");
+    const history = document.getElementById("dailyUsersHistory");
+    history.replaceChildren();
+    website.textContent = android.textContent = "—";
+    date.textContent = "Today · IST";
+    if (!Array.isArray(data?.days) || !data.days.length) {
+        status.textContent = "Daily usage unavailable. Refresh after the backend is ready.";
+        return;
+    }
+    const today = data.days[0];
+    website.textContent = today.website;
+    android.textContent = today.android;
+    date.textContent = today.date + " · IST";
+    status.textContent = "Calendar-day counts; independent of the reporting window above.";
+    for (const day of data.days) {
+        const row = document.createElement("tr");
+        for (const value of [day.date, day.website, day.android]) {
+            const cell = document.createElement("td");
+            cell.textContent = value;
+            row.appendChild(cell);
+        }
+        history.appendChild(row);
+    }
+}
+
 async function load() {
     const errorBox = document.getElementById("error");
     const warningBox = document.getElementById("warning");
@@ -503,6 +532,7 @@ async function load() {
 
             if (results[0].status === "rejected") throw results[0].reason;
             const analytics = results[0].value;
+            renderDailyUsers(analytics.daily_platform_usage);
 
             document.getElementById("uniqueVisitors").textContent = analytics.unique_visitors ?? "0";
             document.getElementById("sessions").textContent = analytics.unique_sessions ?? "0";
@@ -609,6 +639,7 @@ async function load() {
                 document.getElementById("fleetUpdated").textContent = "Unavailable";
             }
         } catch (error) {
+            renderDailyUsers(null);
             errorBox.textContent = error.message || "Analytics failed to load.";
             errorBox.hidden = false;
             if (error.message === "Invalid admin token.") {
