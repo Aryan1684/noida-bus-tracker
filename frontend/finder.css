@@ -156,3 +156,11 @@
   .finder-content .map-panel-head{flex-wrap:wrap}
   .finder-content .map-actions{justify-content:flex-start}
 }
+
+/* The first-visit notice sits on the theme surface in both modes. */
+.tracker-disclosure-card .namaste-word { color: var(--text); }
+.tracker-disclosure-card .namaste-welcome .eyebrow,
+.tracker-disclosure-card .tracker-warning-preference { color: var(--muted); }
+.tracker-disclosure-card .tracker-disclosure-footnote { color: var(--muted) !important; }
+.dark .tracker-disclosure-actions .button-primary { color: #fff; }
+.dark .tracker-disclosure-actions .button-secondary { color: #17202b; }
