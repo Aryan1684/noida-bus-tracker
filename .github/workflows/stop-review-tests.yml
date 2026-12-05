@@ -17,5 +17,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: node --check frontend/fleet-stop-sources.mjs
       - run: node --check frontend/stop-review-page.mjs
       - run: node --test tests/stop-review.test.mjs
