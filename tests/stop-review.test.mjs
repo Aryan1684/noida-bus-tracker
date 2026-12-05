@@ -44,3 +44,35 @@ test("CSV parser handles escaped quotes and rejects malformed rows",()=>{
  assert.deepEqual(parseCsv('a,b\r\n"x""y",z\r\n'),[{a:'x"y',b:"z"}]);assert.throws(()=>parseCsv("a,b\n1"));assert.throws(()=>parseCsv('a,b\n"1,2'));
 });
 test("invalid ZIP is rejected",async()=>{await assert.rejects(readGtfsZip(new ArrayBuffer(22)));});
+
+import {OSM_REGIONS,OVERPASS_ENDPOINTS,regionalQuery,splitRegion,loadOsmRegion,mergeOsm,gtfsReview,osmSuggestion} from "../frontend/fleet-stop-sources.mjs";
+test("regional requests stay within bounds and start with Greater Noida West",()=>{
+ assert.equal(Object.keys(OSM_REGIONS)[0],"west");
+ assert.ok(regionalQuery(OSM_REGIONS.west.bbox).includes("28.535,77.385,28.665,77.505"));
+ assert.equal(splitRegion(OSM_REGIONS.west.bbox).length,4);
+ assert.throws(()=>regionalQuery([0,0,1,1]));
+});
+test("fallback uses independent alternate server without clearing existing stops",async()=>{
+ const calls=[];
+ const result=await loadOsmRegion("west",async(endpoint)=>{calls.push(endpoint);if(calls.length===1)throw Error("timeout");return {elements:[node(1,[77.44,28.60])]};});
+ assert.deepEqual(calls,OVERPASS_ENDPOINTS);assert.equal(result.complete,true);
+ assert.equal(mergeOsm(parseOsm({elements:[node(2,p)]}),result.stops).length,2);
+});
+test("partial regional tiles are explicitly marked and total outage fails",async()=>{
+ let calls=0;
+ const result=await loadOsmRegion("west",async()=>{calls++;if(calls===3||calls===6)return {elements:[node(1,[77.44,28.60])]};throw Error("timeout")});
+ assert.equal(result.complete,false);assert.equal(result.failed,2);assert.equal(result.stops.length,1);
+ await assert.rejects(loadOsmRegion("west",async()=>{throw Error("timeout")}),/all regional tiles/);
+});
+test("user-confirmed stop names and doubtful west locations stay distinct",()=>{
+ for(const name of ["Surajpur","Pari Chowk","Noida Authority","GIMS","Botanical Garden","Sec 37"])assert.equal(gtfsReview({name,point:[77.44,28.60]}),"reported-good");
+ assert.equal(gtfsReview({name:"Ek Murti",point:[77.51,28.46]}),"west-review");
+ assert.equal(gtfsReview({name:"Unnamed",point:[77.44,28.60]}),"west-review");
+ assert.equal(gtfsReview({name:"Jewar",point:[77.58,28.28]}),"unreviewed");
+});
+test("same-name OSM suggestions never move original GTFS coordinates",()=>{
+ const stop={name:"Ek Murti",point:[77.44,28.60]};
+ const candidate={id:"node/1",name:"Ek Murti",point:[77.441,28.60]};
+ const suggested=osmSuggestion(stop,[candidate,{id:"node/2",name:"Other",point:stop.point}]);
+ assert.equal(suggested.id,"node/1");assert.ok(suggested.metres>0);assert.deepEqual(stop.point,[77.44,28.60]);
+});
