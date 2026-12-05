@@ -16,3 +16,6 @@ Before merging:
 4. Export authorized Aiven fleet fixes for a representative window, compare dwell evidence against observed bus stops; a 45-minute history alone is insufficient to certify stops.
 5. Test mobile browser layout, map navigation, table and attribution; confirm main site remains unchanged.
 6. Do not merge until accuracy, licences and regression tests have been approved. No automatic APK publication.
+
+## User feedback (preview only)
+Surajpur, Pari Chowk, Noida Authority, GIMS, Botanical Garden and Sector 37 were reported correct by the project owner. Greater Noida West GTFS points are flagged, not corrected or used automatically. Name rules and the approximate West bounding rectangle are review aids, not official boundaries. Exact-name OSM suggestions remain separate candidates, not replacement coordinates. The new regional importer prioritizes West, tries Private.coffee and the main Overpass endpoint sequentially, then splits failures into four smaller tiles. Partial success is explicitly reported, existing imports are retained and de-duplicated by OSM ID. OSM JSON file import remains available. Real upstream fetches must still be tested.
