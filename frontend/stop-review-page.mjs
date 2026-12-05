@@ -19,7 +19,7 @@ function reviewed(stops,keepUnmatched=false){
 }
 function refresh(){
  const a=reviewed(osm),b=reviewed(gtfs,true);
- const rows=[...a,...b].filter(s=>!$("nearOnly").checked||s.routes.length);
+ const rows=[...b,...a].filter(s=>!$("nearOnly").checked||s.routes.length);
  const shown=rows.slice(0,MAX_MARKERS);
  $("counts").textContent="OSM imported: "+rawOsm+"; corridor candidates: "+a.length+"; GTFS stops: "+b.length+"; GTFS trip patterns: "+patterns.length+"; plotted: "+shown.length+" / "+rows.length+". GPS evidence is indicative, not proof of service.";
  const features=shown.map(s=>point(s.point,{name:s.name,source:s.source,description:s.routes.map(r=>r.id+" · "+r.metres+" m").join(", ")||"Outside current corridors"}));
