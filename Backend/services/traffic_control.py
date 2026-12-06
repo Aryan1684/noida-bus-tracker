@@ -71,6 +71,8 @@ class TrafficGate:
         self.active = dict.fromkeys(self.limits, 0)
         self.accepted = dict.fromkeys(self.limits, 0)
         self.rejected = dict.fromkeys(self.limits, 0)
+        self._peak_fleet = 0
+        self._peak_total = 0
 
     @staticmethod
     def group(method, path):
@@ -103,11 +105,21 @@ class TrafficGate:
                 self.tokens -= 1
             self.active[group] += 1
             self.accepted[group] += 1
+            self._peak_fleet = max(self._peak_fleet, self.active.get('fleet', 0))
+            self._peak_total = max(self._peak_total, sum(self.active.values()))
             return True
 
     def release(self, group):
         with self.lock:
             self.active[group] -= 1
+
+    def history_sample(self):
+        with self.lock:
+            groups = {g: {'accepted': self.accepted[g], 'rejected': self.rejected[g]} for g in self.limits}
+            peak = {'fleet': self._peak_fleet, 'total': self._peak_total}
+            self._peak_fleet = self.active.get('fleet', 0)
+            self._peak_total = sum(self.active.values())
+            return groups, peak
 
     def poll_after(self):
         with self.lock:
