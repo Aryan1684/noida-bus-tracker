@@ -112,7 +112,7 @@ class TrafficGate:
     def poll_after(self):
         with self.lock:
             ratio = self.active["fleet"] / self.limits["fleet"]
-            return 90 if ratio >= 0.9 else 60 if ratio >= 0.75 else 0
+            return 45 if ratio >= 0.9 else 30 if ratio >= 0.75 else 0
 
     def stats(self):
         with self.lock:
