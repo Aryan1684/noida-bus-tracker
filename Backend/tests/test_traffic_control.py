@@ -77,7 +77,9 @@ class TrafficGateTests(unittest.IsolatedAsyncioTestCase):
             unblock.set()
             await first
         self.assertEqual(self.gate.stats()["groups"]["fleet"]["in_flight"], 0)
-        self.assertEqual((await request("/api/buses"))[0]["status"], 200)
+        resumed = await request("/api/buses")
+        self.assertEqual(resumed[0]["status"], 200)
+        self.assertIn((b"x-tracker-poll-after", b"90"), resumed[0]["headers"])
 
     async def test_exception_releases_slot(self):
         async def fail(scope, receive, send):
