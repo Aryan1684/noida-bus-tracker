@@ -244,6 +244,7 @@ def _write_event(
     metadata=None,
     coarse_lat=None,
     coarse_lon=None,
+    _connection=None,
 ):
     if event_name not in ALLOWED_EVENTS:
         return False
@@ -285,7 +286,7 @@ def _write_event(
     )
 
     if DATABASE_URL:
-        connection = _connect()
+        connection = _connection if _connection is not None else _connect()
         try:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -303,7 +304,8 @@ def _write_event(
                 )
             connection.commit()
         finally:
-            connection.close()
+            if _connection is None:
+                connection.close()
     else:
         connection = _connect()
         try:
@@ -332,15 +334,56 @@ def _write_event(
 
 
 
+def _write_event_batch(payloads):
+    """Reuse one PostgreSQL connection for a bounded burst; keep per-event commits.
+
+    Synchronous demand writes still commit before acknowledgement. General events
+    remain best-effort; no replay after an ambiguous commit or durable queue.
+    """
+    connection = None
+    try:
+        if DATABASE_URL:
+            _init_db()
+            connection = _connect()
+        for payload in payloads:
+            try:
+                if connection is None:
+                    _write_event(**payload)
+                else:
+                    _write_event(**payload, _connection=connection)
+            except Exception as error:
+                print(f"Analytics event write failed: {type(error).__name__}", flush=True)
+                if connection is not None:
+                    try:
+                        connection.rollback()
+                    except Exception:
+                        try:
+                            connection.close()
+                        finally:
+                            connection = None
+    except Exception as error:
+        print(f"Analytics batch connection failed: {type(error).__name__}", flush=True)
+    finally:
+        if connection is not None:
+            connection.close()
+
+
 def _run_event_worker():
     while True:
-        payload = _event_queue.get()
+        payloads = [_event_queue.get()]
+        # Never wait for a full batch: drain only items already queued.
+        while len(payloads) < 20:
+            try:
+                payloads.append(_event_queue.get_nowait())
+            except queue.Empty:
+                break
         try:
-            _write_event(**payload)
+            _write_event_batch(payloads)
         except Exception as error:
-            print(f"Analytics event write failed: {error}", flush=True)
+            print(f"Analytics batch failed: {type(error).__name__}", flush=True)
         finally:
-            _event_queue.task_done()
+            for _ in payloads:
+                _event_queue.task_done()
 
 
 def record_event(
