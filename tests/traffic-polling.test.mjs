@@ -113,3 +113,17 @@ test('high-demand notice is clear, retryable, and not shown for an unknown outag
     assert.doesNotMatch(describeFailure(responseError(503, null)).message, /high demand/);
     assert.doesNotMatch(describeFailure(responseError(503, {detail:{code:'expired'}})).message, /high demand/);
 });
+
+test('hide at 60 minutes, restore on a new fix, never refresh old coordinates with request time', () => {
+    const { busVisible, busVisibilityDeadline } = globalThis.NoidaTrafficPolling;
+    const now = 1796532000000;
+    assert.ok(busVisible({gps_fix_time:now/1000-3599}, now));
+    assert.equal(busVisible({gps_fix_time:now/1000-3600}, now), false);
+    assert.equal(busVisible({gps_fix_time:now/1000-7200,gps_age_seconds:0}, now), false);
+    assert.ok(busVisible({gps_fix_time:now/1000}, now));
+    const b = {gps_age_seconds:3590,snapshot_age_seconds:5};
+    b._visibilityDeadline = busVisibilityDeadline(b, now);
+    assert.ok(busVisible(b, now+4999));
+    assert.equal(busVisible({...b,data_stale:true}, now+5000), false);
+    assert.equal(busVisible({gps_age_seconds:3599,snapshot_age_seconds:1}, now), false);
+});
