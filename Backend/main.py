@@ -1037,7 +1037,8 @@ def get_processed_buses():
     # Only share a successful, currently available fleet; never cache an outage.
     # Callers must treat the shared result (including nested history) as read-only.
     snapshot = get_direct_snapshot_status()
-    if snapshot["state"] != "available":
+    if (snapshot["state"] != "available" or snapshot.get("last_feed_check_at") is None
+            or snapshot.get("bus_count") is None):
         return _assemble_processed_buses()
     key = (snapshot["last_feed_check_at"], snapshot["bus_count"])
     return fleet_cache.get(key, _assemble_processed_buses)
