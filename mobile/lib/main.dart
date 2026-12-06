@@ -95,6 +95,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Map<String, LatLng> mappedStops = {};
  String? selectedRouteId; Set<String> favs={}; Map<String,List<LatLng>> history={}; Map<String,List<DateTime>> historyTimes={}; List<LatLng> trail=[]; Map<String,DateTime> alertHistory={};
  double lastSearchRadius=5;
+ LatLng? _lastSuccessfulLocation;
  Map<String,LatLng> previousFixes={};
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
@@ -985,6 +986,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             b['bus_id'].toString(): LatLng((b['latitude'] as num).toDouble(),(b['longitude'] as num).toDouble()),
       };
       lastSearchRadius=requestedRadius;
+      _lastSuccessfulLocation=requestedLocation;
       buses = next;
       refreshed = DateTime.now();
       error = null;
@@ -1004,7 +1006,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ? 'The tracking server took too long to respond.' : failure is FormatException
           ? 'The tracking server returned an unexpected response.' : 'Could not reach the tracking server. Check your internet connection.';
       setState(() {
-        buses=buses.map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList();
+        final sameSearch=_lastSuccessfulLocation==requestedLocation && lastSearchRadius==requestedRadius;
+        buses=sameSearch ? buses.map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'prediction_available':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList() : [];
+        if(!sameSearch) refreshed=null;
         error = reason + (buses.isEmpty ? ' Live bus positions are not available yet.' : ' Showing last known positions, not live GPS.') + ' Retrying automatically.';
       });
     }
