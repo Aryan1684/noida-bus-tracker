@@ -38,3 +38,38 @@ test('jitter and malformed pressure headers are safe', () => {
     assert.equal(p.remaining(), 92500);
     assert.equal(p.enrichmentDelay(), 93500);
 });
+
+const { responseError, describeFailure, shouldFallback } = globalThis.NoidaTrafficPolling;
+
+test('distinguish overload, GPS warming/expiry, maintenance and generic server failures', () => {
+    const cases = [
+        [429, {detail:{code:'traffic_busy'}}, 'traffic_busy'],
+        [503, {detail:{code:'warming'}}, 'warming'],
+        [503, {detail:{code:'expired'}}, 'expired'],
+        [503, {detail:{code:'available'}}, 'gps_unavailable'],
+        [503, {maintenance:true, message:'maintenance'}, 'maintenance'],
+        [503, null, 'server_unavailable'],
+        [500, {detail:'internal exception with secret'}, 'server_unavailable'],
+        [400, {}, 'invalid_request'],
+        [404, {}, 'endpoint_unavailable'],
+    ];
+    for (const [status, body, expected] of cases) {
+        const err = responseError(status, body);
+        const result = describeFailure(err, {retained:true,retryMs:90000});
+        assert.equal(result.code, expected);
+        assert.match(result.message, /last known positions, not live GPS/);
+        assert.match(result.message, /90 seconds/);
+        assert.doesNotMatch(result.message, /secret/);
+        assert.equal(shouldFallback(err), expected === 'endpoint_unavailable');
+    }
+});
+
+test('network, timeout, malformed JSON and no previous results have safe explanations', () => {
+    const timeout = new Error(); timeout.name = 'TimeoutError';
+    assert.equal(describeFailure(timeout).code, 'timeout');
+    assert.equal(describeFailure(new TypeError(), {online:false}).code, 'offline');
+    assert.equal(describeFailure(new TypeError()).code, 'connection');
+    assert.equal(describeFailure(new SyntaxError()).code, 'invalid_response');
+    assert.match(describeFailure(responseError(429, null)).message, /not available yet/);
+    assert.equal(shouldFallback(timeout), false);
+});
