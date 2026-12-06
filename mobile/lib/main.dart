@@ -7,6 +7,7 @@ import 'dart:async';
 import 'transit_ui.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'departure_intro.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -80,6 +81,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool _wasBackgrounded=false;
  Timer? enrichmentTimer;
  int enrichmentAttempts=0;
+ int _pollSeconds=45, _pollFailures=0;
+ DateTime? _retryAt;
+ bool _autoEnabled=false;
+ final _pollRandom=math.Random();
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
@@ -96,6 +101,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
     _wasBackgrounded = true;
+    refreshTimer?.cancel();
     enrichmentTimer?.cancel();
     return;
   }
@@ -103,6 +109,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     _wasBackgrounded = false;
     if (analyticsVisitorId != null) unawaited(_recordAppOpen());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
+    else if (_autoEnabled) _auto();
   }
 }
  Future<void> _initApp() async {
@@ -840,11 +847,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  Future<void> _set(LatLng p,String label,bool load) async {setState(() { location=p; locationLabel=label; selected=null; error=null; });map.move(p,14.5);if(load){await _load();_auto();}}
- void _auto(){refreshTimer?.cancel();refreshTimer=Timer.periodic(const Duration(seconds:45),(_){if(!loading)_load(auto:true);});}
+ int get _retrySeconds => math.max(0, ((_retryAt?.difference(DateTime.now()).inMilliseconds ?? 0)/1000).ceil());
+ void _backoff([String? retryAfter]) {
+  _pollFailures=math.min(5,_pollFailures+1);
+  final hint=(int.tryParse(retryAfter ?? '') ?? 0).clamp(0,300).toInt();
+  final delay=math.max(hint,math.min(120,45*(1<<_pollFailures)));
+  _retryAt=DateTime.now().add(Duration(seconds:delay+_pollRandom.nextInt(6)));
+ }
+ void _auto(){
+  _autoEnabled=true;
+  refreshTimer?.cancel();
+  if(!mounted || _wasBackgrounded || maintenanceMode)return;
+  refreshTimer=Timer(Duration(seconds:math.max(_pollSeconds,_retrySeconds)+_pollRandom.nextInt(6)),() async {
+    if(!mounted || _wasBackgrounded || maintenanceMode)return;
+    if(!loading && _retrySeconds==0)await _load(auto:true);
+    if(mounted && !maintenanceMode)_auto();
+  });
+ }
  void _scheduleEnrichment(bool pending, LatLng requestedLocation, double requestedRadius) {
   enrichmentTimer?.cancel();
   if (!pending || enrichmentAttempts >= 12 || _wasBackgrounded || maintenanceMode) return;
-  enrichmentTimer=Timer(const Duration(seconds:5), () {
+  enrichmentTimer=Timer(Duration(seconds:math.max(_retrySeconds,_pollSeconds>45?_pollSeconds:5)+_pollRandom.nextInt(3)), () {
     if (!mounted || _wasBackgrounded || maintenanceMode || location!=requestedLocation || radius!=requestedRadius) return;
     if (loading) { _scheduleEnrichment(true, requestedLocation, requestedRadius); return; }
     enrichmentAttempts++;
@@ -852,7 +875,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
-  if (loading || maintenanceMode) return;
+  if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
   if (!enrichmentOnly && await _checkMaintenanceStatus()) return;
   if (!mounted || loading || maintenanceMode) return;
   setState(() => loading = true);
@@ -884,7 +907,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         }
       } catch (_) {}
     }
+    if (r.statusCode == 429 || r.statusCode == 503) _backoff(r.headers['retry-after']);
     if (r.statusCode != 200) throw Exception();
+    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 45).clamp(45,120).toInt();
+    _pollFailures=0;
+    _retryAt=null;
 
     final d = jsonDecode(r.body);
     final next = List<dynamic>.from(d['buses'] ?? []);
@@ -949,14 +976,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if (bus != null) _center(bus, false);
     }
   } catch (_) {
-    if (enrichmentOnly) { _scheduleEnrichment(true,requestedLocation,requestedRadius); return; }
+    if (_retrySeconds==0) _backoff();
     if (mounted && !maintenanceMode) {
       setState(() {
         error = 'Unable to refresh bus data. Showing previous results.';
       });
     }
   } finally {
-    if (mounted) setState(() => loading = false);
+    if (mounted) { setState(() => loading = false); if(_autoEnabled && !maintenanceMode)_auto(); }
   }
 }
 
@@ -2004,7 +2031,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Auto refresh 45s';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
+ Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Adaptive refresh';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
  Widget _card(dynamic b){
   final id=b['bus_id'].toString();
   final speed=double.tryParse(b['speed'].toString());
