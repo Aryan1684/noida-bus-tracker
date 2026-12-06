@@ -477,8 +477,9 @@ async function refresh(enrichmentOnly = false) {
         lastRead = Date.now();
         const seen = new Set();
         for (const raw of body.buses) {
-            if (!eligibleBus(raw)) continue;
+            if (!eligibleBus(raw) || !NoidaTrafficPolling.busVisible(raw)) continue;
             const fix = observation(raw);
+            fix.visibleUntil = NoidaTrafficPolling.busVisibilityDeadline(raw);
             seen.add(fix.id);
             accept(fix);
         }
@@ -497,6 +498,7 @@ async function refresh(enrichmentOnly = false) {
     } catch (error) {
         if (!fleetPolling.remaining()) fleetPolling.fail();
         feedState = "offline";
+        pruneExpiredFleet();
         fleetFailure = NoidaTrafficPolling.describeFailure(error, {online: navigator.onLine, retained: fleet.size > 0, retryMs: fleetPolling.remaining()});
         for (const e of fleet.values()) {
             settle(e);
@@ -542,6 +544,21 @@ function locate() {
         { timeout: 10000 },
     );
 }
+function pruneExpiredFleet() {
+    let changed = false;
+    for (const [id, entry] of fleet) {
+        if (Date.now() >= (entry.fix.visibleUntil ?? Infinity)) {
+            entry.marker?.remove();
+            fleet.delete(id);
+            changed = true;
+        }
+    }
+    if (changed) {
+        sourceStatus();
+        if (selection) renderDetail(); else renderResults();
+    }
+}
+
 async function init() {
     if (!(await trackerReady)) return;
     try {
@@ -644,6 +661,7 @@ async function init() {
         notice("Service area could not load. Reload to restore the map.");
     }
     refresh();
+    setInterval(() => { if (!document.hidden) pruneExpiredFleet(); }, 1000);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             clearTimeout(pollTimer);
@@ -651,7 +669,7 @@ async function init() {
             cancelAnimationFrame(frame);
             frame = 0;
             for (const e of fleet.values()) if (e.leg) settle(e);
-        } else refresh();
+        } else { pruneExpiredFleet(); refresh(); }
     });
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
