@@ -32,6 +32,7 @@ let network,
     following = false,
     tab = "Buses",
     lastRead = 0;
+let fleetFailure = null;
 let feedState = "connecting",
     pending = false,
     frame = 0,
@@ -185,7 +186,7 @@ function ageText(time) {
     return Math.floor(s / 86400) + " days ago";
 }
 function sourceStatus() {
-    const status = { connecting: "Connecting to GPS…", offline: "GPS unavailable", online: "Fleet checked" };
+    const status = { connecting: "Connecting to GPS…", offline: "Live tracking interrupted", online: "Fleet checked" };
     const checked = lastRead
         ? new Date(lastRead).toLocaleTimeString("en-IN", {
               hour: "2-digit",
@@ -193,7 +194,10 @@ function sourceStatus() {
               timeZone: "Asia/Kolkata",
           }) + " IST"
         : "";
-    $("feed").textContent = status[feedState] + (checked ? " · " + checked : "");
+    $("feed").textContent = status[feedState] + (checked ? " · Last checked " + checked : "");
+    const detail = $("feedDetail");
+    detail.hidden = !fleetFailure;
+    detail.textContent = fleetFailure?.message || "";
     document.querySelector(".source-dot").dataset.state = feedState;
 }
 function heading(title, count) {
@@ -266,8 +270,8 @@ function renderResults() {
             if (feedState === "offline")
                 nodes.push(
                     empty(
-                        "GPS feed unavailable",
-                        "You can still explore the mapped routes and stops. Bus positions will return when the feed recovers.",
+                        "Live tracking unavailable",
+                        "You can still explore the mapped routes and stops. See the service status for the reason.",
                     ),
                 );
             else if (feedState === "connecting")
@@ -436,11 +440,16 @@ async function readFleet(path) {
         cache: "no-store",
         signal: AbortSignal.timeout(18000),
     });
-    if (response.status === 429) { fleetPolling.observe(response); throw new Error("Tracker busy"); }
+    if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        if (body?.maintenance === true) return body;
+        fleetPolling.observe(response);
+        throw NoidaTrafficPolling.responseError(response.status, body);
+    }
     const body = await response.json();
     if (body?.maintenance === true) return body;
-    if (!fleetPolling.observe(response)) throw new Error("Tracker busy");
-    if (!response.ok || !Array.isArray(body?.buses)) throw new Error("Fleet unavailable");
+    if (!Array.isArray(body?.buses)) throw NoidaTrafficPolling.trackerError("invalid_response");
+    fleetPolling.observe(response);
     return body;
 }
 
@@ -456,13 +465,15 @@ async function refresh(enrichmentOnly = false) {
     if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
     try {
-        network = await loadNetwork();
+        try { network = await loadNetwork(); }
+        catch (_) { throw NoidaTrafficPolling.trackerError("network_map"); }
         const body = await readFleet("/api/buses");
         if (body?.maintenance === true) {
             location.replace("./maintenance.html");
             return;
         }
         feedState = "online";
+        fleetFailure = null;
         lastRead = Date.now();
         const seen = new Set();
         for (const raw of body.buses) {
@@ -485,9 +496,10 @@ async function refresh(enrichmentOnly = false) {
             select("bus", sharedBus);
             sharedBus = null;
         }
-    } catch (_) {
+    } catch (error) {
         if (!fleetPolling.remaining()) fleetPolling.fail();
         feedState = "offline";
+        fleetFailure = NoidaTrafficPolling.describeFailure(error, {online: navigator.onLine, retained: fleet.size > 0, retryMs: fleetPolling.remaining()});
         for (const e of fleet.values()) {
             settle(e);
             styleVehicle(e);
@@ -646,6 +658,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=39").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=41").catch(() => {});
 }
 init();
