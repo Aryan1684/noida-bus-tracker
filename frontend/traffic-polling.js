@@ -86,5 +86,21 @@
     function shouldFallback(error) {
         return error?.trackerCode === "endpoint_unavailable";
     }
-    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback });
+    function busVisibilityDeadline(bus, now = Date.now()) {
+        const raw = bus?.gps_fix_time;
+        let fix = raw == null || raw === "" ? NaN : Number(raw);
+        if (fix >= 1e15) fix /= 1e6;
+        else if (fix >= 1e12) fix /= 1000;
+        if (Number.isFinite(fix) && fix >= 946684800 && fix * 1000 <= now + 120000)
+            return fix * 1000 + 3600000;
+        const previous = bus?._visibilityDeadline;
+        if (Number.isFinite(previous)) return previous;
+        const value = bus?.gps_age_seconds;
+        const age = value == null || value === "" ? NaN : Number(value);
+        const snapshot = Number(bus?.snapshot_age_seconds || 0);
+        return Number.isFinite(age) && age >= 0 && Number.isFinite(snapshot) && snapshot >= 0
+            ? now + (3600 - age - snapshot) * 1000 : Infinity;
+    }
+    function busVisible(bus, now = Date.now()) { return now < busVisibilityDeadline(bus, now); }
+    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback, busVisible, busVisibilityDeadline });
 })(globalThis);
