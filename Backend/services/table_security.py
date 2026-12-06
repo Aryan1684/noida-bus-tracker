@@ -2,7 +2,7 @@
 
 TRACKER_TABLES = frozenset({
     "analytics_events", "bus_positions", "gps_validation_log",
-    "ingestion_log", "forecast_model_artifacts", "maintenance_settings",
+    "ingestion_log", "forecast_model_artifacts", "maintenance_settings", "tracker_traffic_hourly",
 })
 
 
