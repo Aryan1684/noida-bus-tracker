@@ -28,5 +28,53 @@
         function enrichmentDelay() { return Math.max(5000, recommendedMs > normalMs ? recommendedMs : 0, remaining()) + random() * 2000; }
         return { observe, fail, remaining, delay, enrichmentDelay };
     }
-    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy });
+    const messages = Object.freeze({
+        traffic_busy: "The tracker is receiving too many requests. Updates will resume automatically as traffic eases.",
+        warming: "The tracker is starting up and waiting for its first GPS update.",
+        expired: "The upstream bus GPS feed has not refreshed in time.",
+        gps_unavailable: "Live bus GPS data is temporarily unavailable.",
+        server_unavailable: "The tracking server is temporarily unavailable.",
+        timeout: "The tracking server took too long to respond.",
+        offline: "Your device appears to be offline. Check your internet connection.",
+        connection: "Could not reach the tracking server. Check your connection and try again.",
+        network_map: "The route map could not load. Bus tracking may still be available.",
+        invalid_request: "This search could not be processed. Check the selected location and radius.",
+        invalid_response: "The tracking server returned an incomplete or unexpected response.",
+        endpoint_unavailable: "The nearby tracking endpoint is unavailable.",
+        maintenance: "The tracker is temporarily under maintenance.",
+    });
+    function trackerError(code) {
+        const error = new Error(messages[code] || messages.server_unavailable);
+        error.trackerCode = code;
+        return error;
+    }
+    function responseError(status, body) {
+        const code = body?.detail?.code;
+        if (body?.maintenance === true) return trackerError("maintenance");
+        if (status === 429 || code === "traffic_busy") return trackerError("traffic_busy");
+        if (status === 503) {
+            if (code === "warming" || code === "expired") return trackerError(code);
+            if (code === "available" || code === "empty") return trackerError("gps_unavailable");
+            return trackerError("server_unavailable");
+        }
+        if (status >= 500) return trackerError("server_unavailable");
+        if (status === 404 || status === 405) return trackerError("endpoint_unavailable");
+        if (status >= 400) return trackerError("invalid_request");
+        return trackerError("invalid_response");
+    }
+    function describeFailure(error, { online = true, retained = false, retryMs = 0 } = {}) {
+        let code = error?.trackerCode;
+        if (!code) {
+            code = !online ? "offline" : ["AbortError", "TimeoutError"].includes(error?.name)
+                ? "timeout" : error instanceof SyntaxError ? "invalid_response" : "connection";
+        }
+        const message = messages[code] || messages.server_unavailable;
+        const suffix = retained ? " Showing last known positions, not live GPS." : " Live bus positions are not available yet.";
+        const retry = retryMs > 0 ? " Automatic retry in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
+        return {code, message: message + suffix + retry};
+    }
+    function shouldFallback(error) {
+        return error?.trackerCode === "endpoint_unavailable";
+    }
+    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback });
 })(globalThis);
