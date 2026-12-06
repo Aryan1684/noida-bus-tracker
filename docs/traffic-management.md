@@ -34,3 +34,5 @@ Authenticated GET /api/admin/traffic (X-Admin-Token) reports accepted/rejected c
 - General analytics queue drains at most 20 available events per burst and reuses a PostgreSQL connection, preserving one commit per event and rollback isolation. Synchronous GPS-demand/search-area acknowledgements still require committed writes. The bounded memory queue is best-effort, not durable; disconnects or restarts can lose general events. No schema or privacy changes.
 
 Remaining work: verify regression CI, browser and Android behaviour, isolated staging capacity, upstream geocoding quota, distributed/edge abuse controls, durable analytics delivery, full DB pooling and infrastructure scaling. Do not merge until tested. No public production load test.
+
+Public fleet and nearby APIs exclude GPS fixes aged 3,600 seconds or more, using the original GPS timestamp, not request time. Web and Android source also locally expire visible records during outages; a fresh valid fix is eligible again automatically. Unknown GPS times retain existing unknown/stale treatment when age cannot be established. Raw ingestion and ML history are unchanged.
