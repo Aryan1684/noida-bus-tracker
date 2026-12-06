@@ -3,6 +3,9 @@
     "use strict";
     function createPollPolicy(normalMs, clock = Date.now, random = Math.random) {
         let failures = 0, cooldownUntil = 0, recommendedMs = normalMs;
+        // A common epoch grid, with a fixed per-client phase within each 10s cycle.
+        // Spread network I/O across the cycle instead of a synchronized burst.
+        const phase = normalMs === 10000 ? Math.floor(random() * normalMs) : null;
         function fail(retryAfter) {
             failures = Math.min(failures + 1, 5);
             const seconds = Number(retryAfter);
@@ -24,7 +27,12 @@
             return true;
         }
         function remaining() { return Math.max(0, cooldownUntil - clock()); }
-        function delay() { return Math.max(recommendedMs, remaining()) + random() * 5000; }
+        function delay() {
+            if (phase === null) return Math.max(recommendedMs, remaining()) + random() * 5000;
+            const now = clock();
+            const earliest = now + Math.max(1, remaining(), recommendedMs > normalMs ? recommendedMs : 0);
+            return Math.ceil((earliest - phase) / normalMs) * normalMs + phase - now;
+        }
         function enrichmentDelay() { return Math.max(5000, recommendedMs > normalMs ? recommendedMs : 0, remaining()) + random() * 2000; }
         return { observe, fail, remaining, delay, enrichmentDelay };
     }
