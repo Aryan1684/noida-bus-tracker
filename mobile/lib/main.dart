@@ -914,9 +914,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     if (r.statusCode == 429 || r.statusCode == 503) _backoff(r.headers['retry-after']);
     if (r.statusCode != 200) {
-      String reason='The tracking server is temporarily unavailable.';
+      String reason='The tracking service is temporarily unavailable. Please try again in a little while.';
       if(r.statusCode==429) {
-        reason='The tracker is receiving too many requests.';
+        reason="We're experiencing high demand right now. Please try again in a little while.";
       } else if(r.statusCode==503) {
         try {
           final body=jsonDecode(r.body);
