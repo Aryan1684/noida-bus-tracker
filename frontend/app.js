@@ -7,6 +7,8 @@ let selectedBusId = null;
 let followedBusId = null;
 let refreshInterval = null;
 const nearbyPolling = NoidaTrafficPolling.createPollPolicy(45000);
+let lastNearbyKey = null, lastNearbySuccess = null, lastNearbyFailure = null;
+const nearbyKey = (location, radius) => JSON.stringify([location.lat, location.lon, String(radius)]);
 let enrichmentTimer = null;
 let enrichmentAttempts = 0;
 function scheduleEnrichmentRefresh(pending, location, radius) {
@@ -631,7 +633,8 @@ function startAutoRefresh() {
     }, nearbyPolling.delay());
 }
 document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && confirmedLocation) startAutoRefresh();
+    if (document.hidden) { clearTimeout(refreshInterval); clearTimeout(enrichmentTimer); }
+    else if (confirmedLocation) startAutoRefresh();
 });
 
 async function refreshBuses() {
@@ -662,10 +665,18 @@ async function loadNearbyBuses(
     automaticRefresh = false,
     enrichmentOnly = false
 ) {
-    if (
-        !location ||
-        isLoading || nearbyPolling.remaining()
-    ) {
+    if (!location || isLoading) return;
+    if (nearbyPolling.remaining()) {
+        if (!automaticRefresh && lastNearbyFailure) {
+            const sameSearch = lastNearbyKey === nearbyKey(location, document.getElementById("radiusSelect").value);
+            const retained = sameSearch && currentBuses.length > 0;
+            if (!sameSearch && currentBuses.length) displayBuses([]);
+            const failure = NoidaTrafficPolling.describeFailure(lastNearbyFailure, {
+                online: navigator.onLine, retained, retryMs: nearbyPolling.remaining()
+            });
+            updateLocationMessage(failure.message);
+            if (!retained) showErrorState(failure.message);
+        }
         return;
     }
 
@@ -714,41 +725,33 @@ async function loadNearbyBuses(
         let data;
         try {
             const response = await fetchWithTimeout(url, { cache: "no-store" }, 15000);
-            if (response.status === 503) {
-                const body = await response.clone().json().catch(() => null);
-                if (body && body.maintenance === true) {
-                    window.location.replace("./maintenance.html");
-                    return;
-                }
-            }
-            if (!nearbyPolling.observe(response)) throw new Error("TRACKER_BUSY");
             if (!response.ok) {
-                const detail = await response.text().catch(() => "");
-                throw new Error("Nearby API HTTP " + response.status + ": " + detail.slice(0, 250));
+                const body = await response.json().catch(() => null);
+                if (body?.maintenance === true) { window.location.replace("./maintenance.html"); return; }
+                nearbyPolling.observe(response);
+                throw NoidaTrafficPolling.responseError(response.status, body);
             }
             data = await response.json();
+            if (!Array.isArray(data?.buses)) throw NoidaTrafficPolling.trackerError("invalid_response");
+            nearbyPolling.observe(response);
         } catch (nearbyError) {
-            if (nearbyPolling.remaining()) throw nearbyError;
+            if (!NoidaTrafficPolling.shouldFallback(nearbyError)) throw nearbyError;
             console.error("Nearby API failed; falling back to all-buses API:", nearbyError);
             const fallbackResponse = await fetchWithTimeout(
                 API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
                 { cache: "no-store" },
                 15000
             );
-            if (fallbackResponse.status === 503) {
-                const body = await fallbackResponse.clone().json().catch(() => null);
-                if (body && body.maintenance === true) {
-                    window.location.replace("./maintenance.html");
-                    return;
-                }
-            }
-            if (!nearbyPolling.observe(fallbackResponse)) throw new Error("TRACKER_BUSY");
             if (!fallbackResponse.ok) {
-                const detail = await fallbackResponse.text().catch(() => "");
-                throw new Error("Nearby and all-buses APIs failed. Fallback HTTP " + fallbackResponse.status + ": " + detail.slice(0, 250));
+                const body = await fallbackResponse.json().catch(() => null);
+                if (body?.maintenance === true) { window.location.replace("./maintenance.html"); return; }
+                nearbyPolling.observe(fallbackResponse);
+                throw NoidaTrafficPolling.responseError(fallbackResponse.status, body);
             }
             const fallbackData = await fallbackResponse.json();
-            const allBuses = Array.isArray(fallbackData) ? fallbackData : (fallbackData.buses || []);
+            const allBuses = Array.isArray(fallbackData) ? fallbackData : fallbackData?.buses;
+            if (!Array.isArray(allBuses)) throw NoidaTrafficPolling.trackerError("invalid_response");
+            nearbyPolling.observe(fallbackResponse);
             const toRadians = value => value * Math.PI / 180;
             const distanceKm = (lat1, lon1, lat2, lon2) => {
                 const dLat = toRadians(lat2 - lat1);
@@ -778,6 +781,9 @@ async function loadNearbyBuses(
         data.buses = (data.buses || []).filter(eligibleBus);
         data.count = data.buses.length;
         if (!confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
+        lastNearbyKey = nearbyKey(location, radius);
+        lastNearbySuccess = new Date();
+        lastNearbyFailure = null;
         displayBuses(data.buses);
         scheduleEnrichmentRefresh(data.buses.some(bus => bus.enrichment_status === "pending"), location, radius);
 
@@ -806,37 +812,26 @@ async function loadNearbyBuses(
         );
 
         if (!nearbyPolling.remaining()) nearbyPolling.fail();
-        if (enrichmentOnly) {
-            updateLocationMessage("Server temporarily busy. Showing previous results until the next refresh.");
-            return;
+        if (!confirmedLocation || nearbyKey(confirmedLocation, document.getElementById("radiusSelect").value) !== nearbyKey(location, radius)) return;
+        lastNearbyFailure = error;
+        const sameSearch = lastNearbyKey === nearbyKey(location, radius);
+        const retained = sameSearch && currentBuses.length > 0;
+        if (retained) {
+            displayBuses(currentBuses.map(bus => ({...bus, data_stale: true, is_stale: true,
+                snapshot_stale: true, prediction_applied: false, prediction_available: false,
+                forecast_3m_available: false, forecast_3m: null, movement_is_current: false,
+                movement_label: "Last known movement", heading: null, gps_heading: null})));
+        } else if (!sameSearch && currentBuses.length) {
+            displayBuses([]);
         }
-        const busList =
-            document.getElementById(
-                "busList"
-            );
-
-        if (
-            (automaticRefresh || error.message === "TRACKER_BUSY") &&
-            currentBuses.length > 0
-        ) {
-            document.getElementById(
-                "lastRefreshed"
-            ).textContent =
-                "Refresh failed";
-
-            updateLocationMessage(
-                "Unable to refresh bus data. Showing the previous results."
-            );
-        } else {
-            const message = error.message === "TRACKER_BUSY" ? "The tracker is busy. Retrying automatically shortly." : ["AbortError", "TimeoutError"].includes(error.name)
-                ? "The bus server is waking up or taking longer than usual. Please tap Try again."
-                : error.message === "BUS_DATA_WARMING"
-                ? "Bus data is warming up after a restart. Please retry in a few seconds."
-                : error.message === "BUS_DATA_EXPIRED"
-                ? "Live bus data has not refreshed in time. The upstream feed may be unavailable; please retry shortly."
-                : (error && error.message ? "Unable to load bus data: " + error.message : "Unable to load bus data right now. Please retry in a few seconds.");
-            showErrorState(message);
-        }
+        const failure = NoidaTrafficPolling.describeFailure(error, {
+            online: navigator.onLine, retained, retryMs: nearbyPolling.remaining()
+        });
+        document.getElementById("lastRefreshed").textContent = retained && lastNearbySuccess
+            ? "Last successful check: " + lastNearbySuccess.toLocaleTimeString("en-IN")
+            : "Live data unavailable";
+        updateLocationMessage(failure.message);
+        if (!retained) showErrorState(failure.message);
     } finally {
         isLoading = false;
 
