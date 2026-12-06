@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=7">
+<link rel="stylesheet" href="admin.css?v=8">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -28,12 +28,20 @@
 </section>
 
 <section id="dash" hidden>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
-    <p>Per-process request counters since startup, not visitor counts. Automatic fleet polling slows under pressure.</p>
-    <div class="cards fleet"><div><span>In-flight</span><b id="trafficActive">—</b></div><div><span>Admitted</span><b id="trafficAccepted">—</b></div><div><span>Rejected</span><b id="trafficRejected">—</b></div><div><span>Cache hit rate</span><b id="trafficCache">—</b></div></div>
+    <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
+    <div class="cards fleet"><div><span>In-flight</span><b id="trafficActive">—</b></div><div><span>Process admitted</span><b id="trafficAccepted">—</b></div><div><span>Process rejected</span><b id="trafficRejected">—</b></div><div><span>Process cache hit rate</span><b id="trafficCache">—</b></div></div>
     <div id="trafficGroups"></div>
     <p id="trafficStatus" role="status"></p><button id="trafficRefresh" type="button">Refresh traffic</button>
+  </section>
+  <section class="panel" id="trafficHistoryPanel" aria-labelledby="trafficHistoryTitle">
+    <div class="panel-head"><div><span class="eyebrow">PERSISTENT REQUEST ANALYTICS</span><h2 id="trafficHistoryTitle">Traffic history</h2></div><label>Period <select id="trafficWindow"><option value="24h">24 hourly buckets</option><option value="7d">7 days</option><option value="30d">30 days</option></select></label></div>
+    <p id="trafficHistoryStatus" role="status">Waiting for saved checkpoints…</p>
+    <div class="cards traffic-metrics"><div><span>Saved total requests</span><b id="historyTotal">—</b></div><div><span>Today · IST</span><b id="historyToday">—</b></div><div><span>Saved rejections</span><b id="historyRejected">—</b></div><div><span>Saved cache hit rate</span><b id="historyCache">—</b></div><div><span>Current process uptime</span><b id="historyUptime">—</b></div><div><span>Recorded process starts</span><b id="historyStarts">—</b></div></div>
+    <div class="history-chart-grid"><article class="chart-card"><h3>Admitted &amp; rejected requests</h3><div class="chart-legend"><span class="legend-admitted">Admitted</span><span class="legend-rejected">Rejected</span></div><div id="requestHistoryChart"></div></article><article class="chart-card"><h3>Cache efficiency</h3><div class="chart-legend"><span class="legend-cache">Hit rate (%)</span></div><div id="cacheHistoryChart"></div></article><article class="chart-card"><h3>Requests by API category</h3><div id="groupHistoryChart" class="table"></div></article><article class="chart-card"><h3>Server process starts</h3><p id="lastRestart">—</p><div id="restartHistory" class="restart-history"></div></article></div>
+    <details><summary>View exact historical values</summary><div class="history-scroll" role="region" aria-label="Saved traffic values" tabindex="0"><table class="daily-users-table"><thead><tr><th>Period (IST)</th><th>Admitted</th><th>Rejected</th><th>Hits</th><th>Misses</th></tr></thead><tbody id="historyTable"></tbody></table></div></details>
   </section>
   <section class="panel" aria-labelledby="androidPolicyHeading">
     <h2 id="androidPolicyHeading">Android update notices</h2>
@@ -77,7 +85,7 @@
   <div id="error" class="error" hidden></div>
   <div id="warning" class="warning" hidden></div>
 
-  <section>
+  <section id="overviewSection">
     <div class="section-title"><span>OVERVIEW</span><h2>Who is using the tracker?</h2></div>
     <div class="cards cards-main">
       <div><span>Unique visitors</span><b id="uniqueVisitors">—</b></div>
@@ -100,6 +108,7 @@
     </div>
     <p>One count per visitor identifier per platform per calendar day (midnight IST). Android uses native installation identifiers, not embedded Fleet Map browser IDs. Different browsers, installations or cleared storage may represent the same person.</p>
     <p id="dailyUsersStatus" role="status">Loading daily usage…</p>
+    <div class="chart-legend"><span class="legend-admitted">Website</span><span class="legend-cache">Android APK</span></div><div id="uniqueUsersChart"></div>
     <div class="daily-users-history-scroll" tabindex="0" role="region" aria-label="30-day unique user history"><table class="daily-users-table">
       <caption>Last 30 calendar days, including today (IST)</caption>
       <thead><tr><th scope="col">Date</th><th scope="col">Website</th><th scope="col">Android APK</th></tr></thead>
@@ -199,7 +208,7 @@
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">ACQUISITION</span><h2>Referrers</h2></div></div><div id="referrerTable" class="table"></div></section>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="demandSection">
     <div class="panel-head"><div><span class="eyebrow">DEMAND MAP</span><h2>Visitor area heat map</h2></div></div>
     <p>Consented GPS demand uses broad ~5 km areas. Website and app counts are separate; GPS cells are shown only after three distinct consenting identifiers. Markers show 3–9 or 9+ (10 or more). Search demand counts selected destinations (not unique people or their GPS positions) and is separate. Legacy shared areas also require three identifiers.</p>
     <label>Demand view <select id="demandPlatform"><option value="web">Website GPS demand</option><option value="app">App GPS demand</option><option value="search_web">Website search demand</option><option value="search_app">App search demand</option><option value="legacy">Legacy shared areas</option></select></label>
@@ -213,7 +222,7 @@
     <div id="recentTable" class="table recent"></div>
   </section>
 
-  <section>
+  <section id="fleetSection">
     <div class="section-title"><span>FLEET</span><h2>Live electric-bus intelligence</h2></div>
     <div id="fleetError" class="error" hidden></div>
     <div class="cards fleet">
@@ -269,6 +278,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="api-config.js?v=1"></script>
-<script src="admin.js?v=25"></script>
+<script src="admin-charts.js?v=1"></script>
+<script src="admin.js?v=26"></script>
 </body>
 </html>
