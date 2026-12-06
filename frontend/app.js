@@ -6,6 +6,7 @@ let busMarkers = [];
 let selectedBusId = null;
 let followedBusId = null;
 let refreshInterval = null;
+const nearbyPolling = NoidaTrafficPolling.createPollPolicy(45000);
 let enrichmentTimer = null;
 let enrichmentAttempts = 0;
 function scheduleEnrichmentRefresh(pending, location, radius) {
@@ -16,7 +17,7 @@ function scheduleEnrichmentRefresh(pending, location, radius) {
         if (isLoading) { scheduleEnrichmentRefresh(true, location, radius); return; }
         enrichmentAttempts++;
         loadNearbyBuses(confirmedLocation, true, true);
-    }, 5000);
+    }, nearbyPolling.enrichmentDelay());
 }
 const busMarkerAnimations = new Map();
 const BUS_MARKER_ANIMATION_MS = 4200;
@@ -621,28 +622,17 @@ function setLocationMarker(
 }
 
 function startAutoRefresh() {
-    if (refreshInterval) {
-        clearInterval(
-            refreshInterval
-        );
-    }
-
-    refreshInterval =
-        setInterval(
-            () => {
-                if (
-                    confirmedLocation &&
-                    !isLoading
-                ) {
-                    loadNearbyBuses(
-                        confirmedLocation,
-                        true
-                    );
-                }
-            },
-            45000
-        );
+    clearTimeout(refreshInterval);
+    refreshInterval = setTimeout(async () => {
+        if (confirmedLocation && !isLoading && !document.hidden && !nearbyPolling.remaining()) {
+            await loadNearbyBuses(confirmedLocation, true);
+        }
+        if (confirmedLocation) startAutoRefresh();
+    }, nearbyPolling.delay());
 }
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && confirmedLocation) startAutoRefresh();
+});
 
 async function refreshBuses() {
     if (
@@ -674,7 +664,7 @@ async function loadNearbyBuses(
 ) {
     if (
         !location ||
-        isLoading
+        isLoading || nearbyPolling.remaining()
     ) {
         return;
     }
@@ -731,12 +721,14 @@ async function loadNearbyBuses(
                     return;
                 }
             }
+            if (!nearbyPolling.observe(response)) throw new Error("TRACKER_BUSY");
             if (!response.ok) {
                 const detail = await response.text().catch(() => "");
                 throw new Error("Nearby API HTTP " + response.status + ": " + detail.slice(0, 250));
             }
             data = await response.json();
         } catch (nearbyError) {
+            if (nearbyPolling.remaining()) throw nearbyError;
             console.error("Nearby API failed; falling back to all-buses API:", nearbyError);
             const fallbackResponse = await fetchWithTimeout(
                 API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
@@ -750,6 +742,7 @@ async function loadNearbyBuses(
                     return;
                 }
             }
+            if (!nearbyPolling.observe(fallbackResponse)) throw new Error("TRACKER_BUSY");
             if (!fallbackResponse.ok) {
                 const detail = await fallbackResponse.text().catch(() => "");
                 throw new Error("Nearby and all-buses APIs failed. Fallback HTTP " + fallbackResponse.status + ": " + detail.slice(0, 250));
@@ -812,8 +805,9 @@ async function loadNearbyBuses(
             error
         );
 
+        if (!nearbyPolling.remaining()) nearbyPolling.fail();
         if (enrichmentOnly) {
-            scheduleEnrichmentRefresh(true, location, radius);
+            updateLocationMessage("Server temporarily busy. Showing previous results until the next refresh.");
             return;
         }
         const busList =
@@ -822,7 +816,7 @@ async function loadNearbyBuses(
             );
 
         if (
-            automaticRefresh &&
+            (automaticRefresh || error.message === "TRACKER_BUSY") &&
             currentBuses.length > 0
         ) {
             document.getElementById(
@@ -834,7 +828,7 @@ async function loadNearbyBuses(
                 "Unable to refresh bus data. Showing the previous results."
             );
         } else {
-            const message = ["AbortError", "TimeoutError"].includes(error.name)
+            const message = error.message === "TRACKER_BUSY" ? "The tracker is busy. Retrying automatically shortly." : ["AbortError", "TimeoutError"].includes(error.name)
                 ? "The bus server is waking up or taking longer than usual. Please tap Try again."
                 : error.message === "BUS_DATA_WARMING"
                 ? "Bus data is warming up after a restart. Please retry in a few seconds."
@@ -849,6 +843,7 @@ async function loadNearbyBuses(
         refreshButton.classList.remove("loading");
         document.querySelector(".results-section")?.classList.remove("is-refreshing");
         refreshButton.disabled = !confirmedLocation;
+        if (confirmedLocation) startAutoRefresh();
     }
 }
 
