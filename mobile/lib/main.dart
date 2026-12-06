@@ -86,10 +86,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool _wasBackgrounded=false;
  Timer? enrichmentTimer;
  int enrichmentAttempts=0;
- int _pollSeconds=45, _pollFailures=0;
+ int _pollSeconds=10, _pollFailures=0;
  DateTime? _retryAt;
  bool _autoEnabled=false;
  final _pollRandom=math.Random();
+ late final int _pollPhaseMs=_pollRandom.nextInt(10000);
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
@@ -857,38 +858,36 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _backoff([String? retryAfter]) {
   _pollFailures=math.min(5,_pollFailures+1);
   final hint=(int.tryParse(retryAfter ?? '') ?? 0).clamp(0,300).toInt();
-  final delay=math.max(hint,math.min(120,45*(1<<_pollFailures)));
+  final delay=math.max(hint,math.min(120,10*(1<<_pollFailures)));
   _retryAt=DateTime.now().add(Duration(seconds:delay+_pollRandom.nextInt(6)));
  }
  void _auto(){
   _autoEnabled=true;
   refreshTimer?.cancel();
   if(!mounted || _wasBackgrounded || maintenanceMode)return;
-  refreshTimer=Timer(Duration(seconds:math.max(_pollSeconds,_retrySeconds)+_pollRandom.nextInt(6)),() async {
+  final now=DateTime.now().millisecondsSinceEpoch;
+  final earliest=now+math.max(1,math.max(_retrySeconds*1000,_pollSeconds>10?_pollSeconds*1000:0));
+  final next=((earliest-_pollPhaseMs+9999)~/10000)*10000+_pollPhaseMs;
+  refreshTimer=Timer(Duration(milliseconds:next-now),() async {
     if(!mounted || _wasBackgrounded || maintenanceMode)return;
     if(!loading && _retrySeconds==0)await _load(auto:true);
     if(mounted && !maintenanceMode)_auto();
   });
  }
  void _scheduleEnrichment(bool pending, LatLng requestedLocation, double requestedRadius) {
+  // Normal 10-second refresh already picks up enrichment.
   enrichmentTimer?.cancel();
-  if (!pending || enrichmentAttempts >= 12 || _wasBackgrounded || maintenanceMode) return;
-  enrichmentTimer=Timer(Duration(seconds:math.max(_retrySeconds,_pollSeconds>45?_pollSeconds:5)+_pollRandom.nextInt(3)), () {
-    if (!mounted || _wasBackgrounded || maintenanceMode || location!=requestedLocation || radius!=requestedRadius) return;
-    if (loading) { _scheduleEnrichment(true, requestedLocation, requestedRadius); return; }
-    enrichmentAttempts++;
-    unawaited(_load(auto:true, enrichmentOnly:true));
-  });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
   if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
-  if (!enrichmentOnly && await _checkMaintenanceStatus()) return;
+  if (!auto && !enrichmentOnly && await _checkMaintenanceStatus()) return;
   if (!mounted || loading || maintenanceMode) return;
   setState(() => loading = true);
   enrichmentTimer?.cancel();
   if (!enrichmentOnly) {
     enrichmentAttempts=0;
-    unawaited(_analytics('refresh', {'refresh_mode': auto ? 'automatic' : 'manual'}));
+    // Count manual refresh actions; avoid a new analytics write every 10s.
+    if (!auto) unawaited(_analytics('refresh', {'refresh_mode': 'manual'}));
   }
   final requestedLocation=location;
   final requestedRadius = radius;
@@ -932,7 +931,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       }
       throw _TrackingFailure(reason);
     }
-    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 45).clamp(45,120).toInt();
+    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 10).clamp(10,120).toInt();
     _pollFailures=0;
     _retryAt=null;
 
