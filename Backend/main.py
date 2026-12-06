@@ -9,6 +9,7 @@ import time
 
 from services.table_security import secure_tracker_table
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
+from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
 
 from dotenv import load_dotenv
@@ -1117,7 +1118,8 @@ def _assemble_processed_buses():
 
 @app.get("/api/buses")
 def get_buses():
-    buses = get_processed_buses()
+    now = time.time()
+    buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
 
     return {
         "count": len(buses),
@@ -1464,7 +1466,8 @@ def get_nearby_buses(
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise HTTPException(status_code=400, detail="Invalid coordinates")
 
-    buses = get_processed_buses()
+    now = time.time()
+    buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
     nearby_buses = []
 
     for source_bus in buses:
