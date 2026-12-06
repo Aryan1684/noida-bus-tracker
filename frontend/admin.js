@@ -814,6 +814,46 @@ document.getElementById("maintenanceToggle").addEventListener("click", () => set
 document.getElementById("maintenanceDisable").addEventListener("click", () => setMaintenance(false));
 document.getElementById("trainForecastButton").addEventListener("click", trainForecastModelNow);
 
+let trafficLoading = false;
+async function loadTraffic() {
+    if (!token || trafficLoading || document.hidden || document.getElementById("dash").hidden) return;
+    trafficLoading = true;
+    const button = document.getElementById("trafficRefresh");
+    button.disabled = true;
+    try {
+        const data = await request("/api/admin/traffic");
+        const entries = Object.entries(data.admission?.groups || {});
+        const sum = key => entries.reduce((n, [, value]) => n + (Number(value[key]) || 0), 0);
+        document.getElementById("trafficActive").textContent = sum("in_flight");
+        document.getElementById("trafficAccepted").textContent = sum("accepted");
+        document.getElementById("trafficRejected").textContent = sum("rejected");
+        const hits = Number(data.fleet_cache?.hits) || 0, misses = Number(data.fleet_cache?.misses) || 0;
+        document.getElementById("trafficCache").textContent = hits + misses ? Math.round(100 * hits / (hits + misses)) + "%" : "—";
+        const fleet = data.admission?.groups?.fleet;
+        const ratio = fleet?.limit ? fleet.in_flight / fleet.limit : 0;
+        document.getElementById("trafficState").textContent = !data.admission?.enabled ? "DISABLED" : ratio >= .9 ? "HIGH PRESSURE" : ratio >= .75 ? "ELEVATED" : "NORMAL";
+        const box = document.getElementById("trafficGroups");
+        box.replaceChildren();
+        entries.forEach(([name, value]) => {
+            const row = document.createElement("p");
+            row.textContent = name + ": " + value.in_flight + "/" + value.limit + " active · " + value.accepted + " admitted · " + value.rejected + " rejected";
+            box.append(row);
+        });
+        document.getElementById("trafficStatus").textContent = "Updated " + new Date().toLocaleTimeString() + " · Process-local counters";
+    } catch (error) {
+        document.getElementById("trafficState").textContent = "UNAVAILABLE";
+        document.getElementById("trafficStatus").textContent = error.message;
+        ["trafficActive", "trafficAccepted", "trafficRejected", "trafficCache"].forEach(id => document.getElementById(id).textContent = "—");
+        document.getElementById("trafficGroups").replaceChildren();
+    } finally {
+        trafficLoading = false;
+        button.disabled = false;
+    }
+}
+document.getElementById("trafficRefresh").onclick = loadTraffic;
+setInterval(loadTraffic, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) loadTraffic(); });
+
 function login() {
     const value = document.getElementById("token").value.trim();
     if (!value) {
@@ -825,6 +865,7 @@ function login() {
     request("/api/admin/analytics?period=7d").then(() => {
         document.getElementById("login").hidden = true;
         document.getElementById("dash").hidden = false;
+        loadTraffic();
         load();
         androidVersionPolicy(false);
         loadMaintenance();
@@ -849,6 +890,7 @@ document.getElementById("logout").onclick = () => {
 if (token) {
     document.getElementById("login").hidden = true;
     document.getElementById("dash").hidden = false;
+    loadTraffic();
     load();
     androidVersionPolicy(false);
     loadMaintenance();
