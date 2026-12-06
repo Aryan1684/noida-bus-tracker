@@ -13,8 +13,8 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { createView, routeColors } from "./fleet-view.mjs";
-import "./traffic-polling.js";
-const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(30000);
+import "./traffic-polling.js?v=3";
+const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
 function scheduleFleetPoll() {
     clearTimeout(pollTimer);
@@ -487,9 +487,7 @@ async function refresh(enrichmentOnly = false) {
                 e.marker?.remove();
                 fleet.delete(id);
             }
-        if (body.enrichment_pending === true && enrichmentAttempts < 12) {
-            enrichmentTimer = setTimeout(() => { enrichmentAttempts++; refresh(true); }, fleetPolling.enrichmentDelay());
-        }
+        // Regular synchronized cycles also fetch enrichment; avoid extra requests.
         fitOnFirstLoad();
         if (!frame) frame = requestAnimationFrame(animate);
         if (sharedBus && fleet.has(sharedBus)) {
@@ -658,6 +656,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=41").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=42").catch(() => {});
 }
 init();
