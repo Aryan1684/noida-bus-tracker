@@ -28,6 +28,13 @@
 </section>
 
 <section id="dash" hidden>
+  <section class="panel" aria-labelledby="trafficHeading">
+    <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
+    <p>Per-process request counters since startup, not visitor counts. Automatic fleet polling slows under pressure.</p>
+    <div class="cards fleet"><div><span>In-flight</span><b id="trafficActive">—</b></div><div><span>Admitted</span><b id="trafficAccepted">—</b></div><div><span>Rejected</span><b id="trafficRejected">—</b></div><div><span>Cache hit rate</span><b id="trafficCache">—</b></div></div>
+    <div id="trafficGroups"></div>
+    <p id="trafficStatus" role="status"></p><button id="trafficRefresh" type="button">Refresh traffic</button>
+  </section>
   <section class="panel" aria-labelledby="androidPolicyHeading">
     <h2 id="androidPolicyHeading">Android update notices</h2>
     <p>APK publication does not send a notification. Optional announcements and mandatory update rules are independent. Both require a synchronized website APK before changing.</p>
@@ -262,6 +269,6 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 <script src="api-config.js?v=1"></script>
-<script src="admin.js?v=24"></script>
+<script src="admin.js?v=25"></script>
 </body>
 </html>
