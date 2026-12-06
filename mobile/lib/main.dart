@@ -866,8 +866,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   refreshTimer?.cancel();
   if(!mounted || _wasBackgrounded || maintenanceMode)return;
   final now=DateTime.now().millisecondsSinceEpoch;
-  final earliest=now+math.max(1,math.max(_retrySeconds*1000,_pollSeconds>10?_pollSeconds*1000:0));
-  final next=((earliest-_pollPhaseMs+9999)~/10000)*10000+_pollPhaseMs;
+  final earliest=now+math.max(1,_retrySeconds*1000);
+  final next=_pollSeconds>10 ? now+math.max(_pollSeconds,_retrySeconds)*1000 : ((earliest-_pollPhaseMs+9999)~/10000)*10000+_pollPhaseMs;
   refreshTimer=Timer(Duration(milliseconds:next-now),() async {
     if(!mounted || _wasBackgrounded || maintenanceMode)return;
     if(!loading && _retrySeconds==0)await _load(auto:true);
