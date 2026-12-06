@@ -29,8 +29,10 @@
         function remaining() { return Math.max(0, cooldownUntil - clock()); }
         function delay() {
             if (phase === null) return Math.max(recommendedMs, remaining()) + random() * 5000;
+            // Honor a 30/45s pressure hint directly, without rounding 45s up to 50s.
+            if (recommendedMs > normalMs) return Math.max(recommendedMs, remaining());
             const now = clock();
-            const earliest = now + Math.max(1, remaining(), recommendedMs > normalMs ? recommendedMs : 0);
+            const earliest = now + Math.max(1, remaining());
             return Math.ceil((earliest - phase) / normalMs) * normalMs + phase - now;
         }
         function enrichmentDelay() { return Math.max(5000, recommendedMs > normalMs ? recommendedMs : 0, remaining()) + random() * 2000; }
