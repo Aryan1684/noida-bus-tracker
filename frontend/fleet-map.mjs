@@ -13,7 +13,7 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { createView, routeColors } from "./fleet-view.mjs";
-import "./traffic-polling.js?v=3";
+import "./traffic-polling.js?v=4";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
 function scheduleFleetPoll() {
@@ -656,6 +656,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=42").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=43").catch(() => {});
 }
 init();
