@@ -6,20 +6,14 @@ let busMarkers = [];
 let selectedBusId = null;
 let followedBusId = null;
 let refreshInterval = null;
-const nearbyPolling = NoidaTrafficPolling.createPollPolicy(45000);
+const nearbyPolling = NoidaTrafficPolling.createPollPolicy(10000);
 let lastNearbyKey = null, lastNearbySuccess = null, lastNearbyFailure = null;
 const nearbyKey = (location, radius) => JSON.stringify([location.lat, location.lon, String(radius)]);
 let enrichmentTimer = null;
 let enrichmentAttempts = 0;
-function scheduleEnrichmentRefresh(pending, location, radius) {
+function scheduleEnrichmentRefresh() {
+    // The 10-second cycle picks up enrichment without separate requests.
     clearTimeout(enrichmentTimer);
-    if (!pending || enrichmentAttempts >= 12) return;
-    enrichmentTimer = setTimeout(() => {
-        if (document.hidden || !confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
-        if (isLoading) { scheduleEnrichmentRefresh(true, location, radius); return; }
-        enrichmentAttempts++;
-        loadNearbyBuses(confirmedLocation, true, true);
-    }, nearbyPolling.enrichmentDelay());
 }
 const busMarkerAnimations = new Map();
 const BUS_MARKER_ANIMATION_MS = 4200;
@@ -629,7 +623,7 @@ function startAutoRefresh() {
         if (confirmedLocation && !isLoading && !document.hidden && !nearbyPolling.remaining()) {
             await loadNearbyBuses(confirmedLocation, true);
         }
-        if (confirmedLocation) startAutoRefresh();
+        if (confirmedLocation && !document.hidden) startAutoRefresh();
     }, nearbyPolling.delay());
 }
 document.addEventListener("visibilitychange", () => {
