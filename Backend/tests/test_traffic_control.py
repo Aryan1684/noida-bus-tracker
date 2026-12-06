@@ -95,3 +95,46 @@ class TrafficGateTests(unittest.IsolatedAsyncioTestCase):
         for method, path in [("GET", "/api/health"), ("GET", "/api/admin/traffic"),
                              ("OPTIONS", "/api/buses"), ("GET", "/api/maintenance")]:
             self.assertIsNone(self.gate.group(method, path))
+
+    async def test_synthetic_thousand_request_burst_and_recovery(self):
+        # This is an in-process ASGI admission test, not a production load test.
+        gate = TrafficGate(limits={"fleet": 16, "analytics": 8, "geocoding": 4}, geo_rate=4)
+        gate.enabled = True
+        saturated = asyncio.Event()
+        release = asyncio.Event()
+        entered = 0
+
+        async def app(scope, receive, send):
+            nonlocal entered
+            if scope["path"] == "/api/buses":
+                entered += 1
+                if entered == 16:
+                    saturated.set()
+                await release.wait()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        middleware = TrafficGuardMiddleware(app, gate)
+        async def request(path):
+            messages = []
+            async def send(message):
+                messages.append(message)
+            await middleware({"type": "http", "method": "GET", "path": path}, None, send)
+            return messages[0]
+
+        accepted = [asyncio.create_task(request("/api/buses")) for _ in range(16)]
+        try:
+            await asyncio.wait_for(saturated.wait(), timeout=5)
+            blocked = await asyncio.gather(*(request("/api/buses") for _ in range(984)))
+            self.assertTrue(all(msg["status"] == 429 for msg in blocked))
+            self.assertTrue(all((b"retry-after", b"5") in msg["headers"] for msg in blocked))
+            self.assertEqual(gate.stats()["groups"]["fleet"]["in_flight"], 16)
+            self.assertEqual((await request("/api/health"))["status"], 200)
+            self.assertEqual((await request("/api/admin/traffic"))["status"], 200)
+        finally:
+            release.set()
+            responses = await asyncio.gather(*accepted)
+        self.assertTrue(all(msg["status"] == 200 for msg in responses))
+        self.assertEqual(gate.stats()["groups"]["fleet"]["in_flight"], 0)
+        self.assertEqual(gate.stats()["groups"]["fleet"]["rejected"], 984)
+        self.assertEqual((await request("/api/buses"))["status"], 200)
