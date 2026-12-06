@@ -34,6 +34,7 @@ from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
+from services.traffic_history import traffic_history
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -319,12 +320,14 @@ def startup_live_gps_collector():
     start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
     start_database_health()
+    traffic_history.start()
 
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
     stop_collector()
     stop_database_health()
+    traffic_history.shutdown()
     _maintenance_refresh_stop.set()
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
@@ -1032,6 +1035,13 @@ def admin_traffic(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return {"admission": traffic_gate.stats(), "fleet_cache": fleet_cache.stats()}
+
+
+@app.get("/api/admin/traffic/history")
+def admin_traffic_history(window: str = Query("24h", pattern="^(24h|7d|30d)$"), x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return traffic_history.read(window)
 
 
 def get_processed_buses():
