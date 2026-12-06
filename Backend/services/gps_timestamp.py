@@ -49,3 +49,22 @@ def parse_gps_timestamp(value, now=None):
         if now - 86400 <= local <= now + 120:
             stamp = local
     return stamp if math.isfinite(stamp) else None
+
+
+PUBLIC_BUS_MAX_AGE_SECONDS = 3600
+
+def public_bus_visible(bus, now=None):
+    """Hide proven one-hour-old fixes; never use request time as a GPS fix."""
+    now = time.time() if now is None else now
+    fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
+    if fix is not None and fix <= now + 120:
+        return now - fix < PUBLIC_BUS_MAX_AGE_SECONDS
+    try:
+        age = float(bus.get("gps_age_seconds"))
+        snapshot_age = float(bus.get("snapshot_age_seconds") or 0)
+        if math.isfinite(age) and age >= 0 and math.isfinite(snapshot_age) and snapshot_age >= 0:
+            return age + snapshot_age < PUBLIC_BUS_MAX_AGE_SECONDS
+    except (TypeError, ValueError):
+        pass
+    # Unknown time retains existing unknown/stale treatment, never a fabricated fix.
+    return True
