@@ -64,6 +64,7 @@ def response_for(lat=None, lon=None, radius=5):
         return unavailable("expired")
     age, records = snapshot
     buses = []
+    now = time.time()
     for r in records:
         if not isinstance(r, dict):
             continue
@@ -73,6 +74,19 @@ def response_for(lat=None, lon=None, radius=5):
                 continue
         except (ValueError,TypeError,KeyError):
             continue
+        # Snapshot age does not equal each vehicle's GPS fix age.
+        try:
+            fix = float(r.get('gps_fix_time'))
+            if fix >= 1e15: fix /= 1e6
+            elif fix >= 1e12: fix /= 1000
+            if math.isfinite(fix) and fix >= 946684800 and fix <= now + 120 and now - fix >= 3600:
+                continue
+        except (ValueError, TypeError):
+            try:
+                if float(r.get('gps_age_seconds')) + age >= 3600:
+                    continue
+            except (ValueError, TypeError):
+                pass
         # Never supply live motion, ETA, or forecast on the emergency snapshot.
         bus = {k:r[k] for k in ("bus_id","depot_name","fuel_type","latitude","longitude","timestamp","source_timestamp","gps_fix_time","route_id","route_path_id") if k in r}
         bus.update(latitude=a,longitude=b,data_stale=True,is_stale=True,snapshot_stale=True,snapshot_age_seconds=int(age),vehicle_status="no_signal",movement_is_current=False,movement_label="Last known position",heading=None,gps_heading=None,prediction_applied=False,prediction_available=False,forecast_3m_available=False,forecast_3m=None,eta_minutes=None,eta_status="unavailable",speed_valid=False,speed=None)
