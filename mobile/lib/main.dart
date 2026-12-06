@@ -20,6 +20,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+class _TrackingFailure implements Exception {
+  final String message;
+  const _TrackingFailure(this.message);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const App());
@@ -908,7 +913,24 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       } catch (_) {}
     }
     if (r.statusCode == 429 || r.statusCode == 503) _backoff(r.headers['retry-after']);
-    if (r.statusCode != 200) throw Exception();
+    if (r.statusCode != 200) {
+      String reason='The tracking server is temporarily unavailable.';
+      if(r.statusCode==429) {
+        reason='The tracker is receiving too many requests.';
+      } else if(r.statusCode==503) {
+        try {
+          final body=jsonDecode(r.body);
+          final detail=body is Map ? body['detail'] : null;
+          final code=detail is Map ? detail['code'] : null;
+          if(code=='warming') reason='The tracker is starting up and waiting for GPS data.';
+          if(code=='expired') reason='The upstream bus GPS feed has not refreshed in time.';
+          if(code=='available'||code=='empty') reason='Live bus GPS data is temporarily unavailable.';
+        } catch (_) {}
+      } else if(r.statusCode>=400&&r.statusCode<500) {
+        reason='This search could not be processed. Check the location and radius.';
+      }
+      throw _TrackingFailure(reason);
+    }
     _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 45).clamp(45,120).toInt();
     _pollFailures=0;
     _retryAt=null;
@@ -975,11 +997,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final bus = _find(followed!);
       if (bus != null) _center(bus, false);
     }
-  } catch (_) {
+  } catch (failure) {
     if (_retrySeconds==0) _backoff();
-    if (mounted && !maintenanceMode) {
+    if (mounted && !maintenanceMode && location==requestedLocation && radius==requestedRadius) {
+      final reason=failure is _TrackingFailure ? failure.message : failure is TimeoutException
+          ? 'The tracking server took too long to respond.' : failure is FormatException
+          ? 'The tracking server returned an unexpected response.' : 'Could not reach the tracking server. Check your internet connection.';
       setState(() {
-        error = 'Unable to refresh bus data. Showing previous results.';
+        buses=buses.map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList();
+        error = reason + (buses.isEmpty ? ' Live bus positions are not available yet.' : ' Showing last known positions, not live GPS.') + ' Retrying automatically.';
       });
     }
   } finally {
