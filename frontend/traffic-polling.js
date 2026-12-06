@@ -39,11 +39,11 @@
         return { observe, fail, remaining, delay, enrichmentDelay };
     }
     const messages = Object.freeze({
-        traffic_busy: "The tracker is receiving too many requests. Updates will resume automatically as traffic eases.",
+        traffic_busy: "We're experiencing high demand right now. Please try again in a little while.",
         warming: "The tracker is starting up and waiting for its first GPS update.",
         expired: "The upstream bus GPS feed has not refreshed in time.",
         gps_unavailable: "Live bus GPS data is temporarily unavailable.",
-        server_unavailable: "The tracking server is temporarily unavailable.",
+        server_unavailable: "The tracking service is temporarily unavailable. Please try again in a little while.",
         timeout: "The tracking server took too long to respond.",
         offline: "Your device appears to be offline. Check your internet connection.",
         connection: "Could not reach the tracking server. Check your connection and try again.",
@@ -80,7 +80,7 @@
         }
         const message = messages[code] || messages.server_unavailable;
         const suffix = retained ? " Showing last known positions, not live GPS." : " Live bus positions are not available yet.";
-        const retry = retryMs > 0 ? " Automatic retry in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
+        const retry = retryMs > 0 ? " We will retry automatically in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
         return {code, message: message + suffix + retry};
     }
     function shouldFallback(error) {
