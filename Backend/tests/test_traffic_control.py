@@ -79,7 +79,20 @@ class TrafficGateTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.gate.stats()["groups"]["fleet"]["in_flight"], 0)
         resumed = await request("/api/buses")
         self.assertEqual(resumed[0]["status"], 200)
-        self.assertIn((b"x-tracker-poll-after", b"90"), resumed[0]["headers"])
+        self.assertIn((b"x-tracker-poll-after", b"45"), resumed[0]["headers"])
+
+    def test_pressure_thresholds(self):
+        gate = TrafficGate(limits={"fleet": 16})
+        for _ in range(11):
+            self.assertTrue(gate.acquire("fleet"))
+        self.assertEqual(gate.poll_after(), 0)
+        self.assertTrue(gate.acquire("fleet"))
+        self.assertEqual(gate.poll_after(), 30)
+        for _ in range(3):
+            self.assertTrue(gate.acquire("fleet"))
+        self.assertEqual(gate.poll_after(), 45)
+        gate.release("fleet")
+        self.assertEqual(gate.poll_after(), 30)
 
     async def test_exception_releases_slot(self):
         async def fail(scope, receive, send):

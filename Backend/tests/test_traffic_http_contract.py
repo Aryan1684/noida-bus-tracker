@@ -1,5 +1,6 @@
 """Full FastAPI HTTP contract, entirely mocked GPS and no lifespan/background jobs."""
 import unittest
+import time
 from unittest.mock import patch
 from fastapi.testclient import TestClient
 import main
@@ -68,3 +69,18 @@ class TrafficHttpContract(unittest.TestCase):
             r = self.client.get("/api/admin/traffic")
             self.assertEqual(r.status_code, 200)
             self.assertEqual(r.json()["admission"]["scope"], "process")
+
+    def test_hour_old_bus_hidden_on_both_endpoints_and_returns_with_new_fix(self):
+        now = time.time()
+        def bus(bus_id, age):
+            return {"bus_id":bus_id,"latitude":28.5,"longitude":77.4,"gps_fix_time":now-age}
+        snapshot = {"state":"available"}
+        records = [bus("FRESH", 3599), bus("EXPIRED", 3600), bus("OLDER", 7200)]
+        with patch("main.get_direct_snapshot_status", return_value=snapshot), patch("main.time.time", return_value=now), patch("main.get_processed_buses", return_value=records):
+            for path in ("/api/buses", "/api/buses/nearby?lat=28.5&lon=77.4&radius=5"):
+                r = self.client.get(path)
+                self.assertEqual(r.status_code, 200)
+                self.assertEqual([b["bus_id"] for b in r.json()["buses"]], ["FRESH"])
+            records[1] = bus("EXPIRED", 0)
+            for path in ("/api/buses", "/api/buses/nearby?lat=28.5&lon=77.4&radius=5"):
+                self.assertEqual({b["bus_id"] for b in self.client.get(path).json()["buses"]}, {"FRESH","EXPIRED"})

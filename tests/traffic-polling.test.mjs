@@ -73,3 +73,57 @@ test('network, timeout, malformed JSON and no previous results have safe explana
     assert.match(describeFailure(responseError(429, null)).message, /not available yet/);
     assert.equal(shouldFallback(timeout), false);
 });
+
+test('10-second cycle stays aligned even when requests take variable time', () => {
+    let now = 12000;
+    const p = create(10000, () => now, () => 0.4);
+    assert.equal(now + p.delay(), 14000);
+    now = 14500;
+    assert.equal(now + p.delay(), 24000);
+    now = 26600;
+    assert.equal(now + p.delay(), 34000);
+    now = 34000;
+    assert.equal(now + p.delay(), 44000);
+});
+
+test('aligned clients spread network I/O and honor pressure and cooldown', () => {
+    let now = 21000;
+    const a = create(10000, () => now, () => 0.2);
+    const b = create(10000, () => now, () => 0.8);
+    assert.equal(now + a.delay(), 22000);
+    assert.equal(now + b.delay(), 28000);
+    a.observe(response(200, {'X-Tracker-Poll-After': '30'}));
+    assert.equal(a.delay(), 30000);
+    a.observe(response(200, {'X-Tracker-Poll-After': '45'}));
+    assert.equal(a.delay(), 45000);
+    a.observe(response(200));
+    assert.equal(now + a.delay(), 22000);
+    a.observe(response(429, {'Retry-After': '90'}));
+    assert.ok(a.delay() >= a.remaining());
+    assert.equal((now + a.delay()) % 10000, 2000);
+});
+
+test('high-demand notice is clear, retryable, and not shown for an unknown outage', () => {
+    const overload = describeFailure(responseError(429, null), {retained:true, retryMs:30000});
+    assert.match(overload.message, /experiencing high demand right now/);
+    assert.match(overload.message, /Please try again in a little while/);
+    assert.match(overload.message, /last known positions, not live GPS/);
+    assert.match(overload.message, /retry automatically in about 30 seconds/);
+    assert.match(describeFailure(responseError(503, null)).message, /temporarily unavailable/);
+    assert.doesNotMatch(describeFailure(responseError(503, null)).message, /high demand/);
+    assert.doesNotMatch(describeFailure(responseError(503, {detail:{code:'expired'}})).message, /high demand/);
+});
+
+test('hide at 60 minutes, restore on a new fix, never refresh old coordinates with request time', () => {
+    const { busVisible, busVisibilityDeadline } = globalThis.NoidaTrafficPolling;
+    const now = 1796532000000;
+    assert.ok(busVisible({gps_fix_time:now/1000-3599}, now));
+    assert.equal(busVisible({gps_fix_time:now/1000-3600}, now), false);
+    assert.equal(busVisible({gps_fix_time:now/1000-7200,gps_age_seconds:0}, now), false);
+    assert.ok(busVisible({gps_fix_time:now/1000}, now));
+    const b = {gps_age_seconds:3590,snapshot_age_seconds:5};
+    b._visibilityDeadline = busVisibilityDeadline(b, now);
+    assert.ok(busVisible(b, now+4999));
+    assert.equal(busVisible({...b,data_stale:true}, now+5000), false);
+    assert.equal(busVisible({gps_age_seconds:3599,snapshot_age_seconds:1}, now), false);
+});

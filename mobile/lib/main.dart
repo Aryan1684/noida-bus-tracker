@@ -84,12 +84,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Map<String,Object> analyticsDeviceMetadata={};
  DateTime? analyticsLastActivity;
  bool _wasBackgrounded=false;
- Timer? enrichmentTimer;
+ Timer? enrichmentTimer, _visibilityTimer;
  int enrichmentAttempts=0;
- int _pollSeconds=45, _pollFailures=0;
+ int _pollSeconds=10, _pollFailures=0;
  DateTime? _retryAt;
  bool _autoEnabled=false;
  final _pollRandom=math.Random();
+ late final int _pollPhaseMs=_pollRandom.nextInt(10000);
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
@@ -100,8 +101,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
- @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -113,6 +114,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   if (state == AppLifecycleState.resumed && _wasBackgrounded) {
     _wasBackgrounded = false;
+    _pruneExpiredBuses();
     if (analyticsVisitorId != null) unawaited(_recordAppOpen());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
     else if (_autoEnabled) _auto();
@@ -857,38 +859,60 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _backoff([String? retryAfter]) {
   _pollFailures=math.min(5,_pollFailures+1);
   final hint=(int.tryParse(retryAfter ?? '') ?? 0).clamp(0,300).toInt();
-  final delay=math.max(hint,math.min(120,45*(1<<_pollFailures)));
+  final delay=math.max(hint,math.min(120,10*(1<<_pollFailures)));
   _retryAt=DateTime.now().add(Duration(seconds:delay+_pollRandom.nextInt(6)));
  }
  void _auto(){
   _autoEnabled=true;
   refreshTimer?.cancel();
   if(!mounted || _wasBackgrounded || maintenanceMode)return;
-  refreshTimer=Timer(Duration(seconds:math.max(_pollSeconds,_retrySeconds)+_pollRandom.nextInt(6)),() async {
+  final now=DateTime.now().millisecondsSinceEpoch;
+  final earliest=now+math.max(1,_retrySeconds*1000);
+  final next=_pollSeconds>10 ? now+math.max(_pollSeconds,_retrySeconds)*1000 : ((earliest-_pollPhaseMs+9999)~/10000)*10000+_pollPhaseMs;
+  refreshTimer=Timer(Duration(milliseconds:next-now),() async {
     if(!mounted || _wasBackgrounded || maintenanceMode)return;
     if(!loading && _retrySeconds==0)await _load(auto:true);
     if(mounted && !maintenanceMode)_auto();
   });
  }
  void _scheduleEnrichment(bool pending, LatLng requestedLocation, double requestedRadius) {
+  // Normal 10-second refresh already picks up enrichment.
   enrichmentTimer?.cancel();
-  if (!pending || enrichmentAttempts >= 12 || _wasBackgrounded || maintenanceMode) return;
-  enrichmentTimer=Timer(Duration(seconds:math.max(_retrySeconds,_pollSeconds>45?_pollSeconds:5)+_pollRandom.nextInt(3)), () {
-    if (!mounted || _wasBackgrounded || maintenanceMode || location!=requestedLocation || radius!=requestedRadius) return;
-    if (loading) { _scheduleEnrichment(true, requestedLocation, requestedRadius); return; }
-    enrichmentAttempts++;
-    unawaited(_load(auto:true, enrichmentOnly:true));
+ }
+ double _busVisibilityDeadline(dynamic bus) {
+  final now=DateTime.now().millisecondsSinceEpoch.toDouble();
+  final raw=double.tryParse(bus['gps_fix_time']?.toString()??'');
+  if(raw!=null && raw.isFinite){
+    final seconds=raw>=1e15?raw/1e6:raw>=1e12?raw/1000:raw;
+    if(seconds>=946684800 && seconds*1000<=now+120000)return seconds*1000+3600000;
+  }
+  final old=bus['_visibilityDeadline'];
+  if(old is num)return old.toDouble();
+  final age=double.tryParse(bus['gps_age_seconds']?.toString()??'');
+  final snapshot=double.tryParse(bus['snapshot_age_seconds']?.toString()??'0')??0;
+  return age!=null&&age.isFinite&&age>=0&&snapshot.isFinite&&snapshot>=0?now+(3600-age-snapshot)*1000:double.infinity;
+ }
+ bool _busVisible(dynamic bus)=>_busVisibilityDeadline(bus)>DateTime.now().millisecondsSinceEpoch;
+ void _pruneExpiredBuses(){
+  if(!mounted||_wasBackgrounded)return;
+  final visible=buses.where(_busVisible).toList();
+  if(visible.length==buses.length)return;
+  setState((){
+    buses=visible;
+    if(selected!=null&&_find(selected!)==null){selected=null;trail=[];}
+    if(followed!=null&&_find(followed!)==null){followed=null;following=false;}
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
   if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
-  if (!enrichmentOnly && await _checkMaintenanceStatus()) return;
+  if (!auto && !enrichmentOnly && await _checkMaintenanceStatus()) return;
   if (!mounted || loading || maintenanceMode) return;
   setState(() => loading = true);
   enrichmentTimer?.cancel();
   if (!enrichmentOnly) {
     enrichmentAttempts=0;
-    unawaited(_analytics('refresh', {'refresh_mode': auto ? 'automatic' : 'manual'}));
+    // Count manual refresh actions; avoid a new analytics write every 10s.
+    if (!auto) unawaited(_analytics('refresh', {'refresh_mode': 'manual'}));
   }
   final requestedLocation=location;
   final requestedRadius = radius;
@@ -915,9 +939,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }
     if (r.statusCode == 429 || r.statusCode == 503) _backoff(r.headers['retry-after']);
     if (r.statusCode != 200) {
-      String reason='The tracking server is temporarily unavailable.';
+      String reason='The tracking service is temporarily unavailable. Please try again in a little while.';
       if(r.statusCode==429) {
-        reason='The tracker is receiving too many requests.';
+        reason="We're experiencing high demand right now. Please try again in a little while.";
       } else if(r.statusCode==503) {
         try {
           final body=jsonDecode(r.body);
@@ -932,12 +956,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       }
       throw _TrackingFailure(reason);
     }
-    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 45).clamp(45,120).toInt();
+    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 10).clamp(10,120).toInt();
     _pollFailures=0;
     _retryAt=null;
 
     final d = jsonDecode(r.body);
-    final next = List<dynamic>.from(d['buses'] ?? []);
+    final next = List<dynamic>.from(d['buses'] ?? []).where(_busVisible).map((b)=>{...(b as Map), '_visibilityDeadline':_busVisibilityDeadline(b)}).toList();
     if (!mounted || location!=requestedLocation || radius!=requestedRadius || maintenanceMode) return;
 
     next.sort((a, b) {
@@ -1007,7 +1031,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ? 'The tracking server returned an unexpected response.' : 'Could not reach the tracking server. Check your internet connection.';
       setState(() {
         final sameSearch=_lastSuccessfulLocation==requestedLocation && lastSearchRadius==requestedRadius;
-        buses=sameSearch ? buses.map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'prediction_available':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList() : [];
+        buses=sameSearch ? buses.where(_busVisible).map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'prediction_available':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList() : [];
         if(!sameSearch) refreshed=null;
         error = reason + (buses.isEmpty ? ' Live bus positions are not available yet.' : ' Showing last known positions, not live GPS.') + ' Retrying automatically.';
       });

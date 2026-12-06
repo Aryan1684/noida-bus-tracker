@@ -112,7 +112,7 @@ class TrafficGate:
     def poll_after(self):
         with self.lock:
             ratio = self.active["fleet"] / self.limits["fleet"]
-            return 90 if ratio >= 0.9 else 60 if ratio >= 0.75 else 0
+            return 45 if ratio >= 0.9 else 30 if ratio >= 0.75 else 0
 
     def stats(self):
         with self.lock:
@@ -142,7 +142,7 @@ class TrafficGuardMiddleware:
             return
         if not self.gate.acquire(group):
             response = JSONResponse(
-                {"detail": {"code": "traffic_busy", "message": "Tracker is busy. Please retry shortly."}},
+                {"detail": {"code": "traffic_busy", "message": "We're experiencing high demand right now. Please try again in a little while."}},
                 status_code=429,
                 headers={"Retry-After": "5", "Cache-Control": "no-store"},
             )

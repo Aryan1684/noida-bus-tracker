@@ -3,6 +3,9 @@
     "use strict";
     function createPollPolicy(normalMs, clock = Date.now, random = Math.random) {
         let failures = 0, cooldownUntil = 0, recommendedMs = normalMs;
+        // A common epoch grid, with a fixed per-client phase within each 10s cycle.
+        // Spread network I/O across the cycle instead of a synchronized burst.
+        const phase = normalMs === 10000 ? Math.floor(random() * normalMs) : null;
         function fail(retryAfter) {
             failures = Math.min(failures + 1, 5);
             const seconds = Number(retryAfter);
@@ -24,16 +27,23 @@
             return true;
         }
         function remaining() { return Math.max(0, cooldownUntil - clock()); }
-        function delay() { return Math.max(recommendedMs, remaining()) + random() * 5000; }
+        function delay() {
+            if (phase === null) return Math.max(recommendedMs, remaining()) + random() * 5000;
+            // Honor a 30/45s pressure hint directly, without rounding 45s up to 50s.
+            if (recommendedMs > normalMs) return Math.max(recommendedMs, remaining());
+            const now = clock();
+            const earliest = now + Math.max(1, remaining());
+            return Math.ceil((earliest - phase) / normalMs) * normalMs + phase - now;
+        }
         function enrichmentDelay() { return Math.max(5000, recommendedMs > normalMs ? recommendedMs : 0, remaining()) + random() * 2000; }
         return { observe, fail, remaining, delay, enrichmentDelay };
     }
     const messages = Object.freeze({
-        traffic_busy: "The tracker is receiving too many requests. Updates will resume automatically as traffic eases.",
+        traffic_busy: "We're experiencing high demand right now. Please try again in a little while.",
         warming: "The tracker is starting up and waiting for its first GPS update.",
         expired: "The upstream bus GPS feed has not refreshed in time.",
         gps_unavailable: "Live bus GPS data is temporarily unavailable.",
-        server_unavailable: "The tracking server is temporarily unavailable.",
+        server_unavailable: "The tracking service is temporarily unavailable. Please try again in a little while.",
         timeout: "The tracking server took too long to respond.",
         offline: "Your device appears to be offline. Check your internet connection.",
         connection: "Could not reach the tracking server. Check your connection and try again.",
@@ -70,11 +80,27 @@
         }
         const message = messages[code] || messages.server_unavailable;
         const suffix = retained ? " Showing last known positions, not live GPS." : " Live bus positions are not available yet.";
-        const retry = retryMs > 0 ? " Automatic retry in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
+        const retry = retryMs > 0 ? " We will retry automatically in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
         return {code, message: message + suffix + retry};
     }
     function shouldFallback(error) {
         return error?.trackerCode === "endpoint_unavailable";
     }
-    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback });
+    function busVisibilityDeadline(bus, now = Date.now()) {
+        const raw = bus?.gps_fix_time;
+        let fix = raw == null || raw === "" ? NaN : Number(raw);
+        if (fix >= 1e15) fix /= 1e6;
+        else if (fix >= 1e12) fix /= 1000;
+        if (Number.isFinite(fix) && fix >= 946684800 && fix * 1000 <= now + 120000)
+            return fix * 1000 + 3600000;
+        const previous = bus?._visibilityDeadline;
+        if (Number.isFinite(previous)) return previous;
+        const value = bus?.gps_age_seconds;
+        const age = value == null || value === "" ? NaN : Number(value);
+        const snapshot = Number(bus?.snapshot_age_seconds || 0);
+        return Number.isFinite(age) && age >= 0 && Number.isFinite(snapshot) && snapshot >= 0
+            ? now + (3600 - age - snapshot) * 1000 : Infinity;
+    }
+    function busVisible(bus, now = Date.now()) { return now < busVisibilityDeadline(bus, now); }
+    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback, busVisible, busVisibilityDeadline });
 })(globalThis);
