@@ -26,4 +26,11 @@ Authenticated GET /api/admin/traffic (X-Admin-Token) reports accepted/rejected c
 3. Monitor p95/p99 latency, 429/5xx rate, CPU, RAM, DB connections, GPS collector freshness, and bytes transferred. Proposed fleet target: p95 <500ms and >=99.9% successful responses. Verify nearby results and app/web retry behavior manually; never assume passing a synthetic test proves actual capacity.
 4. If results fail, tune concurrency/cache and instance resources on staging, retest, and review before deployment. Do not enable multiple collectors inadvertently when scaling workers. Rollback: set TRAFFIC_GUARD_ENABLED=0 and TRAFFIC_FLEET_CACHE_SECONDS=0, or revert the PR. No database migration or APK release is required for phase 1.
 
-Phase 2 (not implemented here): frontend adaptive polling/backoff, dashboard UI, durable analytics batching and DB connection pooling after inspecting actual connection lifecycle, edge abuse protection, and capacity-based infrastructure changes. Existing clients may not honor Retry-After; verify before production.
+## Phase 2
+
+- Normal polling retains existing 45s Nearby Buses and 30s Fleet Map cadence, plus jitter. At 75% or 90% fleet admission occupancy, successful responses advise 60s or 90s respectively via X-Tracker-Poll-After. HTTP 429/503 triggers exponential backoff up to 120s (or longer Retry-After, bounded to 300s), and stops the Nearby-to-Fleet fallback on overload. Hidden tabs avoid automatic fleet requests.
+- Android source applies the same pressure signals, backoff and background suspension. Existing installed APKs do not gain this behaviour until a deliberate release. No APK or notice is published by this PR.
+- Admin Traffic Control panel samples authenticated process counters every 15 seconds while visible. Counts reset on restart and are not visitors, global CPU or distributed metrics.
+- General analytics queue drains at most 20 available events per burst and reuses a PostgreSQL connection, preserving one commit per event and rollback isolation. Synchronous GPS-demand/search-area acknowledgements still require committed writes. The bounded memory queue is best-effort, not durable; disconnects or restarts can lose general events. No schema or privacy changes.
+
+Remaining work: verify regression CI, browser and Android behaviour, isolated staging capacity, upstream geocoding quota, distributed/edge abuse controls, durable analytics delivery, full DB pooling and infrastructure scaling. Do not merge until tested. No public production load test.
