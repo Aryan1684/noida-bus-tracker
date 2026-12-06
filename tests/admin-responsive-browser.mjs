@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+const browser=await chromium.launch({headless:true});
+const timestamp=1796550000;
+const fixture={available:true,window:"24h",process_started_at:timestamp,coverage_started_at:timestamp,history_saved_at:timestamp,uptime_seconds:3600,process_starts:2,lifetime:{accepted:120,rejected:3,hits:40,misses:60},today:{accepted:100,rejected:2},groups:[{name:"fleet",accepted:90,rejected:2}],series:Array.from({length:24},(_,i)=>({time:timestamp+i*3600,recorded:i>0,accepted:i?i*2:null,rejected:i?1:null,hits:i?3:null,misses:i?7:null})),starts:[timestamp]};
+try{
+ for(const width of [360,768,1440]){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.addInitScript(()=>sessionStorage.setItem("noidaBusAdminToken","test-fixture"));
+  await page.route("**/*",async route=>{
+   const url=new URL(route.request().url());
+   if(url.hostname==="127.0.0.1"&&url.port==="8765")return route.continue();
+   if(url.pathname.startsWith("/api/")){
+    const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,OPTIONS"};
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]}}:{};
+    return route.fulfill({json:data,headers});
+   }
+   return route.abort();
+  });
+  await page.goto("http://127.0.0.1:8765/admin.html");
+  await page.waitForFunction(()=>document.getElementById("historyTotal")?.textContent==="123");
+  assert.equal(await page.locator("#historyCache").textContent(),"40.0%");
+  assert.equal(await page.locator("#requestHistoryChart .metric-column").count(),24);
+  assert.equal(await page.locator("#historyTable tr").count(),24);
+  assert.ok(await page.locator(".dashboard-nav").isVisible());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,"No horizontal page overflow at "+width);
+  const size=await page.locator("#trafficRefresh").evaluate(e=>e.getBoundingClientRect().height);
+  assert.ok(size>=44,"Touch target at "+width);
+  await page.locator("#trafficWindow").selectOption("7d");
+  await page.waitForFunction(()=>document.getElementById("trafficHistoryStatus").textContent.includes("Recorded since"));
+  await page.close();
+ }
+ console.log("Admin responsive browser checks passed at 360, 768, 1440 pixels");
+}finally{await browser.close();}

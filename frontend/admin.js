@@ -485,12 +485,14 @@ function renderDailyUsers(data) {
     const date = document.getElementById("dailyUsersDate");
     const history = document.getElementById("dailyUsersHistory");
     history.replaceChildren();
+    document.getElementById("uniqueUsersChart").replaceChildren();
     website.textContent = android.textContent = "—";
     date.textContent = "Today · IST";
     if (!Array.isArray(data?.days) || !data.days.length) {
         status.textContent = "Daily usage unavailable. Refresh after the backend is ready.";
         return;
     }
+    NoidaAdminCharts.chart(document.getElementById("uniqueUsersChart"), [...data.days].reverse().map(day=>({...day,label:day.date.slice(5)})), [{key:"website",label:"Website",css:"metric-admitted"},{key:"android",label:"Android",css:"metric-cache"}], {label:"Daily unique website and APK users"});
     const today = data.days[0];
     website.textContent = today.website;
     android.textContent = today.android;
@@ -822,6 +824,7 @@ async function loadTraffic() {
     button.disabled = true;
     try {
         const data = await request("/api/admin/traffic");
+        loadTrafficHistory();
         const entries = Object.entries(data.admission?.groups || {});
         const sum = key => entries.reduce((n, [, value]) => n + (Number(value[key]) || 0), 0);
         document.getElementById("trafficActive").textContent = sum("in_flight");
@@ -850,7 +853,56 @@ async function loadTraffic() {
         button.disabled = false;
     }
 }
-document.getElementById("trafficRefresh").onclick = loadTraffic;
+let historyLoading=false, historyLoadedAt=0, historyWindow=null;
+const formatMetric = value => value==null ? "—" : Number(value).toLocaleString("en-IN");
+const istTime = (seconds, hourly=false) => seconds==null ? "—" : new Date(seconds*1000).toLocaleString("en-IN", {timeZone:"Asia/Kolkata",day:"2-digit",month:"short",...(hourly?{hour:"2-digit",minute:"2-digit",hour12:false}:{})});
+function historyCell(id,value){document.getElementById(id).textContent=value;}
+function renderTrafficHistory(data) {
+    const duration=Number(data.uptime_seconds)||0;
+    historyCell("historyUptime", Math.floor(duration/3600)+"h "+Math.floor(duration%3600/60)+"m");
+    historyCell("lastRestart","Current process started: "+istTime(data.process_started_at,true)+" IST");
+    if(!data.available){
+        for(const id of ["historyTotal","historyToday","historyRejected","historyCache","historyStarts"])historyCell(id,"—");
+        for(const id of ["requestHistoryChart","cacheHistoryChart","groupHistoryChart","restartHistory","historyTable"])document.getElementById(id).replaceChildren();
+        historyCell("trafficHistoryStatus", data.message||"History unavailable.");return;
+    }
+    const chart=NoidaAdminCharts;
+    const history=data.lifetime||{},today=data.today||{};
+    const rate=chart.rate(history.hits,history.misses);
+    historyCell("historyTotal",formatMetric(chart.total(history)));
+    historyCell("historyToday",formatMetric(chart.total(today)));
+    historyCell("historyRejected",formatMetric(history.rejected));
+    historyCell("historyCache",rate===null?"—":rate.toFixed(1)+"%");
+    historyCell("historyStarts",formatMetric(data.process_starts));
+    historyCell("trafficHistoryStatus", (data.message?data.message+" · ":"")+"Recorded since "+istTime(data.coverage_started_at,true)+" IST · last saved "+istTime(data.history_saved_at,true)+" IST. Checkpoints every minute; current bucket is partial. Missing buckets are unrecorded, not zero. Hard crashes may lose uncheckpointed requests.");
+    const rows=(data.series||[]).map(row=>({...row,label:istTime(row.time,data.window==="24h"),rate:chart.rate(row.hits,row.misses)}));
+    chart.chart(document.getElementById("requestHistoryChart"),rows,[{key:"accepted",label:"Admitted",css:"metric-admitted"},{key:"rejected",label:"Rejected",css:"metric-rejected"}],{label:"Saved admitted and rejected requests"});
+    chart.chart(document.getElementById("cacheHistoryChart"),rows,[{key:"rate",label:"Hit rate",css:"metric-cache"}],{max:100,label:"Saved cache hit rate"});
+    tableRows("groupHistoryChart",(data.groups||[]).map(g=>({name:g.name+" · "+formatMetric(g.accepted)+" admitted / "+formatMetric(g.rejected)+" rejected",count:chart.total(g)})),"name");
+    const starts=document.getElementById("restartHistory");starts.replaceChildren();
+    (data.starts||[]).forEach(stamp=>{const item=document.createElement("p");item.textContent=istTime(stamp,true)+" IST";starts.append(item);});
+    const table=document.getElementById("historyTable");table.replaceChildren();
+    for(const row of [...rows].reverse()){
+        const tr=document.createElement("tr");
+        for(const value of [row.label,formatMetric(row.accepted),formatMetric(row.rejected),formatMetric(row.hits),formatMetric(row.misses)]){
+            const td=document.createElement("td");td.textContent=value;tr.append(td);
+        }
+        table.append(tr);
+    }
+}
+async function loadTrafficHistory(force=false){
+    const window=document.getElementById("trafficWindow").value;
+    if(!token||document.hidden||document.getElementById("dash").hidden||historyLoading||(!force&&historyWindow===window&&Date.now()-historyLoadedAt<60000))return;
+    historyLoading=true;
+    try{
+        const data=await request("/api/admin/traffic/history?window="+encodeURIComponent(window));
+        if(document.getElementById("trafficWindow").value!==window)return;
+        renderTrafficHistory(data);historyWindow=window;historyLoadedAt=Date.now();
+    }catch(error){historyCell("trafficHistoryStatus","History refresh failed. Previously shown values may be stale. "+error.message);}
+    finally{historyLoading=false;if(document.getElementById("trafficWindow").value!==window)loadTrafficHistory(true);}
+}
+document.getElementById("trafficWindow").onchange=()=>loadTrafficHistory(true);
+document.getElementById("trafficRefresh").onclick = () => {loadTraffic();loadTrafficHistory(true);};
 setInterval(loadTraffic, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadTraffic(); });
 

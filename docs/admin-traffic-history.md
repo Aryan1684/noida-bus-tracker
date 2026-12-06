@@ -1,0 +1,9 @@
+# Persistent traffic and admin console
+
+- The existing admission and cache counters are process-local and still shown separately.
+- A background thread samples monotonically increasing counters every 60 seconds and on graceful shutdown, storing aggregate hourly rows in the configured PostgreSQL analytics database. No extra database operations occur on public request paths. Absolute process/hour values are upserted, so retrying an uncertain transaction does not double count.
+- A new process ID prevents resets from overwriting previous history. Hour and day boundaries are IST; traffic crossing a checkpoint boundary is assigned to the observed hour. No historical reconstruction before the first checkpoint. Hard termination can lose the uncheckpointed interval; extended DB outage may lose in-memory pending data, and pending RAM is bounded to seven days.
+- Database schema is created through the existing trusted backend connection with RLS and client grants revoked. No identifiers, coordinates, tokens or request bodies are recorded. Admin history requires the existing admin token and is cached for 55 seconds. Only 24h/7d/30d query windows allowed.
+- Graphs display saved admitted/rejected requests, cache hit ratio, category counts and process start history. Missing periods are not zeros. All-time totals include recorded history only. Server starts are process starts, not necessarily crashes.
+- Responsive admin navigation and larger typography preserve existing controls, heat maps, and analytics. Daily unique users also have an independent chart. No APK release needed.
+- Deployment verification: check schema creation, read two consecutive checkpoints, check authenticated history response, verify 360px/768px/1440px browser layouts, check maintenance and update controls without invoking mutations, verify no horizontal page overflow. Restart intentionally only in staging to verify persistence, not during active production traffic.
