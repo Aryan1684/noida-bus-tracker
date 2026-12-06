@@ -32,6 +32,7 @@ from services.forecast_training_service import forecast_model_status, predict_th
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
+from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -229,6 +230,7 @@ def submit_web3forms(access_key: str | None, payload: dict):
 
 app = FastAPI(title="Noida Electric Bus Tracker")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(TrafficGuardMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -249,6 +251,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Cache-Control", "X-Admin-Token", "X-App-Version", "X-App-Platform"],
+    expose_headers=["Retry-After", "X-Tracker-Poll-After"],
 )
 
 
@@ -1023,7 +1026,25 @@ def admin_ingestion(
 
     return get_ingestion_stats()
 
+@app.get("/api/admin/traffic")
+def admin_traffic(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return {"admission": traffic_gate.stats(), "fleet_cache": fleet_cache.stats()}
+
+
 def get_processed_buses():
+    # Only share a successful, currently available fleet; never cache an outage.
+    # Callers must treat the shared result (including nested history) as read-only.
+    snapshot = get_direct_snapshot_status()
+    if (snapshot["state"] != "available" or snapshot.get("last_feed_check_at") is None
+            or snapshot.get("bus_count") is None):
+        return _assemble_processed_buses()
+    key = (snapshot["last_feed_check_at"], snapshot["bus_count"])
+    return fleet_cache.get(key, _assemble_processed_buses)
+
+
+def _assemble_processed_buses():
     # The background collector owns upstream fetching and database work.
     # Public requests must not block on a database outage or concurrent refresh.
     snapshot = get_direct_snapshot_status()

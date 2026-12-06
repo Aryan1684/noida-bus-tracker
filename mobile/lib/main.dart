@@ -7,6 +7,7 @@ import 'dart:async';
 import 'transit_ui.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'departure_intro.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+class _TrackingFailure implements Exception {
+  final String message;
+  const _TrackingFailure(this.message);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,11 +86,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool _wasBackgrounded=false;
  Timer? enrichmentTimer;
  int enrichmentAttempts=0;
+ int _pollSeconds=45, _pollFailures=0;
+ DateTime? _retryAt;
+ bool _autoEnabled=false;
+ final _pollRandom=math.Random();
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
  String? selectedRouteId; Set<String> favs={}; Map<String,List<LatLng>> history={}; Map<String,List<DateTime>> historyTimes={}; List<LatLng> trail=[]; Map<String,DateTime> alertHistory={};
  double lastSearchRadius=5;
+ LatLng? _lastSuccessfulLocation;
  Map<String,LatLng> previousFixes={};
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
@@ -96,6 +107,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
     _wasBackgrounded = true;
+    refreshTimer?.cancel();
     enrichmentTimer?.cancel();
     return;
   }
@@ -103,6 +115,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     _wasBackgrounded = false;
     if (analyticsVisitorId != null) unawaited(_recordAppOpen());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
+    else if (_autoEnabled) _auto();
   }
 }
  Future<void> _initApp() async {
@@ -840,11 +853,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  Future<void> _set(LatLng p,String label,bool load) async {setState(() { location=p; locationLabel=label; selected=null; error=null; });map.move(p,14.5);if(load){await _load();_auto();}}
- void _auto(){refreshTimer?.cancel();refreshTimer=Timer.periodic(const Duration(seconds:45),(_){if(!loading)_load(auto:true);});}
+ int get _retrySeconds => math.max(0, ((_retryAt?.difference(DateTime.now()).inMilliseconds ?? 0)/1000).ceil());
+ void _backoff([String? retryAfter]) {
+  _pollFailures=math.min(5,_pollFailures+1);
+  final hint=(int.tryParse(retryAfter ?? '') ?? 0).clamp(0,300).toInt();
+  final delay=math.max(hint,math.min(120,45*(1<<_pollFailures)));
+  _retryAt=DateTime.now().add(Duration(seconds:delay+_pollRandom.nextInt(6)));
+ }
+ void _auto(){
+  _autoEnabled=true;
+  refreshTimer?.cancel();
+  if(!mounted || _wasBackgrounded || maintenanceMode)return;
+  refreshTimer=Timer(Duration(seconds:math.max(_pollSeconds,_retrySeconds)+_pollRandom.nextInt(6)),() async {
+    if(!mounted || _wasBackgrounded || maintenanceMode)return;
+    if(!loading && _retrySeconds==0)await _load(auto:true);
+    if(mounted && !maintenanceMode)_auto();
+  });
+ }
  void _scheduleEnrichment(bool pending, LatLng requestedLocation, double requestedRadius) {
   enrichmentTimer?.cancel();
   if (!pending || enrichmentAttempts >= 12 || _wasBackgrounded || maintenanceMode) return;
-  enrichmentTimer=Timer(const Duration(seconds:5), () {
+  enrichmentTimer=Timer(Duration(seconds:math.max(_retrySeconds,_pollSeconds>45?_pollSeconds:5)+_pollRandom.nextInt(3)), () {
     if (!mounted || _wasBackgrounded || maintenanceMode || location!=requestedLocation || radius!=requestedRadius) return;
     if (loading) { _scheduleEnrichment(true, requestedLocation, requestedRadius); return; }
     enrichmentAttempts++;
@@ -852,7 +881,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
-  if (loading || maintenanceMode) return;
+  if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
   if (!enrichmentOnly && await _checkMaintenanceStatus()) return;
   if (!mounted || loading || maintenanceMode) return;
   setState(() => loading = true);
@@ -884,7 +913,28 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         }
       } catch (_) {}
     }
-    if (r.statusCode != 200) throw Exception();
+    if (r.statusCode == 429 || r.statusCode == 503) _backoff(r.headers['retry-after']);
+    if (r.statusCode != 200) {
+      String reason='The tracking server is temporarily unavailable.';
+      if(r.statusCode==429) {
+        reason='The tracker is receiving too many requests.';
+      } else if(r.statusCode==503) {
+        try {
+          final body=jsonDecode(r.body);
+          final detail=body is Map ? body['detail'] : null;
+          final code=detail is Map ? detail['code'] : null;
+          if(code=='warming') reason='The tracker is starting up and waiting for GPS data.';
+          if(code=='expired') reason='The upstream bus GPS feed has not refreshed in time.';
+          if(code=='available'||code=='empty') reason='Live bus GPS data is temporarily unavailable.';
+        } catch (_) {}
+      } else if(r.statusCode>=400&&r.statusCode<500) {
+        reason='This search could not be processed. Check the location and radius.';
+      }
+      throw _TrackingFailure(reason);
+    }
+    _pollSeconds=(int.tryParse(r.headers['x-tracker-poll-after'] ?? '') ?? 45).clamp(45,120).toInt();
+    _pollFailures=0;
+    _retryAt=null;
 
     final d = jsonDecode(r.body);
     final next = List<dynamic>.from(d['buses'] ?? []);
@@ -936,6 +986,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             b['bus_id'].toString(): LatLng((b['latitude'] as num).toDouble(),(b['longitude'] as num).toDouble()),
       };
       lastSearchRadius=requestedRadius;
+      _lastSuccessfulLocation=requestedLocation;
       buses = next;
       refreshed = DateTime.now();
       error = null;
@@ -948,15 +999,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final bus = _find(followed!);
       if (bus != null) _center(bus, false);
     }
-  } catch (_) {
-    if (enrichmentOnly) { _scheduleEnrichment(true,requestedLocation,requestedRadius); return; }
-    if (mounted && !maintenanceMode) {
+  } catch (failure) {
+    if (_retrySeconds==0) _backoff();
+    if (mounted && !maintenanceMode && location==requestedLocation && radius==requestedRadius) {
+      final reason=failure is _TrackingFailure ? failure.message : failure is TimeoutException
+          ? 'The tracking server took too long to respond.' : failure is FormatException
+          ? 'The tracking server returned an unexpected response.' : 'Could not reach the tracking server. Check your internet connection.';
       setState(() {
-        error = 'Unable to refresh bus data. Showing previous results.';
+        final sameSearch=_lastSuccessfulLocation==requestedLocation && lastSearchRadius==requestedRadius;
+        buses=sameSearch ? buses.map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'prediction_available':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList() : [];
+        if(!sameSearch) refreshed=null;
+        error = reason + (buses.isEmpty ? ' Live bus positions are not available yet.' : ' Showing last known positions, not live GPS.') + ' Retrying automatically.';
       });
     }
   } finally {
-    if (mounted) setState(() => loading = false);
+    if (mounted) { setState(() => loading = false); if(_autoEnabled && !maintenanceMode)_auto(); }
   }
 }
 
@@ -2004,7 +2061,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Auto refresh 45s';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
+ Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Adaptive refresh';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
  Widget _card(dynamic b){
   final id=b['bus_id'].toString();
   final speed=double.tryParse(b['speed'].toString());

@@ -16,7 +16,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="fleet-routes.js"></script>
   <script defer src="analytics.js?v=10"></script>
-  <script type="module" src="fleet-map.mjs?v=4"></script>
+  <script type="module" src="fleet-map.mjs?v=6"></script>
 <link rel="stylesheet" href="departure.css?v=2">
 </head>
 <body class="view-fleet">
@@ -53,6 +53,7 @@
         <label class="search"><svg><use href="#i-search"/></svg><input id="query" type="search" placeholder="Bus number, route or stop" aria-label="Search buses, routes and stops" autocomplete="off"></label>
         <div class="tabs" aria-label="Explore by category"><button data-tab="Buses" aria-pressed="true">Buses</button><button data-tab="Routes" aria-pressed="false">Routes</button><button data-tab="Stops" aria-pressed="false">Stops</button></div>
         <div class="list-scroll"><div id="detail" hidden></div><div id="results"></div></div>
+        <p id="feedDetail" role="status" hidden style="padding:8px 12px;margin:0;font-size:12px;line-height:1.5"></p>
         <div class="source"><span class="fleet-transit-loader" aria-hidden="true"><svg><use href="#i-bus"/></svg></span><span class="source-dot"></span><span id="feed" role="status">Connecting to GPS…</span><button id="refreshBtn" type="button" aria-label="Refresh fleet"><svg><use href="#i-refresh"/></svg></button></div>
       </div>
     </aside>

@@ -1,0 +1,80 @@
+/* Shared browser polling policy. No network calls or user data. */
+(function (root) {
+    "use strict";
+    function createPollPolicy(normalMs, clock = Date.now, random = Math.random) {
+        let failures = 0, cooldownUntil = 0, recommendedMs = normalMs;
+        function fail(retryAfter) {
+            failures = Math.min(failures + 1, 5);
+            const seconds = Number(retryAfter);
+            const retryMs = Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, 300000) : 0;
+            const backoff = Math.min(120000, normalMs * 2 ** failures);
+            cooldownUntil = Math.max(cooldownUntil, clock() + Math.max(retryMs, backoff) + random() * 5000);
+        }
+        function observe(response) {
+            if (response.status === 429 || response.status === 503) {
+                fail(response.headers.get("Retry-After"));
+                return false;
+            }
+            if (response.ok) {
+                failures = 0;
+                cooldownUntil = 0;
+                const hint = Number(response.headers.get("X-Tracker-Poll-After"));
+                recommendedMs = Number.isFinite(hint) ? Math.max(normalMs, Math.min(120000, hint * 1000)) : normalMs;
+            }
+            return true;
+        }
+        function remaining() { return Math.max(0, cooldownUntil - clock()); }
+        function delay() { return Math.max(recommendedMs, remaining()) + random() * 5000; }
+        function enrichmentDelay() { return Math.max(5000, recommendedMs > normalMs ? recommendedMs : 0, remaining()) + random() * 2000; }
+        return { observe, fail, remaining, delay, enrichmentDelay };
+    }
+    const messages = Object.freeze({
+        traffic_busy: "The tracker is receiving too many requests. Updates will resume automatically as traffic eases.",
+        warming: "The tracker is starting up and waiting for its first GPS update.",
+        expired: "The upstream bus GPS feed has not refreshed in time.",
+        gps_unavailable: "Live bus GPS data is temporarily unavailable.",
+        server_unavailable: "The tracking server is temporarily unavailable.",
+        timeout: "The tracking server took too long to respond.",
+        offline: "Your device appears to be offline. Check your internet connection.",
+        connection: "Could not reach the tracking server. Check your connection and try again.",
+        network_map: "The route map could not load. Bus tracking may still be available.",
+        invalid_request: "This search could not be processed. Check the selected location and radius.",
+        invalid_response: "The tracking server returned an incomplete or unexpected response.",
+        endpoint_unavailable: "The nearby tracking endpoint is unavailable.",
+        maintenance: "The tracker is temporarily under maintenance.",
+    });
+    function trackerError(code) {
+        const error = new Error(messages[code] || messages.server_unavailable);
+        error.trackerCode = code;
+        return error;
+    }
+    function responseError(status, body) {
+        const code = body?.detail?.code;
+        if (body?.maintenance === true) return trackerError("maintenance");
+        if (status === 429 || code === "traffic_busy") return trackerError("traffic_busy");
+        if (status === 503) {
+            if (code === "warming" || code === "expired") return trackerError(code);
+            if (code === "available" || code === "empty") return trackerError("gps_unavailable");
+            return trackerError("server_unavailable");
+        }
+        if (status >= 500) return trackerError("server_unavailable");
+        if (status === 404 || status === 405) return trackerError("endpoint_unavailable");
+        if (status >= 400) return trackerError("invalid_request");
+        return trackerError("invalid_response");
+    }
+    function describeFailure(error, { online = true, retained = false, retryMs = 0 } = {}) {
+        let code = error?.trackerCode;
+        if (!code) {
+            code = !online ? "offline" : ["AbortError", "TimeoutError"].includes(error?.name)
+                ? "timeout" : error instanceof SyntaxError ? "invalid_response" : "connection";
+        }
+        const message = messages[code] || messages.server_unavailable;
+        const suffix = retained ? " Showing last known positions, not live GPS." : " Live bus positions are not available yet.";
+        const retry = retryMs > 0 ? " Automatic retry in about " + Math.ceil(retryMs / 1000) + " seconds." : "";
+        return {code, message: message + suffix + retry};
+    }
+    function shouldFallback(error) {
+        return error?.trackerCode === "endpoint_unavailable";
+    }
+    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback });
+})(globalThis);
