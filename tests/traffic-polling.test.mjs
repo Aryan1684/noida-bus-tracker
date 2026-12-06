@@ -102,3 +102,14 @@ test('aligned clients spread network I/O and honor pressure and cooldown', () =>
     assert.ok(a.delay() >= a.remaining());
     assert.equal((now + a.delay()) % 10000, 2000);
 });
+
+test('high-demand notice is clear, retryable, and not shown for an unknown outage', () => {
+    const overload = describeFailure(responseError(429, null), {retained:true, retryMs:30000});
+    assert.match(overload.message, /experiencing high demand right now/);
+    assert.match(overload.message, /Please try again in a little while/);
+    assert.match(overload.message, /last known positions, not live GPS/);
+    assert.match(overload.message, /retry automatically in about 30 seconds/);
+    assert.match(describeFailure(responseError(503, null)).message, /temporarily unavailable/);
+    assert.doesNotMatch(describeFailure(responseError(503, null)).message, /high demand/);
+    assert.doesNotMatch(describeFailure(responseError(503, {detail:{code:'expired'}})).message, /high demand/);
+});
