@@ -142,7 +142,7 @@ class TrafficGuardMiddleware:
             return
         if not self.gate.acquire(group):
             response = JSONResponse(
-                {"detail": {"code": "traffic_busy", "message": "Tracker is busy. Please retry shortly."}},
+                {"detail": {"code": "traffic_busy", "message": "We're experiencing high demand right now. Please try again in a little while."}},
                 status_code=429,
                 headers={"Retry-After": "5", "Cache-Control": "no-store"},
             )
