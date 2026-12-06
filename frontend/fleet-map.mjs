@@ -13,6 +13,13 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { createView, routeColors } from "./fleet-view.mjs";
+import "./traffic-polling.js";
+const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(30000);
+let pollTimer;
+function scheduleFleetPoll() {
+    clearTimeout(pollTimer);
+    if (!document.hidden) pollTimer = setTimeout(() => refresh(), fleetPolling.delay());
+}
 
 const $ = (id) => document.getElementById(id);
 const fleet = new Map();
@@ -429,8 +436,10 @@ async function readFleet(path) {
         cache: "no-store",
         signal: AbortSignal.timeout(18000),
     });
+    if (response.status === 429) { fleetPolling.observe(response); throw new Error("Tracker busy"); }
     const body = await response.json();
     if (body?.maintenance === true) return body;
+    if (!fleetPolling.observe(response)) throw new Error("Tracker busy");
     if (!response.ok || !Array.isArray(body?.buses)) throw new Error("Fleet unavailable");
     return body;
 }
@@ -439,6 +448,8 @@ let enrichmentTimer = null;
 let enrichmentAttempts = 0;
 async function refresh(enrichmentOnly = false) {
     if (pending || document.hidden) return;
+    if (fleetPolling.remaining()) { scheduleFleetPoll(); return; }
+    clearTimeout(pollTimer);
     pending = true;
     document.querySelector('.source').dataset.loading = 'true';
     clearTimeout(enrichmentTimer);
@@ -466,7 +477,7 @@ async function refresh(enrichmentOnly = false) {
                 fleet.delete(id);
             }
         if (body.enrichment_pending === true && enrichmentAttempts < 12) {
-            enrichmentTimer = setTimeout(() => { enrichmentAttempts++; refresh(true); }, 5000);
+            enrichmentTimer = setTimeout(() => { enrichmentAttempts++; refresh(true); }, fleetPolling.enrichmentDelay());
         }
         fitOnFirstLoad();
         if (!frame) frame = requestAnimationFrame(animate);
@@ -475,6 +486,7 @@ async function refresh(enrichmentOnly = false) {
             sharedBus = null;
         }
     } catch (_) {
+        if (!fleetPolling.remaining()) fleetPolling.fail();
         feedState = "offline";
         for (const e of fleet.values()) {
             settle(e);
@@ -487,6 +499,7 @@ async function refresh(enrichmentOnly = false) {
         sourceStatus();
         if (selection) renderDetail();
         else renderResults();
+        scheduleFleetPoll();
     }
 }
 function fitFleet() {
@@ -621,9 +634,10 @@ async function init() {
         notice("Service area could not load. Reload to restore the map.");
     }
     refresh();
-    setInterval(refresh, 30000);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
+            clearTimeout(pollTimer);
+            clearTimeout(enrichmentTimer);
             cancelAnimationFrame(frame);
             frame = 0;
             for (const e of fleet.values()) if (e.leg) settle(e);
