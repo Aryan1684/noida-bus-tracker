@@ -772,7 +772,7 @@ async function loadNearbyBuses(
             console.warn("Using client-side nearby filtering fallback.", {total: data.total_buses, nearby: data.count});
         }
         const { eligibleBus } = await import("./fleet-motion.mjs");
-        data.buses = (data.buses || []).filter(eligibleBus);
+        data.buses = (data.buses || []).filter(bus => eligibleBus(bus) && NoidaTrafficPolling.busVisible(bus));
         data.count = data.buses.length;
         if (!confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
         lastNearbyKey = nearbyKey(location, radius);
@@ -809,13 +809,13 @@ async function loadNearbyBuses(
         if (!confirmedLocation || nearbyKey(confirmedLocation, document.getElementById("radiusSelect").value) !== nearbyKey(location, radius)) return;
         lastNearbyFailure = error;
         const sameSearch = lastNearbyKey === nearbyKey(location, radius);
-        const retained = sameSearch && currentBuses.length > 0;
+        const retained = sameSearch && currentBuses.some(bus => NoidaTrafficPolling.busVisible(bus));
         if (retained) {
             displayBuses(currentBuses.map(bus => ({...bus, data_stale: true, is_stale: true,
                 snapshot_stale: true, prediction_applied: false, prediction_available: false,
                 forecast_3m_available: false, forecast_3m: null, movement_is_current: false,
                 movement_label: "Last known movement", heading: null, gps_heading: null})));
-        } else if (!sameSearch && currentBuses.length) {
+        } else if (currentBuses.length) {
             displayBuses([]);
         }
         const failure = NoidaTrafficPolling.describeFailure(error, {
@@ -837,6 +837,19 @@ async function loadNearbyBuses(
 }
 
 function displayBuses(buses) {
+    const now = Date.now();
+    buses = (buses || []).filter(bus => NoidaTrafficPolling.busVisible(bus, now)).map(bus => ({...bus, _visibilityDeadline: NoidaTrafficPolling.busVisibilityDeadline(bus, now)}));
+    const visibleIds = new Set(buses.map(bus => String(bus.bus_id)));
+    busMarkers = busMarkers.filter(marker => {
+        if (visibleIds.has(String(marker.busId))) return true;
+        const animation = busMarkerAnimations.get(marker.busId);
+        if (animation) cancelAnimationFrame(animation.frame);
+        busMarkerAnimations.delete(marker.busId);
+        marker.remove();
+        return false;
+    });
+    if (selectedBusId && !visibleIds.has(String(selectedBusId))) { selectedBusId = null; updateSelectedBusPanel(null); }
+    if (followedBusId && !visibleIds.has(String(followedBusId))) followedBusId = null;
     const resultsSection = document.querySelector(".results-section");
     if (resultsSection) {
         resultsSection.classList.remove("is-loading");
@@ -902,6 +915,14 @@ function displayBuses(buses) {
         }
     }
 }
+
+// Local expiry also works during API outages and backoff, without network calls.
+function pruneExpiredBuses() {
+    const visible = currentBuses.filter(bus => NoidaTrafficPolling.busVisible(bus));
+    if (visible.length !== currentBuses.length) displayBuses(visible);
+}
+setInterval(() => { if (!document.hidden) pruneExpiredBuses(); }, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pruneExpiredBuses(); });
 
 function getBusDisplayPosition(bus) {
     const predictedLatitude = Number(bus.display_latitude);
