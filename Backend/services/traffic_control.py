@@ -109,6 +109,11 @@ class TrafficGate:
         with self.lock:
             self.active[group] -= 1
 
+    def poll_after(self):
+        with self.lock:
+            ratio = self.active["fleet"] / self.limits["fleet"]
+            return 90 if ratio >= 0.9 else 60 if ratio >= 0.75 else 0
+
     def stats(self):
         with self.lock:
             return {
@@ -143,7 +148,15 @@ class TrafficGuardMiddleware:
             )
             await response(scope, receive, send)
             return
+        async def send_with_poll_hint(message):
+            if group == "fleet" and message["type"] == "http.response.start" and message["status"] == 200:
+                hint = self.gate.poll_after()
+                if hint:
+                    message = {**message, "headers": [*message.get("headers", []),
+                               (b"x-tracker-poll-after", str(hint).encode("ascii"))]}
+            await send(message)
+
         try:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, send_with_poll_hint)
         finally:
             self.gate.release(group)
