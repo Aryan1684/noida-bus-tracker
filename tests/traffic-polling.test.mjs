@@ -92,8 +92,10 @@ test('aligned clients spread network I/O and honor pressure and cooldown', () =>
     const b = create(10000, () => now, () => 0.8);
     assert.equal(now + a.delay(), 22000);
     assert.equal(now + b.delay(), 28000);
-    a.observe(response(200, {'X-Tracker-Poll-After': '60'}));
-    assert.equal(now + a.delay(), 82000);
+    a.observe(response(200, {'X-Tracker-Poll-After': '30'}));
+    assert.equal(a.delay(), 30000);
+    a.observe(response(200, {'X-Tracker-Poll-After': '45'}));
+    assert.equal(a.delay(), 45000);
     a.observe(response(200));
     assert.equal(now + a.delay(), 22000);
     a.observe(response(429, {'Retry-After': '90'}));
