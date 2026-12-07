@@ -1,7 +1,7 @@
 import { drawCoach } from "./coach-model.mjs";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
-import { routeColors } from "./route-colors.mjs?v=3";
+import { routeColors } from "./route-colors.mjs?v=4";
 export { routeColors };
 const region = [
     [77.31, 28.35],
