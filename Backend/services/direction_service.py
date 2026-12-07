@@ -78,6 +78,14 @@ for _waypoint in _JEWAR_DOWN["waypoints"]:
     LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 _JEWAR_DOWN_LEGS = _JEWAR_DOWN["legs"]
 
+_EXPRESSWAY = json.loads(Path(__file__).with_name("expressway_route.json").read_text(encoding="utf-8"))
+_EXP_UP = _EXPRESSWAY["up"]
+_EXP_DOWN = _EXPRESSWAY["down"]
+for _direction in (_EXP_UP, _EXP_DOWN):
+    for _waypoint in _direction["waypoints"]:
+        _lon, _lat = _waypoint["snapped"]
+        LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -172,41 +180,21 @@ ROUTES = [
     {
         "id": "N-R02-ADVANT-OUT",
         "catalog_id": "Expressway",
-        "name": "Botanical Garden ↔ Pari Chowk via Advant",
-        "points": [
-            "Botanical Garden",
-            "Noida Sector 18",
-            "Okhla Bird Sanctuary",
-            "HCL Gate No. 1",
-            "Amity University",
-            "Sector 105",
-            "Panchsheel Balak Inter College",
-            "Sector 137",
-            "Advant",
-            "Sector 163",
-            "Sector 159",
-            "Pari Chowk"
-        ],
+        "name": "UP: Botanical Garden → Pari Chowk via Expressway",
+        "points": [p["name"] for p in _EXP_UP["waypoints"]],
+        "road_legs": _EXP_UP["legs"],
+        "terminal": "Pari Chowk",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
         "id": "N-R02-ADVANT-RETURN",
         "catalog_id": "Expressway",
-        "name": "Pari Chowk ↔ Botanical Garden via Advant",
-        "points": [
-            "Pari Chowk",
-            "Sector 159",
-            "Sector 163",
-            "Advant",
-            "Sector 137",
-            "Panchsheel Balak Inter College",
-            "Sector 105",
-            "Amity University",
-            "HCL Gate No. 1",
-            "Okhla Bird Sanctuary",
-            "Noida Sector 18",
-            "Botanical Garden"
-        ],
+        "name": "DOWN: Pari Chowk → Botanical Garden via Expressway",
+        "points": [p["name"] for p in _EXP_DOWN["waypoints"]],
+        "road_legs": _EXP_DOWN["legs"],
+        "terminal": "Botanical Garden",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
