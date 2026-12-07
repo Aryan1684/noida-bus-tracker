@@ -1,0 +1,38 @@
+"""Fetch independently routed OSM road geometry through the user-confirmed waypoints.
+Read-only; does not alter production files. Reject far snaps and invalid routes.
+"""
+import json, math, urllib.request, urllib.parse, pathlib
+
+root=pathlib.Path(__file__).resolve().parents[1]
+points=json.loads((root/"frontend/assets/ek-murti-waypoints.json").read_text())["waypoints"]
+
+def gap(a,b):
+    return math.hypot((a[0]-b[0])*97780,(a[1]-b[1])*111190)
+
+def route(waypoints):
+    coords=";".join(",".join(map(str,p["coordinates"])) for p in waypoints)
+    query=urllib.parse.urlencode({"overview":"full","geometries":"geojson","steps":"false","alternatives":"false","continue_straight":"false"})
+    for server in ("https://routing.openstreetmap.de/routed-car","https://router.project-osrm.org"):
+        try:
+            request=urllib.request.Request(server+"/route/v1/driving/"+coords+"?"+query,headers={"User-Agent":"NoidaBusTracker/1.0 route verification"})
+            with urllib.request.urlopen(request,timeout=25) as response:
+                result=json.load(response)
+            if result.get("code")!="Ok":raise ValueError("Routing response not OK")
+            r=result["routes"][0]
+            snapped=result["waypoints"]
+            if len(snapped)!=len(waypoints):raise ValueError("Waypoint count")
+            offsets=[round(gap(a["coordinates"],b["location"]),1) for a,b in zip(waypoints,snapped)]
+            if max(offsets)>150:raise ValueError("A waypoint snaps over 150m away")
+            path=r["geometry"]["coordinates"]
+            if len(path)<len(waypoints) or any(not(77.2<x<77.8 and 28.2<y<28.9) for x,y in path):raise ValueError("Invalid geometry")
+            if len(r["legs"])!=len(waypoints)-1:raise ValueError("Unexpected leg count")
+            if any(gap(a,b)>1800 for a,b in zip(path,path[1:])):raise ValueError("Discontinuous route")
+            return {"provider":server,"distance_m":r["distance"],"offsets_m":offsets,"path":path,"snapped":[w["location"] for w in snapped]}
+        except Exception as e:
+            print("Routing attempt failed:",server,type(e).__name__,str(e)[:180],flush=True)
+    raise RuntimeError("No road geometry could be validated")
+
+if __name__=="__main__":
+    forward=route(points)
+    reverse=route(list(reversed(points)))
+    print("EK_MURTI_RESULT="+json.dumps({"outbound":forward,"return":reverse},separators=(",",":")),flush=True)
