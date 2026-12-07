@@ -1,23 +1,8 @@
 import { drawCoach } from "./coach-model.mjs";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
-export const routeColors = {
-    Expressway: "#306f4c",
-    "N-R8": "#0f766e",
-    "Y-R26": "#946f12",
-    "G-R17": "#15803d",
-    "N-R9": "#aa2052",
-    "N-R2": "#1d4ed8",
-    "G-R14": "#713f9a",
-    R1: "#b35009",
-    R2: "#85388b",
-    R3: "#2366a4",
-    R4: "#327324",
-    R5: "#b02f64",
-    "Ek Murti": "#a03773",
-    "Via D-Mart": "#236c69",
-    GR01: "#395fa4",
-};
+import { routeColors } from "./route-colors.mjs?v=1";
+export { routeColors };
 const region = [
     [77.31, 28.35],
     [77.595, 28.64],
