@@ -9,7 +9,7 @@ points=json.loads((root/"frontend/assets/ek-murti-waypoints.json").read_text())[
 def gap(a,b):
     return math.hypot((a[0]-b[0])*97780,(a[1]-b[1])*111190)
 
-def route(waypoints, continue_straight=False):
+def route(waypoints, continue_straight=False, min_lat=28.2):
     coords=";".join(",".join(map(str,p["coordinates"])) for p in waypoints)
     query=urllib.parse.urlencode({"overview":"full","geometries":"geojson","steps":"false","alternatives":"false","continue_straight":"true" if continue_straight else "false"})
     for server in ("https://routing.openstreetmap.de/routed-car","https://router.project-osrm.org"):
@@ -24,7 +24,7 @@ def route(waypoints, continue_straight=False):
             offsets=[round(gap(a["coordinates"],b["location"]),1) for a,b in zip(waypoints,snapped)]
             if max(offsets)>150:raise ValueError("A waypoint snaps over 150m away")
             path=r["geometry"]["coordinates"]
-            if len(path)<len(waypoints) or any(not(77.2<x<77.8 and 28.2<y<28.9) for x,y in path):raise ValueError("Invalid geometry")
+            if len(path)<len(waypoints) or any(not(77.2<x<77.8 and min_lat<y<28.9) for x,y in path):raise ValueError("Invalid geometry")
             if len(r["legs"])!=len(waypoints)-1:raise ValueError("Unexpected leg count")
             if any(gap(a,b)>1800 for a,b in zip(path,path[1:])):raise ValueError("Discontinuous route")
             return {"provider":server,"distance_m":r["distance"],"offsets_m":offsets,"path":path,"snapped":[w["location"] for w in snapped]}
