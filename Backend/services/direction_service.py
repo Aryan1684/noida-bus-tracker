@@ -64,6 +64,13 @@ for _waypoint in _EK_DOWN["waypoints"]:
     LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 _EK_DOWN_LEGS = _EK_DOWN["legs"]
 
+_JEWAR = json.loads(Path(__file__).with_name("jewar_route.json").read_text(encoding="utf-8"))
+_JEWAR_POINTS = [p["name"] for p in _JEWAR["waypoints"]]
+for _waypoint in _JEWAR["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_JEWAR_LEGS = _JEWAR["legs"]
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -198,15 +205,18 @@ ROUTES = [
     {
         "id": "R2-JEWAR-OUT",
         "catalog_id": "R2",
-        "name": "Botanical Garden ↔ Noida Airport Bus Stop via Dankaur and Rabupura",
-        "points": ["Pari Chowk", "Galgotias University", "Dankaur", "Rabupura"],
+        "name": "UP: Botanical Garden → Jewar Airport via Chaar Murti and Yamuna Expressway",
+        "points": _JEWAR_POINTS,
+        "road_legs": _JEWAR_LEGS,
         "terminal": "Noida Airport Bus Stop (Jewar)",
+        "alignment_unverified": True,
         "buses": GR01_BUSES
     },
     {
         "id": "R2-JEWAR-RETURN",
         "catalog_id": "R2",
-        "name": "Noida Airport Bus Stop ↔ Botanical Garden via Rabupura and Dankaur",
+        "name": "Jewar return — legacy corridor, not confirmed",
+        "alignment_unverified": True,
         "points": ["Rabupura", "Dankaur", "Galgotias University", "Pari Chowk"],
         "terminal": "Botanical Garden",
         "buses": GR01_BUSES
