@@ -255,13 +255,12 @@ def nearest_segment(latitude, longitude, route):
             segment_length_sq = dx * dx + dy * dy
             projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / segment_length_sq)) if segment_length_sq else 0.0
             segment_distance = math.hypot(ax + projection * dx, ay + projection * dy)
-            candidate = {
-                "index": index, "from": a_name, "to": b_name,
-                "distance": segment_distance, "projection": projection,
-                "bearing": calculate_bearing(a[0], a[1], b[0], b[1])
-            }
-            if best is None or candidate["distance"] < best["distance"]:
-                best = candidate
+            if best is None or segment_distance < best["distance"]:
+                best = {
+                    "index": index, "from": a_name, "to": b_name,
+                    "distance": segment_distance, "projection": projection,
+                    "bearing": calculate_bearing(a[0], a[1], b[0], b[1])
+                }
 
     return best
 
