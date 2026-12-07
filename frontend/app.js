@@ -22,7 +22,10 @@ let pinAdjustMode = false;
 let searchTimer = null;
 let searchController = null;
 let currentBuses = [];
-let routeCatalog = [];
+let routeNetwork = null, routeHelpers = null;
+let routeMode = "auto", routeLayerKey = null;
+let routeCatalogPromise = null;
+let selectedRouteColor = () => "#E85D26";
 let selectedRouteLayer = null;
 let favoriteBusIds = new Set(JSON.parse(localStorage.getItem("noidaBusFavorites") || "[]"));
 
@@ -156,6 +159,7 @@ document.addEventListener(
     "DOMContentLoaded",
     () => {
         initializeMap();
+        bindNearbyRoutes();
         initializeRouteCatalog();
         initializeAppComingSoon();
         initializeWarningModal();
@@ -902,6 +906,7 @@ function displayBuses(buses) {
     });
 
     if (selectedBusId) highlightBus(selectedBusId);
+    highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
     if (followedBusId && map) {
         const followedBus = currentBuses.find(item => String(item.bus_id) === String(followedBusId));
         if (followedBus) {
@@ -1238,10 +1243,7 @@ function selectBus(busId) {
 function clearBusSelection() {
     selectedBusId = null;
     updateSelectedBusPanel(null);
-    if (selectedRouteLayer) {
-        map.removeLayer(selectedRouteLayer);
-        selectedRouteLayer = null;
-    }
+    highlightSelectedRoute(null);
 
     document.querySelectorAll(".bus-card.selected").forEach(card => {
         card.classList.remove("selected");
@@ -1384,15 +1386,48 @@ function createPopupContent(bus) {
     `;
 }
 
-async function initializeRouteCatalog() {
-    try {
-        const response = await fetch("assets/noida-network.json");
-        if (!response.ok) return;
-        const data = await response.json();
-        routeCatalog = Array.isArray(data.routes) ? data.routes : [];
-    } catch (error) {
-        routeCatalog = [];
-    }
+function initializeRouteCatalog() {
+    if (routeCatalogPromise) return routeCatalogPromise;
+    const status = document.getElementById("nearbyRoutesStatus");
+    routeCatalogPromise = (async () => {
+        try {
+            const [motion, helpers, palette] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6")]);
+            routeNetwork = await motion.loadNetwork();
+            routeHelpers = helpers;
+            selectedRouteColor = palette.selectedRouteColor;
+            const select = document.getElementById("nearbyRouteSelect");
+            if (select) {
+                const options = [["auto","Selected bus (automatic)"],["all","All mapped routes"],["none","Hide route lines"],...helpers.mappedRoutes(routeNetwork).map(r=>[r.id,r.name])];
+                select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+                select.value = routeMode;
+                select.disabled = false;
+                select.onchange = () => {
+                    routeMode = select.value;
+                    highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
+                    if(routeMode!=="auto" && routeMode!=="none" && selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24]});
+                };
+            }
+            if(status) status.textContent = "Mapped routes are estimates; live bus GPS is unchanged.";
+            highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
+        } catch (_) {
+            routeCatalogPromise = null;
+            if(status) status.textContent = "Routes unavailable. Reopen Routes to retry; live buses still work.";
+        }
+    })();
+    return routeCatalogPromise;
+}
+
+function bindNearbyRoutes() {
+    const button = document.getElementById("nearbyRoutesBtn"), panel = document.getElementById("nearbyRoutesPanel");
+    if(!button || !panel) return;
+    button.onclick = () => {
+        panel.hidden = !panel.hidden;
+        button.setAttribute("aria-expanded", String(!panel.hidden));
+        if(!panel.hidden) {
+            initializeRouteCatalog();
+            panel.scrollIntoView({block:"nearest"});
+        }
+    };
 }
 
 function isFavoriteBus(busId) {
@@ -1442,20 +1477,19 @@ window.toggleFollowBus = toggleFollowBus;
 window.getFollowedBusId = () => followedBusId;
 
 function highlightSelectedRoute(bus) {
-    if (selectedRouteLayer) {
-        map.removeLayer(selectedRouteLayer);
-        selectedRouteLayer = null;
-    }
-
-    if (!bus) return;
-    const routeId = reportedRoute(bus);
-    const route = routeCatalog.find(item => item.id === routeId);
-    if (!route?.paths.length) return;
-
-    selectedRouteLayer = L.polyline(
-        route.paths.map(path => path.map(([lon, lat]) => [lat, lon])),
-        {color:"#E85D26", weight:5, opacity:.72, lineCap:"round", lineJoin:"round", interactive:false}
-    ).addTo(map);
+    if (!map || !routeNetwork || !routeHelpers) return;
+    const id = routeMode === "auto" ? (bus ? reportedRoute(bus) : null) : routeMode;
+    const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
+    const key = routes.map(r=>r.id).join("|");
+    if(key === routeLayerKey) return;
+    routeLayerKey = key;
+    if(selectedRouteLayer) map.removeLayer(selectedRouteLayer);
+    selectedRouteLayer = null;
+    if(!routes.length) return;
+    selectedRouteLayer = L.featureGroup(routes.map(route=>L.polyline(
+        route.paths.map(path=>path.map(([lon,lat])=>[lat,lon])),
+        {color:route.color || selectedRouteColor(route.id),weight:route.id==="R1"?6:3.5,opacity:.9,lineCap:"round",lineJoin:"round",interactive:false}
+    ))).addTo(map);
 }
 
 function clearBusMarkers() {
@@ -1476,6 +1510,7 @@ function showLoadingState() {
     clearBusMarkers();
     currentBuses = [];
     selectedBusId = null;
+    highlightSelectedRoute(null);
 
     const busList = document.getElementById("busList");
     if (busList) busList.replaceChildren();
@@ -1687,7 +1722,9 @@ function getLocalPlaceMatches(query) {
     if (!normalizedQuery) return [];
     const terms = normalizedQuery.split(/\s+/).filter(Boolean);
 
-    return LOCAL_PLACES.filter(place => {
+    const mapped = routeHelpers?.visibleStopEntries(routeNetwork).map(([name,[longitude,latitude]])=>({name,latitude,longitude,aliases: name.includes("Chaar Murti")?["char murti","gaur chowk"]:[]})) || [];
+    const places = mapped.length ? [...mapped, ...LOCAL_PLACES.filter(p=>/Parthala Flyover|Jagat Farm Market/.test(p.name))] : LOCAL_PLACES;
+    return places.filter(place => {
         const searchable = [place.name, ...(place.aliases || [])]
             .join(" ")
             .toLowerCase()

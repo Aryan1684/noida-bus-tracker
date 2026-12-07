@@ -40,6 +40,8 @@ class FleetActivity : Activity() {
                 val uri = request.url
                 if (uri.scheme != "https" || request.method != "GET") return null
                 val path = uri.path ?: return null
+                // Use the current web route catalogue, with an explicit packaged fallback.
+                if (uri.host == "noidabus.netlify.app" && path == "/assets/noida-network.json" && uri.getQueryParameter("bundled") != "1") return null
                 val asset = when {
                     uri.host == "noidabus.netlify.app" -> path.removePrefix("/")
                     uri.host == "cdn.jsdelivr.net" -> when (path) {

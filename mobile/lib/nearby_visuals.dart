@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 /// An illustrated departure board; the painted coach is decorative.
 class NearbyBoard extends StatelessWidget {
   final VoidCallback openFleet;
+  final VoidCallback? openRoutes;
   final int count;
   final double radius;
   final bool checked;
-  const NearbyBoard({super.key,required this.openFleet,required this.count,
+  const NearbyBoard({super.key,required this.openFleet,this.openRoutes,required this.count,
     required this.radius,required this.checked});
 
   @override
@@ -32,6 +33,11 @@ class NearbyBoard extends StatelessWidget {
           child:const Padding(padding:EdgeInsets.symmetric(horizontal:20,vertical:13),
             child:Row(children:[Icon(Icons.map_outlined,color:Color(0xff9ee9cc)),SizedBox(width:10),
               Expanded(child:Text('Electric Fleet Map',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+              Icon(Icons.arrow_forward_rounded,color:Colors.white,size:19)])))),
+        if(openRoutes!=null) Material(color:const Color(0xff132034),child:InkWell(onTap:openRoutes,
+          child:const Padding(padding:EdgeInsets.symmetric(horizontal:20,vertical:13),
+            child:Row(children:[Icon(Icons.route_outlined,color:Color(0xffffba9e)),SizedBox(width:10),
+              Expanded(child:Text('Routes',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
               Icon(Icons.arrow_forward_rounded,color:Colors.white,size:19)])))),
       ])));
   }

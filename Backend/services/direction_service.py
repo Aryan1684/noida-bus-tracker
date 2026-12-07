@@ -1,4 +1,6 @@
 import math
+import json
+from pathlib import Path
 from utils.distance import calculate_distance
 
 MIN_MOVEMENT_KM = 0.08
@@ -23,6 +25,7 @@ LANDMARKS = {
     "Surajpur": (28.5185, 77.4990),
     "Kasna Village": (28.4300, 77.5150),
     "Pari Chowk": (28.4652, 77.5080),
+    "Pari Chowk Gol Chakkar": (28.465218, 77.510913),
     "GIMS": (28.4400, 77.5030),
     "Noida Entry Gate": (28.5680, 77.3235),
     "Sector 14A": (28.5715, 77.3185),
@@ -46,6 +49,82 @@ LANDMARKS = {
 }
 
 
+# Route-specific waypoint names avoid moving shared stops for unrelated services.
+_EK_MURTI = json.loads(Path(__file__).with_name("ek_murti_route.json").read_text(encoding="utf-8"))
+_EK_POINTS = [p["name"] for p in _EK_MURTI["waypoints"]]
+for _waypoint in _EK_MURTI["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_EK_LEGS = _EK_MURTI["legs"]
+
+# DOWN uses its own road-routed geometry, not a reversal of the confirmed UP.
+_EK_DOWN = json.loads(Path(__file__).with_name("ek_murti_down_route.json").read_text(encoding="utf-8"))
+_EK_DOWN_POINTS = [p["name"] for p in _EK_DOWN["waypoints"]]
+for _waypoint in _EK_DOWN["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_EK_DOWN_LEGS = _EK_DOWN["legs"]
+
+_JEWAR = json.loads(Path(__file__).with_name("jewar_route.json").read_text(encoding="utf-8"))
+_JEWAR_POINTS = [p["name"] for p in _JEWAR["waypoints"]]
+for _waypoint in _JEWAR["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_JEWAR_LEGS = _JEWAR["legs"]
+
+_JEWAR_DOWN = json.loads(Path(__file__).with_name("jewar_down_route.json").read_text(encoding="utf-8"))
+_JEWAR_DOWN_POINTS = [p["name"] for p in _JEWAR_DOWN["waypoints"]]
+for _waypoint in _JEWAR_DOWN["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_JEWAR_DOWN_LEGS = _JEWAR_DOWN["legs"]
+
+_EXPRESSWAY = json.loads(Path(__file__).with_name("expressway_route.json").read_text(encoding="utf-8"))
+_EXP_UP = _EXPRESSWAY["up"]
+_EXP_DOWN = _EXPRESSWAY["down"]
+for _direction in (_EXP_UP, _EXP_DOWN):
+    for _waypoint in _direction["waypoints"]:
+        _lon, _lat = _waypoint["snapped"]
+        LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+
+_PHASE2 = json.loads(Path(__file__).with_name("phase2_route.json").read_text(encoding="utf-8"))
+for _direction in (_PHASE2["up"], _PHASE2["down"]):
+    for _waypoint in _direction["waypoints"]:
+        _lon, _lat = _waypoint["snapped"]
+        LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+
+_VIJAY = json.loads(Path(__file__).with_name("vijay_route.json").read_text(encoding="utf-8"))
+for _direction in (_VIJAY["up"], _VIJAY["down"]):
+    for _waypoint in _direction["waypoints"]:
+        _lon, _lat = _waypoint["snapped"]
+        LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+
+# New public-source route previews. Keep unknown vehicle assignments out of
+# the live matcher until fleet-specific assignments are established.
+_PREVIEW_CORRIDORS = {
+    "R4": ("ghaziabad_route.json", "New Bus Adda Ghaziabad", "Botanical Garden"),
+    "R5": ("anand_vihar_route.json", "Anand Vihar Bus Station", "Botanical Garden"),
+    "N-R8": ("airport_city_centre_route.json", "Noida Airport Bus Stop (Jewar)", "Noida City Center"),
+    "Y-R26": ("airport_city_centre_route.json", "Noida Airport Bus Stop (Jewar)", "Noida City Center"),
+}
+_PREVIEW_ROUTES = []
+for _id, (_file, _end, _start) in _PREVIEW_CORRIDORS.items():
+    _geometry = json.loads(Path(__file__).with_name(_file).read_text(encoding="utf-8"))
+    for _direction, _terminal in (("up", _end), ("down", _start)):
+        _d = _geometry[_direction]
+        for _waypoint in _d["waypoints"]:
+            _lon, _lat = _waypoint["snapped"]
+            LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+        _PREVIEW_ROUTES.append({
+            "id": _id + ("-OUT" if _direction == "up" else "-RETURN"),
+            "catalog_id": _id,
+            "name": f"{_start} ↔ {_end}",
+            "points": [p["name"] for p in _d["waypoints"]],
+            "road_legs": _d["legs"],
+            "terminal": _terminal,
+            "alignment_unverified": True,
+            "buses": set(),
+        })
 
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
@@ -60,79 +139,72 @@ GR01_BUSES = {
     "UP14TT1679", "UP14TT1680"
 }
 
-ROUTES = [
+ROUTES = _PREVIEW_ROUTES + [
     {
-        "id": "N-R01-OUT",
-        "catalog_id": "R1",
-        "name": "Sector 90 ↔ Botanical ↔ Ek Murti ↔ Pari Chowk",
-        "points": [
-            "Sector 90",
-            "Botanical Garden",
-            "Golf Course",
-            "Noida City Center",
-            "Hoshiyarpur",
-            "Sector 51",
-            "Parthala",
-            "Gaur Chowk",
-            "Ek Murti",
-            "Surajpur Collectorate",
-            "Pari Chowk"
-        ],
+        "id": "VIJAY-NAGAR-OUT",
+        "catalog_id": "Via Vijay Nagar",
+        "name": "UP: Botanical Garden → Pari Chowk via Vijay Nagar",
+        "points": [p["name"] for p in _VIJAY["up"]["waypoints"]],
+        "road_legs": _VIJAY["up"]["legs"],
+        "terminal": "Pari Chowk Gol Chakkar",
+        "alignment_unverified": True,
+        "buses": R01_BUSES | GR01_BUSES
+    },
+    {
+        "id": "VIJAY-NAGAR-RETURN",
+        "catalog_id": "Via Vijay Nagar",
+        "name": "DOWN: Pari Chowk → Botanical Garden via Vijay Nagar",
+        "points": [p["name"] for p in _VIJAY["down"]["waypoints"]],
+        "road_legs": _VIJAY["down"]["legs"],
+        "terminal": "Botanical Garden",
+        "alignment_unverified": True,
+        "buses": R01_BUSES | GR01_BUSES
+    },
+    {
+        "id": "N-R03-PHASE2-OUT",
+        "catalog_id": "R3",
+        "name": "UP: Botanical Garden → Pari Chowk via Phase 2",
+        "points": [p["name"] for p in _PHASE2["up"]["waypoints"]],
+        "road_legs": _PHASE2["up"]["legs"],
+        "terminal": "Pari Chowk Gol Chakkar",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
-        "id": "N-R01-RETURN",
-        "catalog_id": "R1",
-        "name": "Pari Chowk ↔ Ek Murti ↔ Botanical ↔ Sector 90",
-        "points": [
-            "Pari Chowk",
-            "Surajpur Collectorate",
-            "Ek Murti",
-            "Gaur Chowk",
-            "Parthala",
-            "Sector 51",
-            "Hoshiyarpur",
-            "Noida City Center",
-            "Golf Course",
-            "Botanical Garden",
-            "Sector 90"
-        ],
+        "id": "N-R03-PHASE2-RETURN",
+        "catalog_id": "R3",
+        "name": "DOWN: Pari Chowk → Botanical Garden via Phase 2",
+        "points": [p["name"] for p in _PHASE2["down"]["waypoints"]],
+        "road_legs": _PHASE2["down"]["legs"],
+        "terminal": "Botanical Garden",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
         "id": "N-R01-BOTANICAL-OUT",
         "catalog_id": "R1",
-        "name": "Botanical ↔ Ek Murti ↔ Pari Chowk",
-        "points": [
-            "Botanical Garden",
-            "Golf Course",
-            "Noida City Center",
-            "Hoshiyarpur",
-            "Sector 51",
-            "Parthala",
-            "Gaur Chowk",
-            "Ek Murti",
-            "Surajpur Collectorate",
-            "Pari Chowk"
-        ],
+        "name": "UP: Botanical Garden → Kasna Village via Ek Murti",
+        "unverified_from_leg": _EK_MURTI["confirmed_prefix_waypoints"] - 1,
+        "points": _EK_POINTS,
+        "road_legs": _EK_LEGS,
+        "buses": R01_BUSES
+    },
+    {
+        "id": "N-R01-KASNA-RETURN",
+        "catalog_id": "R1",
+        "name": "DOWN: Kasna → Botanical Garden via D-Mart, Ek Murti and Parthala",
+        "points": _EK_DOWN_POINTS,
+        "road_legs": _EK_DOWN_LEGS,
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
         "id": "N-R01-PARI-RETURN",
         "catalog_id": "R1",
-        "name": "Pari Chowk ↔ Ek Murti ↔ Botanical",
-        "points": [
-            "Pari Chowk",
-            "Surajpur Collectorate",
-            "Ek Murti",
-            "Gaur Chowk",
-            "Parthala",
-            "Sector 51",
-            "Hoshiyarpur",
-            "Noida City Center",
-            "Golf Course",
-            "Botanical Garden"
-        ],
+        "name": "DOWN: P3 Gol Chakkar → Botanical Garden via Ek Murti",
+        "points": _EK_DOWN_POINTS[1:],
+        "road_legs": _EK_DOWN_LEGS[1:],
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
@@ -188,60 +260,60 @@ ROUTES = [
     {
         "id": "N-R02-ADVANT-OUT",
         "catalog_id": "Expressway",
-        "name": "Botanical Garden ↔ Pari Chowk via Advant",
-        "points": [
-            "Botanical Garden",
-            "Noida Sector 18",
-            "Okhla Bird Sanctuary",
-            "HCL Gate No. 1",
-            "Amity University",
-            "Sector 105",
-            "Panchsheel Balak Inter College",
-            "Sector 137",
-            "Advant",
-            "Sector 163",
-            "Sector 159",
-            "Pari Chowk"
-        ],
+        "name": "UP: Botanical Garden → Pari Chowk via Expressway",
+        "points": [p["name"] for p in _EXP_UP["waypoints"]],
+        "road_legs": _EXP_UP["legs"],
+        "terminal": "Pari Chowk Gol Chakkar",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
         "id": "N-R02-ADVANT-RETURN",
         "catalog_id": "Expressway",
-        "name": "Pari Chowk ↔ Botanical Garden via Advant",
-        "points": [
-            "Pari Chowk",
-            "Sector 159",
-            "Sector 163",
-            "Advant",
-            "Sector 137",
-            "Panchsheel Balak Inter College",
-            "Sector 105",
-            "Amity University",
-            "HCL Gate No. 1",
-            "Okhla Bird Sanctuary",
-            "Noida Sector 18",
-            "Botanical Garden"
-        ],
+        "name": "DOWN: Pari Chowk → Botanical Garden via Expressway",
+        "points": [p["name"] for p in _EXP_DOWN["waypoints"]],
+        "road_legs": _EXP_DOWN["legs"],
+        "terminal": "Botanical Garden",
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
         "id": "R2-JEWAR-OUT",
         "catalog_id": "R2",
-        "name": "Botanical Garden ↔ Noida Airport Bus Stop via Dankaur and Rabupura",
-        "points": ["Pari Chowk", "Galgotias University", "Dankaur", "Rabupura"],
+        "name": "UP: Botanical Garden → Jewar Airport via Chaar Murti and Yamuna Expressway",
+        "points": _JEWAR_POINTS,
+        "road_legs": _JEWAR_LEGS,
         "terminal": "Noida Airport Bus Stop (Jewar)",
+        "alignment_unverified": True,
         "buses": GR01_BUSES
     },
     {
         "id": "R2-JEWAR-RETURN",
         "catalog_id": "R2",
-        "name": "Noida Airport Bus Stop ↔ Botanical Garden via Rabupura and Dankaur",
-        "points": ["Rabupura", "Dankaur", "Galgotias University", "Pari Chowk"],
+        "name": "DOWN: Jewar Airport → Botanical Garden via Yamuna Expressway and Chaar Murti",
+        "alignment_unverified": True,
+        "points": _JEWAR_DOWN_POINTS,
+        "road_legs": _JEWAR_DOWN_LEGS,
         "terminal": "Botanical Garden",
         "buses": GR01_BUSES
     }
 ]
+
+def display_route_stop(name, route_id=None):
+    """Normalize display labels without changing directional matching coordinates."""
+    if name is None:
+        return None
+    if name.startswith("Pari Chowk"):
+        return "Pari Chowk Gol Chakkar"
+    direction = "DOWN" if "RETURN" in (route_id or "") else "UP"
+    if "Chaar Murti" in name or name.startswith("Sulabh Shauchalay"):
+        return "Chaar Murti / Gaur Chowk — " + direction
+    for base in ("Ek Murti Chowk", "Surajpur Gol Chakkar", "LG Gol Chakkar", "P3 Gol Chakkar"):
+        if name.startswith(base):
+            return base + " — " + direction
+    if name == "Gaur Chowk (Vijay UP)" or name == "Gaur Chowk (Vijay DOWN)":
+        return "Taj Highway approach (Gaur City 2)"
+    return name
 
 def calculate_bearing(lat1, lon1, lat2, lon2):
     lat1 = math.radians(lat1)
@@ -274,6 +346,13 @@ def get_direction_name(bearing):
 def route_applies(bus_id, route):
     return bus_id in route["buses"]
 
+def _single_leg(route, index):
+    result = {"points": route["points"][index:index + 2]}
+    if route.get("road_legs"):
+        result["road_legs"] = route["road_legs"][index:index + 1]
+    return result
+
+
 def nearest_segment(latitude, longitude, route):
     best = None
     latitude_scale = 111.32
@@ -283,37 +362,23 @@ def nearest_segment(latitude, longitude, route):
         a_name = route["points"][index]
         b_name = route["points"][index + 1]
 
-        a = LANDMARKS[a_name]
-        b = LANDMARKS[b_name]
-
-        ax = (a[1] - longitude) * longitude_scale
-        ay = (a[0] - latitude) * latitude_scale
-        bx = (b[1] - longitude) * longitude_scale
-        by = (b[0] - latitude) * latitude_scale
-
-        dx = bx - ax
-        dy = by - ay
-        segment_length_sq = dx * dx + dy * dy
-
-        if segment_length_sq == 0:
-            projection = 0.0
-        else:
-            projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / segment_length_sq))
-
-        px = ax + projection * dx
-        py = ay + projection * dy
-        segment_distance = math.hypot(px, py)
-
-        candidate = {
-            "index": index,
-            "from": a_name,
-            "to": b_name,
-            "distance": segment_distance,
-            "projection": projection
-        }
-
-        if best is None or candidate["distance"] < best["distance"]:
-            best = candidate
+        legs = route.get("road_legs")
+        coordinates = [(lat, lon) for lon, lat in legs[index]] if legs else [LANDMARKS[a_name], LANDMARKS[b_name]]
+        for a, b in zip(coordinates, coordinates[1:]):
+            ax = (a[1] - longitude) * longitude_scale
+            ay = (a[0] - latitude) * latitude_scale
+            bx = (b[1] - longitude) * longitude_scale
+            by = (b[0] - latitude) * latitude_scale
+            dx, dy = bx - ax, by - ay
+            segment_length_sq = dx * dx + dy * dy
+            projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / segment_length_sq)) if segment_length_sq else 0.0
+            segment_distance = math.hypot(ax + projection * dx, ay + projection * dy)
+            if best is None or segment_distance < best["distance"]:
+                best = {
+                    "index": index, "from": a_name, "to": b_name,
+                    "distance": segment_distance, "projection": projection,
+                    "bearing": calculate_bearing(a[0], a[1], b[0], b[1])
+                }
 
     return best
 
@@ -389,7 +454,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
                     candidate_segment = nearest_segment(
                         point["latitude"],
                         point["longitude"],
-                        {"points": route_points[candidate_index:candidate_index + 2]},
+                        _single_leg(route, candidate_index),
                     )
 
                     if (
@@ -417,7 +482,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
             segment = nearest_segment(
                 latitude,
                 longitude,
-                {"points": route_points[segment_index:segment_index + 2]},
+                _single_leg(route, segment_index),
             )
 
             if not segment or segment["distance"] > 4.0:
@@ -427,7 +492,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
             segment["from"] = route_points[segment_index]
             segment["to"] = route_points[segment_index + 1]
 
-            segment_bearing = route_bearings[segment_index]
+            segment_bearing = segment.get("bearing", route_bearings[segment_index])
             difference = calculate_bearing_difference(
                 bearing,
                 segment_bearing
@@ -471,17 +536,19 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
     else:
         confidence = "Low"
 
-    previous_stop = segment["from"]
-    next_stop = segment["to"]
+    previous_stop = display_route_stop(segment["from"], best_route["id"])
+    next_stop = display_route_stop(segment["to"], best_route["id"])
     route_stops = best_route["points"]
-    terminal_stop = best_route.get("terminal", route_stops[-1])
+    terminal_stop = display_route_stop(best_route.get("terminal", route_stops[-1]), best_route["id"])
     destination_ambiguous = any(
-        candidate_route.get("terminal", candidate_route["points"][-1]) != terminal_stop
+        display_route_stop(candidate_route.get("terminal", candidate_route["points"][-1]), candidate_route["id"]) != terminal_stop
         and score - best_score <= 2.5
         and candidate_difference <= 35
         and difference <= 35
         for score, candidate_route, candidate_segment, candidate_difference in candidates[1:]
     )
+    if best_route.get("alignment_unverified") or segment["index"] >= best_route.get("unverified_from_leg", len(route_stops)):
+        confidence = "Low"
     if destination_ambiguous:
         confidence = "Low"
         terminal_stop = None

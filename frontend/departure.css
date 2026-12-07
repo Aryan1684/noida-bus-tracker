@@ -234,3 +234,60 @@
 @media(max-width:340px){.beta-launch{grid-template-columns:minmax(0,1fr) 70px;padding:13px}.beta-launch .departure-phone{width:68px}}
 
 .apk-integrity{font-size:11px;line-height:1.45;margin-top:8px;min-width:0;max-width:100%;color:inherit;opacity:.95}.apk-integrity>span{font-weight:750}.apk-integrity code{display:block;font-size:11px;overflow-wrap:anywhere;user-select:all;margin:3px 0}.apk-integrity small{display:block;font-size:11px!important;line-height:1.45;color:inherit!important}.apk-integrity a{color:inherit;text-decoration:underline}.legal-card .beta-download{margin:8px 0}.legal-card .apk-integrity{padding:10px;border:1px solid currentColor;border-radius:8px}.beta-launch .apk-integrity{grid-column:1/-1;grid-row:6}@media(max-width:700px){.beta-launch .apk-integrity{margin-top:0}.apk-integrity code{font-size:10px}}
+
+/* Tracking-first layout: app is a secondary utility, not an interstitial ad. */
+.view-nearby .top-actions .get-app-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 46px; height: auto; gap: 8px; padding: 7px 15px;
+  border: 1px solid #44336e; border-radius: 12px;
+  background: #44336e; color: #fff; box-shadow: 0 3px 9px #44336e22;
+}
+.view-nearby.dark .top-actions .get-app-button {
+  background: #e5dcff; color: #30264f; border-color: #e5dcff;
+}
+.view-nearby .top-actions .get-app-button:hover { background: #352554; }
+.view-nearby.dark .top-actions .get-app-button:hover { background: #f0eaff; }
+.view-nearby .top-actions .get-app-button:focus-visible { outline: 3px solid #a88ae8; outline-offset: 3px; }
+.view-nearby .get-app-button .app-download-icon { display: grid; place-items: center; flex: 0 0 auto; }
+.view-nearby .get-app-button .app-download-copy { display: grid; gap: 2px; text-align: left; line-height: 1.1; }
+.view-nearby .get-app-button .beta-nav-label { display: block !important; font-size: 13px; font-weight: 850; }
+.view-nearby .get-app-button .app-download-meta { display: block; font-size: 9px; font-weight: 650; opacity: .85; }
+.beta-launch.beta-launch-bottom {
+  margin: 22px 0 0; padding: clamp(20px, 3vw, 32px);
+  grid-template-columns: minmax(0, 1.2fr) minmax(210px, .8fr);
+  gap: 20px; border-radius: 18px;
+}
+.beta-launch-bottom .beta-copy h2 { font-size: clamp(28px, 3.4vw, 46px); line-height: 1.06; }
+.beta-launch-bottom .beta-copy > p:not(.beta-kicker) { margin: 8px 0 0; }
+.beta-launch-bottom .departure-stage { height: 166px; }
+.beta-launch-bottom .departure-phone { width: min(78%, 265px); }
+.beta-launch-bottom .beta-verification { margin-top: 10px; font-size: 11px; line-height: 1.5; min-width: 0; }
+.beta-verification summary { cursor: pointer; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
+.beta-verification summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+@media (max-width: 700px) {
+  .view-nearby .top-actions .get-app-button { min-height: 46px; padding: 6px 10px; gap: 6px; }
+  .view-nearby .get-app-button .beta-nav-label { font-size: 12px; }
+  .view-nearby .get-app-button .app-download-meta { font-size: 9px; }
+  .beta-launch.beta-launch-bottom { grid-template-columns: minmax(0,1fr) 112px; gap: 9px 12px; margin-top: 14px; padding: 16px; }
+  .beta-launch-bottom .beta-copy { display: contents; }
+  .beta-launch-bottom .beta-copy .beta-kicker { grid-column: 1; grid-row: 1; margin: 0; }
+  .beta-launch-bottom .beta-copy h2 { grid-column: 1; grid-row: 2; font-size: clamp(25px, 6.4vw, 35px); margin: 0; }
+  .beta-launch-bottom .departure-stage { grid-column: 2; grid-row: 1 / 3; height: 94px; }
+  .beta-launch-bottom .departure-stage::after { width: 25px; right: 5%; }
+  .beta-launch-bottom .departure-phone { width: 106px; transform: rotateX(18deg) rotateY(-12deg) rotateZ(-7deg); }
+  .beta-launch-bottom .departure-app { font-size: 0; }
+  .beta-launch-bottom .departure-app img { width: 15px; height: 15px; }
+  .beta-launch-bottom .departure-stop { display: none; }
+  .beta-launch-bottom .departure-coach { --trip: 44px; }
+  .beta-launch-bottom .beta-copy > p:not(.beta-kicker) { grid-row: 3; margin: 0; }
+  .beta-launch-bottom .beta-download { grid-row: 4; min-height: 48px; box-sizing: border-box; }
+  .beta-launch-bottom [data-beta-status] { grid-row: 5; font-size: 11px; }
+  .beta-launch-bottom .beta-verification { grid-column: 1 / -1; grid-row: 6; margin: 0; }
+}
+@media (max-width: 360px) {
+  .view-nearby .top-actions .get-app-button { padding-inline: 8px; gap: 5px; }
+  .view-nearby .get-app-button .app-download-icon svg { width: 17px; height: 17px; }
+  .beta-launch.beta-launch-bottom { grid-template-columns: minmax(0,1fr) 87px; padding: 13px; }
+  .beta-launch-bottom .departure-phone { width: 84px; }
+  .beta-launch-bottom .departure-coach { --trip: 30px; }
+}

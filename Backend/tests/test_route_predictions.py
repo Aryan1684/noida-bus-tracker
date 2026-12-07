@@ -1,4 +1,6 @@
 import unittest
+from unittest.mock import patch
+from services import direction_service as ds
 
 from services.direction_service import (
     LANDMARKS,
@@ -20,24 +22,34 @@ def predict_on_segment(bus_id, route_id, segment_index):
     route = next(route for route in ROUTES if route["id"] == route_id)
     first = route["points"][segment_index]
     second = route["points"][segment_index + 1]
-    latitude, longitude = midpoint(first, second)
-    a = LANDMARKS[first]
-    b = LANDMARKS[second]
-    bearing = calculate_bearing(a[0], a[1], b[0], b[1])
+    if route.get("road_legs"):
+        leg = route["road_legs"][segment_index]
+        a, b = max(zip(leg, leg[1:]), key=lambda pair: (pair[0][0]-pair[1][0])**2+(pair[0][1]-pair[1][1])**2)
+        latitude, longitude = (a[1]+b[1])/2, (a[0]+b[0])/2
+        bearing = calculate_bearing(a[1], a[0], b[1], b[0])
+    else:
+        latitude, longitude = midpoint(first, second)
+        bearing = calculate_bearing(*LANDMARKS[first], *LANDMARKS[second])
     return get_route_prediction(bus_id, latitude, longitude, bearing)
+
 
 
 class RoutePredictionTests(unittest.TestCase):
     def test_single_packet_selects_the_forward_or_reverse_segment(self):
-        a, b = "Advant", "Sector 163"
-        lat, lon = midpoint(a, b)
-        bus = dict(bus_id="UP80KT3703", latitude=lat, longitude=lon, speed=28,
-                   vehicle_status="live", gps_age_seconds=4)
-        point = dict(time=100, latitude=lat, longitude=lon, speed=28)
-        for start, end in [(a, b), (b, a)]:
-            bus["gps_heading"] = calculate_bearing(*LANDMARKS[start], *LANDMARKS[end])
-            result = update_bus_history(bus, [point])
-            self.assertEqual(result["likely_next_stop"], end)
+        routes = [r for r in ROUTES if r["catalog_id"] == "Expressway"]
+        for route in routes:
+            i = 2
+            leg = route["road_legs"][i]
+            a, b = max(zip(leg, leg[1:]), key=lambda pair: (pair[0][0]-pair[1][0])**2+(pair[0][1]-pair[1][1])**2)
+            lat, lon = (a[1]+b[1])/2, (a[0]+b[0])/2
+            bus = dict(bus_id="UP80KT3703", latitude=lat, longitude=lon, speed=28,
+                       vehicle_status="live", gps_age_seconds=4,
+                       gps_heading=calculate_bearing(a[1], a[0], b[1], b[0]))
+            point = dict(time=100, latitude=lat, longitude=lon, speed=28)
+            with patch.object(ds, "ROUTES", routes):
+                result = update_bus_history(bus, [point])
+            self.assertEqual(result["route_path_id"], route["id"])
+            self.assertEqual(result["likely_next_stop"], ds.display_route_stop(route["points"][i+1], route["id"]))
             self.assertEqual(result["heading_source"], "gps_packet")
 
     def test_packet_heading_handles_north_staleness_and_history_fallback(self):
@@ -63,13 +75,13 @@ class RoutePredictionTests(unittest.TestCase):
         self.assertLess(longitude, 77.42)
 
     def test_botanical_to_pari_via_advant_predicts_advant_corridor(self):
-        result = predict_on_segment("UP80KT3703", "N-R02-ADVANT-OUT", 6)
+        result = predict_on_segment("UP80KT3703", "N-R02-ADVANT-OUT", 3)
         self.assertIsNotNone(result)
         self.assertEqual(result["route_path_id"], "N-R02-ADVANT-OUT")
-        self.assertEqual(result["likely_destination"], "Pari Chowk")
+        self.assertEqual(result["likely_destination"], "Pari Chowk Gol Chakkar")
 
     def test_airport_route_predicts_airport_after_branch(self):
-        result = predict_on_segment("UP14ST3546", "R2-JEWAR-OUT", 2)
+        result = predict_on_segment("UP14ST3546", "R2-JEWAR-OUT", 13)
         self.assertIsNotNone(result)
         self.assertEqual(result["route_path_id"], "R2-JEWAR-OUT")
         self.assertEqual(result["likely_destination"], "Noida Airport Bus Stop (Jewar)")
