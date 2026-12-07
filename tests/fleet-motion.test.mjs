@@ -163,8 +163,8 @@ test("only R1 and new Jewar candidate geometry is published while legacy routes 
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
         if(route.id==="R2") {
-            assert.equal(published.geometryStatus,"provisional_up");
-            assert.equal(published.paths.length,1);
+            assert.equal(published.geometryStatus,"provisional_up_down");
+            assert.equal(published.paths.length,2);
         } else {
             assert.deepEqual(published.paths,[]);
             assert.equal(published.geometryStatus,"awaiting_confirmation");
@@ -241,11 +241,31 @@ test("UP extends the unchanged confirmed P3 prefix to the exact DOWN Kasna termi
 test("orange Jewar uses the user-specified corridor without the Ek Murti loop",()=>{
     const route=network.routes.find(r=>r.id==="R2");
     const g=JSON.parse(readFileSync(new URL("../Backend/services/jewar_route.json",import.meta.url)));
-    assert.deepEqual(route.paths,[g.legs.flatMap((leg,i)=>i?leg.slice(1):leg)]);
+    assert.deepEqual(route.paths[0],g.legs.flatMap((leg,i)=>i?leg.slice(1):leg));
     assert.equal(route.stops.at(-1),"Airport Surface Parking");
     assert.ok(route.stops.includes("Sulabh Shauchalay (Chaar Murti)"));
     assert.ok(!route.stops.includes("Ek Murti Chowk"));
     assert.equal(g.geometry_verified,false);
     for(const stop of route.stops) assert.ok(network.stops[stop]);
     assert.ok(g.waypoints.at(-1).offset_m<150);
+});
+
+
+test("Jewar DOWN uses ordered reverse stops, independent road legs and identical airport endpoint",()=>{
+    const route=network.routes.find(r=>r.id==="R2");
+    const up=JSON.parse(readFileSync(new URL("../Backend/services/jewar_route.json",import.meta.url)));
+    const down=JSON.parse(readFileSync(new URL("../Backend/services/jewar_down_route.json",import.meta.url)));
+    assert.equal(route.paths.length,2);
+    assert.deepEqual(route.paths[1],down.legs.flatMap((leg,i)=>i?leg.slice(1):leg));
+    assert.deepEqual(route.paths[0].at(-1),route.paths[1][0]);
+    assert.deepEqual(network.stops["Airport Surface Parking"],route.paths[1][0]);
+    assert.deepEqual(down.waypoints.map(w=>w.display_name),[...up.waypoints].reverse().map(w=>w.display_name));
+    assert.deepEqual(route.directions[1].stops,[...route.stops].reverse());
+    assert.equal(down.geometry_verified,false);
+    assert.ok(down.distance_m<75000 && down.distance_m>60000);
+    assert.ok(down.previous_candidate_distance_m-down.distance_m>25000);
+    for(let i=0;i<down.legs.length;i++) {
+        assert.deepEqual(down.legs[i][0],down.waypoints[i].snapped);
+        assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
+    }
 });
