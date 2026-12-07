@@ -1,0 +1,18 @@
+name: Verify Jewar route
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'scripts/verify_jewar_route.py'
+      - 'frontend/assets/jewar-route-waypoints.json'
+      - '.github/workflows/verify-jewar-route.yml'
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve Jewar road geometry
+        run: python3 scripts/verify_jewar_route.py
