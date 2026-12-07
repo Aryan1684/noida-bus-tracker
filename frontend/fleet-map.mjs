@@ -83,7 +83,7 @@ function place(entry, point, heading) {
 function roadPosition(fix, heading) {
     const streets = view?.nearbyRoads?.(fix.point) || [];
     const route = network.routes.find(r=>r.id===routeFor(fix));
-    const paths = streets.length ? streets : route?.paths || network.routes.flatMap(r=>r.paths);
+    const paths = streets.length ? streets : route?.paths || [];
     return matchRoad(fix.point,paths,heading);
 }
 function settle(entry) {
@@ -674,6 +674,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=45").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=46").catch(() => {});
 }
 init();
