@@ -1,7 +1,7 @@
 import { drawCoach } from "./coach-model.mjs";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
-import { routeColors } from "./route-colors.mjs?v=5";
+import { routeColors } from "./route-colors.mjs?v=6";
 export { routeColors };
 const region = [
     [77.31, 28.35],
@@ -47,7 +47,7 @@ function vehicleMarker(el, map, gl, move, remove) {
 
 function roadFeatures(network) {
     // Wide R1 base and narrower orange R2 overlay preserve both colours on shared roads.
-    const ordered = [...network.routes].sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
+    const ordered = network.routes.filter(r=>!r.aliasOf || !network.routes.some(parent=>parent.id===r.aliasOf && parent.paths.length)).sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
     return ordered.flatMap((route) =>
         route.paths.map((path) => ({
             type: "Feature",
