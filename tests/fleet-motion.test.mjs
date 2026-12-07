@@ -157,7 +157,7 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
 test("only R1 and new Jewar candidate geometry is published while legacy routes are archived", () => {
     const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3","Via Vijay Nagar"]);
     assert.deepEqual(network.routes.find(r=>r.id==="R1").paths,network.routes.find(r=>r.id==="Ek Murti").paths);
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
@@ -191,7 +191,7 @@ test("R1 publishes separate UP and DOWN geometry without restoring unverified ro
         assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
     }
     assert.equal(route.directions.length,2);
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3","Via Vijay Nagar"]);
 });
 
 
@@ -322,4 +322,34 @@ test("Phase 2 UP/DOWN use continuous road geometry and shared reference stops",a
     const {routeColors,selectedRouteColor}=await import("../frontend/route-colors.mjs");
     assert.equal(selectedRouteColor("R3"),"#0891b2");
     assert.equal(new Set(["R1","R2","Expressway","R3"].map(id=>routeColors[id])).size,4);
+});
+
+
+test("R3 bypasses the lower Vishwakarma Road loops at the confirmed flyover",()=>{
+    const g=JSON.parse(readFileSync(new URL("../Backend/services/phase2_route.json",import.meta.url)));
+    for(const d of [g.up,g.down]) {
+        const c=d.flyover_correction;
+        assert.ok(c.removed_distance_m>700);
+        assert.ok(d.legs.some(leg=>leg.some((p,i)=>i+1<leg.length&&JSON.stringify(p)===JSON.stringify(c.from)&&JSON.stringify(leg[i+1])===JSON.stringify(c.to))));
+    }
+});
+
+test("Vijay Nagar highway route has independent continuous paths and distinct colour",async()=>{
+    const r=network.routes.find(r=>r.id==="Via Vijay Nagar");
+    const g=JSON.parse(readFileSync(new URL("../Backend/services/vijay_route.json",import.meta.url)));
+    assert.deepEqual(r.paths,[g.up,g.down].map(d=>d.legs.flatMap((leg,i)=>i?leg.slice(1):leg)));
+    assert.deepEqual(r.paths[0].at(-1),r.paths[1][0]);
+    assert.deepEqual(r.directions[1].stops,[...r.stops].reverse());
+    assert.ok(r.stops.includes("Vijay Nagar (NE-3 / NH-9)"));
+    assert.ok(!r.stops.includes("Ek Murti Chowk"));
+    for(const d of [g.up,g.down]) {
+        assert.equal(d.geometry_verified,false);
+        d.legs.forEach((leg,i)=>{
+            assert.deepEqual(leg[0],d.waypoints[i].snapped);
+            assert.deepEqual(leg.at(-1),d.waypoints[i+1].snapped);
+        });
+    }
+    const {routeColors,selectedRouteColor}=await import("../frontend/route-colors.mjs");
+    assert.equal(selectedRouteColor("Via Vijay Nagar"),"#dc2626");
+    assert.equal(new Set(["R1","R2","Expressway","R3","Via Vijay Nagar"].map(id=>routeColors[id])).size,5);
 });
