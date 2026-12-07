@@ -71,6 +71,13 @@ for _waypoint in _JEWAR["waypoints"]:
     LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 _JEWAR_LEGS = _JEWAR["legs"]
 
+_JEWAR_DOWN = json.loads(Path(__file__).with_name("jewar_down_route.json").read_text(encoding="utf-8"))
+_JEWAR_DOWN_POINTS = [p["name"] for p in _JEWAR_DOWN["waypoints"]]
+for _waypoint in _JEWAR_DOWN["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_JEWAR_DOWN_LEGS = _JEWAR_DOWN["legs"]
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -215,9 +222,10 @@ ROUTES = [
     {
         "id": "R2-JEWAR-RETURN",
         "catalog_id": "R2",
-        "name": "Jewar return — legacy corridor, not confirmed",
+        "name": "DOWN: Jewar Airport → Botanical Garden via Yamuna Expressway and Chaar Murti",
         "alignment_unverified": True,
-        "points": ["Rabupura", "Dankaur", "Galgotias University", "Pari Chowk"],
+        "points": _JEWAR_DOWN_POINTS,
+        "road_legs": _JEWAR_DOWN_LEGS,
         "terminal": "Botanical Garden",
         "buses": GR01_BUSES
     }
