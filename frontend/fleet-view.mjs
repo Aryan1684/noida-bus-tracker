@@ -56,6 +56,28 @@ function roadFeatures(network) {
         })),
     );
 }
+// Keep catalogue metadata for later route verification, but do not display
+// legacy or off-corridor pins. Shared road-centre pins may sit between lanes.
+const visibleStopCache = new WeakMap();
+export function visibleStopEntries(network) {
+    if (!network) return [];
+    if (visibleStopCache.has(network)) return visibleStopCache.get(network);
+    const active = network.routes.filter(r=>r.paths.some(p=>p.length>1));
+    const served = new Set(active.flatMap(r=>[...r.stops,...(r.directions||[]).flatMap(d=>d.stops)]));
+    const approaches = new Set(Object.values(network.roundaboutApproaches||{}).flatMap(g=>g.pins));
+    const segments = active.flatMap(r=>r.paths.flatMap(path=>path.slice(1).map((b,i)=>[path[i],b])));
+    const nearRoad = p => segments.some(([a,b])=>{
+        const scale = 111190*Math.cos(p[1]*Math.PI/180);
+        const x=(b[0]-a[0])*scale, y=(b[1]-a[1])*111190;
+        const u=(p[0]-a[0])*scale, v=(p[1]-a[1])*111190;
+        const t=Math.max(0,Math.min(1,(u*x+v*y)/(x*x+y*y||1)));
+        return Math.hypot(u-t*x,v-t*y)<=25;
+    });
+    const entries=Object.entries(network.stops).filter(([name,p])=>(served.has(name)||approaches.has(name))&&nearRoad(p));
+    visibleStopCache.set(network,entries);
+    return entries;
+}
+
 function stopButton(name, select) {
     const el = document.createElement("button");
     el.className = "stop-pin";
@@ -122,7 +144,7 @@ function glView(map, network, select, onDrag) {
     map.on("dragstart", (event) => {
         if (event.originalEvent) onDrag();
     });
-    for (const [name, point] of Object.entries(network.stops)) {
+    for (const [name, point] of visibleStopEntries(network)) {
         const el = stopButton(name, select);
         new maplibregl.Marker({ element: el }).setLngLat(point).addTo(map);
         markers.push(el);
@@ -246,7 +268,7 @@ async function flatView(network, select, onDrag) {
         if (vehicle) return vehicleMarker(el,map,false,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
-    for (const [name, point] of Object.entries(network.stops)) marker(stopButton(name, select), point, stops);
+    for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
     document.getElementById("pitch").title = "Tilt electric bus models";
     return {
         marker: (el, p, v) => marker(el, p, map, v),
