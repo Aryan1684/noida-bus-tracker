@@ -25,7 +25,7 @@ LANDMARKS = {
     "Surajpur": (28.5185, 77.4990),
     "Kasna Village": (28.4300, 77.5150),
     "Pari Chowk": (28.4652, 77.5080),
-    "Pari Chowk Gol Chakkar": (28.465258, 77.510928),
+    "Pari Chowk Gol Chakkar": (28.465218, 77.510913),
     "GIMS": (28.4400, 77.5030),
     "Noida Entry Gate": (28.5680, 77.3235),
     "Sector 14A": (28.5715, 77.3185),
@@ -99,6 +99,33 @@ for _direction in (_VIJAY["up"], _VIJAY["down"]):
         _lon, _lat = _waypoint["snapped"]
         LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 
+# New public-source route previews. Keep unknown vehicle assignments out of
+# the live matcher until fleet-specific assignments are established.
+_PREVIEW_CORRIDORS = {
+    "R4": ("ghaziabad_route.json", "New Bus Adda Ghaziabad", "Botanical Garden"),
+    "R5": ("anand_vihar_route.json", "Anand Vihar Bus Station", "Botanical Garden"),
+    "N-R8": ("airport_city_centre_route.json", "Noida Airport Bus Stop (Jewar)", "Noida City Center"),
+    "Y-R26": ("airport_city_centre_route.json", "Noida Airport Bus Stop (Jewar)", "Noida City Center"),
+}
+_PREVIEW_ROUTES = []
+for _id, (_file, _end, _start) in _PREVIEW_CORRIDORS.items():
+    _geometry = json.loads(Path(__file__).with_name(_file).read_text(encoding="utf-8"))
+    for _direction, _terminal in (("up", _end), ("down", _start)):
+        _d = _geometry[_direction]
+        for _waypoint in _d["waypoints"]:
+            _lon, _lat = _waypoint["snapped"]
+            LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+        _PREVIEW_ROUTES.append({
+            "id": _id + ("-OUT" if _direction == "up" else "-RETURN"),
+            "catalog_id": _id,
+            "name": f"{_start} ↔ {_end}",
+            "points": [p["name"] for p in _d["waypoints"]],
+            "road_legs": _d["legs"],
+            "terminal": _terminal,
+            "alignment_unverified": True,
+            "buses": set(),
+        })
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -112,7 +139,7 @@ GR01_BUSES = {
     "UP14TT1679", "UP14TT1680"
 }
 
-ROUTES = [
+ROUTES = _PREVIEW_ROUTES + [
     {
         "id": "VIJAY-NAGAR-OUT",
         "catalog_id": "Via Vijay Nagar",
@@ -278,8 +305,12 @@ def display_route_stop(name, route_id=None):
         return None
     if name.startswith("Pari Chowk"):
         return "Pari Chowk Gol Chakkar"
+    direction = "DOWN" if "RETURN" in (route_id or "") else "UP"
     if "Chaar Murti" in name or name.startswith("Sulabh Shauchalay"):
-        return "Chaar Murti / Gaur Chowk — " + ("DOWN" if "RETURN" in (route_id or "") else "UP")
+        return "Chaar Murti / Gaur Chowk — " + direction
+    for base in ("Ek Murti Chowk", "Surajpur Gol Chakkar", "LG Gol Chakkar", "P3 Gol Chakkar"):
+        if name.startswith(base):
+            return base + " — " + direction
     if name == "Gaur Chowk (Vijay UP)" or name == "Gaur Chowk (Vijay DOWN)":
         return "Taj Highway approach (Gaur City 2)"
     return name
