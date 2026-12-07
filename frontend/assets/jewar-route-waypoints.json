@@ -1,0 +1,110 @@
+{
+  "source": "Supplied Google Maps route; shared road references from confirmed R1; Akash and Surface Parking coordinates decoded from supplied plus codes using local 7JWV prefix.",
+  "waypoints": [
+    {
+      "name": "Botanical Garden (R1)",
+      "coordinates": [
+        77.334834,
+        28.564628
+      ]
+    },
+    {
+      "name": "Sector 34",
+      "coordinates": [
+        77.362541,
+        28.579635
+      ]
+    },
+    {
+      "name": "Sector 52 Metro Station",
+      "coordinates": [
+        77.371785,
+        28.586619
+      ]
+    },
+    {
+      "name": "Sector 121 CNG Station",
+      "coordinates": [
+        77.400283,
+        28.597586
+      ]
+    },
+    {
+      "name": "Sulabh Shauchalay (Chaar Murti)",
+      "coordinates": [
+        77.427917,
+        28.604081
+      ]
+    },
+    {
+      "name": "D-Mart Chowk",
+      "coordinates": [
+        77.436638,
+        28.590577
+      ]
+    },
+    {
+      "name": "Bisrakh Chowk",
+      "coordinates": [
+        77.441297,
+        28.583312
+      ]
+    },
+    {
+      "name": "Ace City",
+      "coordinates": [
+        77.45439,
+        28.560962
+      ]
+    },
+    {
+      "name": "Sarin Farm",
+      "coordinates": [
+        77.472298,
+        28.526572
+      ]
+    },
+    {
+      "name": "Surajpur Gol Chakkar",
+      "coordinates": [
+        77.470445,
+        28.515624
+      ]
+    },
+    {
+      "name": "LG Gol Chakkar",
+      "coordinates": [
+        77.494173,
+        28.486201
+      ]
+    },
+    {
+      "name": "Free Public Convenience",
+      "coordinates": [
+        77.498614,
+        28.480972
+      ]
+    },
+    {
+      "name": "Pari Chowk (R1)",
+      "coordinates": [
+        77.511882,
+        28.465107
+      ]
+    },
+    {
+      "name": "Akash (Yamuna Expressway)",
+      "coordinates": [
+        77.5379219,
+        28.3657375
+      ]
+    },
+    {
+      "name": "Airport Surface Parking",
+      "coordinates": [
+        77.5974531,
+        28.1720625
+      ]
+    }
+  ]
+}
