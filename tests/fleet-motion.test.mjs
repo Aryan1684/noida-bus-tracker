@@ -112,3 +112,27 @@ test("Ek Murti display colour is consistent and distinct from D-Mart", async () 
     assert.notEqual(routeColors["Via D-Mart"], EK_MURTI_COLOR);
     assert.equal(selectedRouteColor("R2"), "#E85D26");
 });
+
+
+test("R1 and Ek Murti use the complete continuous 15-waypoint road-routed corridor", async () => {
+    const { readFileSync } = await import("node:fs");
+    const network = JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json", import.meta.url)));
+    const geometry = JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json", import.meta.url)));
+    const outbound = geometry.legs.flatMap((leg, i) => i ? leg.slice(1) : leg);
+    assert.equal(geometry.waypoints.length, 15);
+    assert.equal(geometry.legs.length, 14);
+    assert.equal(geometry.return_geometry_verified, false);
+    for (const id of ["R1", "Ek Murti"]) {
+        const route = network.routes.find(r => r.id === id);
+        assert.deepEqual(route.paths, [outbound]);
+        assert.deepEqual(route.stops, geometry.waypoints.map(p => p.name));
+        assert.equal(route.stops[0], "Botanical Garden (R1)");
+        assert.equal(route.stops.at(-1), "P3 Gol Chakkar");
+    }
+    geometry.legs.forEach((leg, i) => {
+        assert.deepEqual(leg[0], geometry.waypoints[i].snapped);
+        assert.deepEqual(leg.at(-1), geometry.waypoints[i+1].snapped);
+    });
+    assert.ok(outbound.length > 600);
+    assert.ok(geometry.waypoints.every(p => p.offset_m <= 150));
+});
