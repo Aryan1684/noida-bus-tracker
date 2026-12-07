@@ -15266,180 +15266,104 @@
             28.516428
           ],
           [
-            77.470993,
-            28.516161
+            77.470708,
+            28.516308
           ],
           [
-            77.471127,
-            28.516009
+            77.470617,
+            28.516119
           ],
           [
-            77.471223,
-            28.515899
+            77.470561,
+            28.51598
           ],
           [
-            77.471302,
-            28.515817
+            77.470511,
+            28.515835
           ],
           [
-            77.471302,
-            28.515817
+            77.47049,
+            28.515763
           ],
           [
-            77.471488,
-            28.515659
+            77.470445,
+            28.515624
           ],
           [
-            77.472088,
-            28.515177
+            77.470351,
+            28.515331
           ],
           [
-            77.472336,
-            28.514997
+            77.470204,
+            28.514631
           ],
           [
-            77.472709,
-            28.514708
+            77.47012,
+            28.514182
           ],
           [
-            77.473138,
-            28.514397
+            77.470074,
+            28.513854
           ],
           [
-            77.47334,
-            28.514254
+            77.470096,
+            28.513594
           ],
           [
-            77.474022,
-            28.513719
+            77.470123,
+            28.51345
           ],
           [
-            77.475296,
-            28.512698
+            77.470206,
+            28.513277
           ],
           [
-            77.475615,
-            28.512544
+            77.470344,
+            28.512987
           ],
           [
-            77.475969,
-            28.512452
+            77.471051,
+            28.51197
           ],
           [
-            77.47596,
-            28.512386
+            77.471152,
+            28.511859
           ],
           [
-            77.475978,
-            28.512347
+            77.471281,
+            28.511745
           ],
           [
-            77.476159,
-            28.512262
+            77.471909,
+            28.511309
           ],
           [
-            77.476196,
-            28.512238
+            77.472699,
+            28.510767
           ],
           [
-            77.476559,
-            28.512128
+            77.474634,
+            28.509444
           ],
           [
-            77.476947,
-            28.512019
+            77.474775,
+            28.509379
           ],
           [
-            77.47673,
-            28.51128
+            77.474931,
+            28.509324
           ],
           [
-            77.476672,
-            28.511106
+            77.47506,
+            28.509273
           ],
           [
-            77.476651,
-            28.511046
+            77.475165,
+            28.509208
           ],
           [
-            77.476618,
-            28.51095
-          ],
-          [
-            77.476618,
-            28.510771
-          ],
-          [
-            77.47665,
-            28.510665
-          ],
-          [
-            77.476671,
-            28.510597
-          ],
-          [
-            77.476718,
-            28.510496
-          ],
-          [
-            77.476854,
-            28.510201
-          ],
-          [
-            77.476915,
-            28.509973
-          ],
-          [
-            77.476913,
-            28.509804
-          ],
-          [
-            77.476874,
-            28.509655
-          ],
-          [
-            77.476771,
-            28.509528
-          ],
-          [
-            77.476672,
-            28.509468
-          ],
-          [
-            77.47651,
-            28.509412
-          ],
-          [
-            77.476449,
-            28.509403
-          ],
-          [
-            77.476325,
-            28.509385
-          ],
-          [
-            77.475905,
-            28.509325
-          ],
-          [
-            77.475753,
-            28.509287
-          ],
-          [
-            77.475477,
-            28.509218
-          ],
-          [
-            77.47541,
-            28.509202
-          ],
-          [
-            77.475322,
-            28.509126
-          ],
-          [
-            77.475306,
-            28.509091
+            77.475248,
+            28.509103
           ],
           [
             77.475266,
@@ -17789,7 +17713,7 @@
           ]
         ]
       ],
-      "note": "Dadri Road via Sector 37, Baraula, Bhangel, NSEZ, Phase 2, Kulesara, Surajpur and LG. Landmark pins are projected reference locations; exact junction turns, boarding locations and carriageway alignment require review. Dadri Road/Vishwakarma Road flyover loops removed per user screenshot; elevated crossing is an approximate connection between existing carriageway approaches. Both directions use the common Pari Chowk ring endpoint.",
+      "note": "Dadri Road via Sector 37, Baraula, Bhangel, NSEZ, Phase 2, Kulesara, Surajpur and LG. Landmark pins are projected reference locations; exact junction turns, boarding locations and carriageway alignment require review. Dadri Road/Vishwakarma Road flyover loops removed per user screenshot; elevated crossing is an approximate connection between existing carriageway approaches. Both directions use the common Pari Chowk ring endpoint. Surajpur UP now follows the same main-road bypass as R1, not the town interior.",
       "landmarks": [
         "Sector 37 (Phase 2)",
         "Baraula (Phase 2)",
