@@ -413,3 +413,28 @@ test("new public corridor previews use continuous independently routed road legs
     }
     assert.equal(network.routes.find(r=>r.id==="Y-R26").aliasOf,"N-R8");
 });
+
+
+test("R3 Surajpur UP shares R1 main-road bypass rather than the town spur",()=>{
+    const g=JSON.parse(readFileSync(new URL("../Backend/services/phase2_route.json",import.meta.url)));
+    const r1=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json",import.meta.url)));
+    const a=g.up.legs[6],b=g.up.legs[7],c=r1.legs[9],d=r1.legs[10];
+    const joinA=g.up.surajpur_correction.from,joinB=g.up.surajpur_correction.to;
+    const index=(p,q)=>p.findIndex(v=>JSON.stringify(v)===JSON.stringify(q));
+    assert.deepEqual(a.slice(index(a,joinA)),c.slice(index(c,joinA)));
+    assert.deepEqual(b.slice(0,index(b,joinB)+1),d.slice(0,index(d,joinB)+1));
+    assert.deepEqual(g.up.waypoints[7].snapped,c.at(-1));
+    assert.ok(g.up.surajpur_correction.removed_distance_m>0);
+    assert.deepEqual(g.down.legs[1].slice(-15),r1Down().legs[4].slice(-15));
+    function r1Down(){return JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_down_route.json",import.meta.url)));}
+});
+
+test("map and search exclude inactive and off-corridor pins but retain served stops",async()=>{
+    const {visibleStopEntries}=await import("../frontend/fleet-view.mjs");
+    const visible=new Map(visibleStopEntries(network));
+    for(const name of ["Galgotias University","Dankaur","Surajpur Collectorate","Surajpur Gol Chakkar — East approach"]) assert.ok(!visible.has(name),name);
+    for(const name of ["Pari Chowk Gol Chakkar","Surajpur Gol Chakkar — UP","Surajpur Gol Chakkar — DOWN","Advant Sector 142","Airport Surface Parking"]) assert.ok(visible.has(name),name);
+    assert.ok(visible.size<Object.keys(network.stops).length);
+    const synthetic={routes:[{paths:[[[77,28],[77.01,28]]],stops:["near","far"]},{paths:[],stops:["inactive"]}],stops:{near:[77.005,28.0001],far:[77.005,28.001],inactive:[77.005,28],approach:[77.006,28]},roundaboutApproaches:{test:{pins:["approach"]}}};
+    assert.deepEqual(visibleStopEntries(synthetic).map(([name])=>name),["near","approach"]);
+});
