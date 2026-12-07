@@ -148,3 +148,18 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
     assert.deepEqual(g.legs[1].at(-1), g.legs[2][0]);
     assert.deepEqual(g.legs[6].at(-1), g.legs[7][0]);
 });
+
+
+test("only confirmed Ek Murti/R1 geometry is published while legacy routes are archived", () => {
+    const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
+    const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1"]);
+    assert.deepEqual(network.routes.find(r=>r.id==="R1").paths,network.routes.find(r=>r.id==="Ek Murti").paths);
+    for(const route of archive.routes){
+        const published=network.routes.find(r=>r.id===route.id);
+        assert.ok(published);
+        assert.deepEqual(published.paths,[]);
+        assert.equal(published.geometryStatus,"awaiting_confirmation");
+    }
+    assert.equal(archive.routes.length,13);
+});
