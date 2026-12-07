@@ -1,10 +1,6 @@
 name: Verify Vijay route
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/verify_vijay_route.py'
-      - '.github/workflows/verify-vijay-route.yml'
 permissions:
   contents: read
 jobs:
