@@ -124,7 +124,8 @@ test("R1 and Ek Murti use the complete continuous 15-waypoint road-routed corrid
     assert.equal(geometry.return_geometry_verified, false);
     for (const id of ["R1", "Ek Murti"]) {
         const route = network.routes.find(r => r.id === id);
-        assert.deepEqual(route.paths, [outbound]);
+        assert.deepEqual(route.paths[0], outbound);
+        assert.equal(route.paths.length, 2);
         assert.deepEqual(route.stops, geometry.waypoints.map(p => p.name));
         assert.equal(route.stops[0], "Botanical Garden (R1)");
         assert.equal(route.stops.at(-1), "P3 Gol Chakkar");
@@ -162,4 +163,25 @@ test("only confirmed Ek Murti/R1 geometry is published while legacy routes are a
         assert.equal(published.geometryStatus,"awaiting_confirmation");
     }
     assert.equal(archive.routes.length,13);
+});
+
+
+test("R1 publishes separate UP and DOWN geometry without restoring unverified routes", () => {
+    const down=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_down_route.json",import.meta.url)));
+    const path=down.legs.flatMap((leg,i)=>i?leg.slice(1):leg);
+    const route=network.routes.find(r=>r.id==="R1");
+    assert.deepEqual(route.paths[1],path);
+    assert.equal(down.geometry_verified,false);
+    const names=down.waypoints.map(p=>p.display_name);
+    assert.equal(names[0],"Kasna Village");
+    assert.equal(names.at(-1),"Botanical Garden");
+    assert.ok(names.indexOf("D-Mart Chowk")<names.indexOf("Ek Murti Chowk"));
+    assert.ok(names.indexOf("Ek Murti Chowk")<names.indexOf("Chaar Murti after Ek Murti"));
+    assert.ok(names.indexOf("Chaar Murti after Ek Murti")<names.indexOf("Sector 52 Metro Station"));
+    for(let i=0;i<down.legs.length;i++){
+        assert.deepEqual(down.legs[i][0],down.waypoints[i].snapped);
+        assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
+    }
+    assert.equal(route.directions.length,2);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1"]);
 });
