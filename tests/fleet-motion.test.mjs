@@ -157,12 +157,12 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
 test("only R1 and new Jewar candidate geometry is published while legacy routes are archived", () => {
     const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1","R2"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2"]);
     assert.deepEqual(network.routes.find(r=>r.id==="R1").paths,network.routes.find(r=>r.id==="Ek Murti").paths);
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
-        if(route.id==="R2") {
+        if(route.id==="R2" || route.id==="Expressway") {
             assert.equal(published.geometryStatus,"provisional_up_down");
             assert.equal(published.paths.length,2);
         } else {
@@ -191,7 +191,7 @@ test("R1 publishes separate UP and DOWN geometry without restoring unverified ro
         assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
     }
     assert.equal(route.directions.length,2);
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1","R2"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2"]);
 });
 
 
@@ -268,4 +268,36 @@ test("Jewar DOWN uses ordered reverse stops, independent road legs and identical
         assert.deepEqual(down.legs[i][0],down.waypoints[i].snapped);
         assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
     }
+});
+
+
+test("direct Expressway uses independent road legs and shared midpoint references",()=>{
+    const route=network.routes.find(r=>r.id==="Expressway");
+    const g=JSON.parse(readFileSync(new URL("../Backend/services/expressway_route.json",import.meta.url)));
+    assert.deepEqual(route.paths,[g.up,g.down].map(d=>d.legs.flatMap((leg,i)=>i?leg.slice(1):leg)));
+    assert.deepEqual(route.paths[0].at(-1),route.paths[1][0]);
+    assert.deepEqual(route.paths[0][0],route.paths[1].at(-1));
+    assert.ok(route.stops.includes("Advant Sector 142"));
+    assert.ok(!route.stops.some(s=>/Ek Murti|D-Mart/.test(s)));
+    assert.deepEqual(route.directions[1].stops,[...route.stops].reverse());
+    for(const d of [g.up,g.down]) {
+        assert.ok(d.distance_m>20000&&d.distance_m<30000);
+        assert.equal(d.geometry_verified,false);
+        d.legs.forEach((leg,i)=>{
+            assert.deepEqual(leg[0],d.waypoints[i].snapped);
+            assert.deepEqual(leg.at(-1),d.waypoints[i+1].snapped);
+        });
+    }
+    route.stops.forEach((name,i)=>{
+        const a=g.up.waypoints[i].snapped,b=g.down.waypoints.at(-1-i).snapped;
+        assert.deepEqual(network.stops[name],a.map((v,j)=>+((v+b[j])/2).toFixed(7)));
+    });
+});
+
+test("Expressway green differs from R1 and R2 in both palettes",async()=>{
+    const {routeColors,selectedRouteColor}=await import("../frontend/route-colors.mjs");
+    assert.equal(routeColors.Expressway,"#16a34a");
+    assert.equal(selectedRouteColor("Expressway"),routeColors.Expressway);
+    assert.notEqual(routeColors.Expressway,routeColors.R1);
+    assert.notEqual(routeColors.Expressway,routeColors.R2);
 });
