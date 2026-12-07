@@ -7,7 +7,7 @@ export const VIJAY_COLOR = "#dc2626";
 export const routeColors = Object.freeze({
     Expressway: EXPRESSWAY_COLOR,
     "N-R8": "#0f766e",
-    "Y-R26": "#946f12",
+    "Y-R26": "#0f766e",
     "G-R17": "#15803d",
     "N-R9": "#aa2052",
     "N-R2": "#1d4ed8",
@@ -15,13 +15,13 @@ export const routeColors = Object.freeze({
     R1: EK_MURTI_COLOR,
     R2: JEWAR_COLOR,
     R3: PHASE2_COLOR,
-    R4: "#327324",
-    R5: "#b02f64",
+    R4: "#92400e",
+    R5: "#db2777",
     "Ek Murti": EK_MURTI_COLOR,
     "Via D-Mart": "#236c69",
     "Via Vijay Nagar": VIJAY_COLOR,
     GR01: "#395fa4",
 });
 export function selectedRouteColor(id) {
-    return id === "Ek Murti" || id === "R1" ? EK_MURTI_COLOR : id === "R2" ? JEWAR_COLOR : id === "Expressway" ? EXPRESSWAY_COLOR : id === "R3" ? PHASE2_COLOR : id === "Via Vijay Nagar" ? VIJAY_COLOR : "#E85D26";
+    return routeColors[id] || "#E85D26";
 }
