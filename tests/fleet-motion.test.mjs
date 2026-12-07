@@ -110,7 +110,9 @@ test("Ek Murti display colour is consistent and distinct from D-Mart", async () 
     assert.equal(selectedRouteColor("R1"), EK_MURTI_COLOR);
     assert.equal(selectedRouteColor("Ek Murti"), EK_MURTI_COLOR);
     assert.notEqual(routeColors["Via D-Mart"], EK_MURTI_COLOR);
-    assert.equal(selectedRouteColor("R2"), "#E85D26");
+    assert.equal(selectedRouteColor("R2"), "#f97316");
+    assert.equal(routeColors.R2, "#f97316");
+    assert.notEqual(routeColors.R2, routeColors.R1);
 });
 
 
@@ -152,16 +154,21 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
 });
 
 
-test("only confirmed Ek Murti/R1 geometry is published while legacy routes are archived", () => {
+test("only R1 and new Jewar candidate geometry is published while legacy routes are archived", () => {
     const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1","R2"]);
     assert.deepEqual(network.routes.find(r=>r.id==="R1").paths,network.routes.find(r=>r.id==="Ek Murti").paths);
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
-        assert.deepEqual(published.paths,[]);
-        assert.equal(published.geometryStatus,"awaiting_confirmation");
+        if(route.id==="R2") {
+            assert.equal(published.geometryStatus,"provisional_up");
+            assert.equal(published.paths.length,1);
+        } else {
+            assert.deepEqual(published.paths,[]);
+            assert.equal(published.geometryStatus,"awaiting_confirmation");
+        }
     }
     assert.equal(archive.routes.length,13);
 });
@@ -184,7 +191,7 @@ test("R1 publishes separate UP and DOWN geometry without restoring unverified ro
         assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
     }
     assert.equal(route.directions.length,2);
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1","R2"]);
 });
 
 
@@ -228,4 +235,17 @@ test("UP extends the unchanged confirmed P3 prefix to the exact DOWN Kasna termi
     assert.equal(route.directions[1].stops[0],"Kasna Village (R1)");
     assert.ok(up.extension.distance_m>4000&&up.extension.distance_m<5000);
     assert.equal(up.extension.geometry_verified,false);
+});
+
+
+test("orange Jewar uses the user-specified corridor without the Ek Murti loop",()=>{
+    const route=network.routes.find(r=>r.id==="R2");
+    const g=JSON.parse(readFileSync(new URL("../Backend/services/jewar_route.json",import.meta.url)));
+    assert.deepEqual(route.paths,[g.legs.flatMap((leg,i)=>i?leg.slice(1):leg)]);
+    assert.equal(route.stops.at(-1),"Airport Surface Parking");
+    assert.ok(route.stops.includes("Sulabh Shauchalay (Chaar Murti)"));
+    assert.ok(!route.stops.includes("Ek Murti Chowk"));
+    assert.equal(g.geometry_verified,false);
+    for(const stop of route.stops) assert.ok(network.stops[stop]);
+    assert.ok(g.waypoints.at(-1).offset_m<150);
 });
