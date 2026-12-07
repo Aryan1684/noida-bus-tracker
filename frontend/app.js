@@ -1390,7 +1390,7 @@ function createPopupContent(bus) {
 
 async function initializeRouteCatalog() {
     try {
-        const [response, palette] = await Promise.all([fetch("assets/noida-network.json"), import("./route-colors.mjs?v=2")]);
+        const [response, palette] = await Promise.all([fetch("assets/noida-network.json"), import("./route-colors.mjs?v=3")]);
         selectedRouteColor = palette.selectedRouteColor;
         if (!response.ok) return;
         const data = await response.json();
