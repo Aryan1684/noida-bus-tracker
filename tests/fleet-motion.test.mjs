@@ -114,13 +114,13 @@ test("Ek Murti display colour is consistent and distinct from D-Mart", async () 
 });
 
 
-test("R1 and Ek Murti use the complete continuous 15-waypoint road-routed corridor", async () => {
+test("R1 and Ek Murti use the complete continuous 16-waypoint road-routed corridor", async () => {
     const { readFileSync } = await import("node:fs");
     const network = JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json", import.meta.url)));
     const geometry = JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json", import.meta.url)));
     const outbound = geometry.legs.flatMap((leg, i) => i ? leg.slice(1) : leg);
-    assert.equal(geometry.waypoints.length, 15);
-    assert.equal(geometry.legs.length, 14);
+    assert.equal(geometry.waypoints.length, 16);
+    assert.equal(geometry.legs.length, 15);
     assert.equal(geometry.return_geometry_verified, false);
     for (const id of ["R1", "Ek Murti"]) {
         const route = network.routes.find(r => r.id === id);
@@ -128,7 +128,8 @@ test("R1 and Ek Murti use the complete continuous 15-waypoint road-routed corrid
         assert.equal(route.paths.length, 2);
         assert.deepEqual(route.stops, geometry.waypoints.map(p => p.name));
         assert.equal(route.stops[0], "Botanical Garden (R1)");
-        assert.equal(route.stops.at(-1), "P3 Gol Chakkar");
+        assert.equal(route.stops.at(-2), "P3 Gol Chakkar");
+        assert.equal(route.stops.at(-1), "Kasna Village (R1)");
     }
     geometry.legs.forEach((leg, i) => {
         assert.deepEqual(leg[0], geometry.waypoints[i].snapped);
@@ -145,7 +146,7 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
     assert.ok(length(g.legs[1]) < 1600, "no Sector 52 access U-turn");
     assert.ok(length(g.legs[2]) < 3400, "continue along Vikas Marg");
     assert.ok(length(g.legs[4]) > 2200, "preserve Ek Murti turnaround");
-    assert.ok(g.distance_m > 35000 && g.distance_m < 39000);
+    assert.ok(g.confirmed_prefix_distance_m > 35000 && g.confirmed_prefix_distance_m < 39000);
     assert.deepEqual(g.legs[1].at(-1), g.legs[2][0]);
     assert.deepEqual(g.legs[6].at(-1), g.legs[7][0]);
 });
@@ -195,7 +196,8 @@ test("R1 centre-reference stops are shared by both directions and do not define 
     assert.equal(Object.keys(refs).length,16);
     assert.ok(r.directions.every(d=>d.stops.every(name=>refs[name])));
     assert.ok(down.distance_m < down.previous_distance_m - 3000);
-    assert.equal(r.paths[0].length,642);
+    assert.equal(up.confirmed_prefix_coordinate_count,642);
+    assert.equal(r.paths[0].length,715);
     for(const [name,ref] of Object.entries(refs)) {
         assert.deepEqual(network.stops[name],ref.coordinates);
         if(ref.method==="midpoint_of_directional_road_references") assert.ok(ref.direction_separation_m <= 120);
@@ -207,4 +209,23 @@ test("R1 centre-reference stops are shared by both directions and do not define 
     assert.notDeepEqual(refs["Sector 52 Metro Station"].coordinates,d);
     assert.ok(down.legs.flat().some(p=>p[0]===77.43511&&p[1]===28.592572),"D-Mart turnaround control point preserved");
     assert.ok(down.legs.flat().some(p=>p[0]===77.452938&&p[1]===28.599615),"Ek Murti turnaround control point preserved");
+});
+
+
+test("UP extends the unchanged confirmed P3 prefix to the exact DOWN Kasna terminal",()=>{
+    const up=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json",import.meta.url)));
+    const down=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_down_route.json",import.meta.url)));
+    const route=network.routes.find(r=>r.id==="R1");
+    const terminal=network.stops["Kasna Village (R1)"];
+    assert.equal(up.confirmed_prefix_waypoints,15);
+    assert.equal(up.confirmed_prefix_coordinate_count,642);
+    assert.deepEqual(route.paths[0][641],up.waypoints[14].snapped);
+    assert.deepEqual(route.paths[0].at(-1),terminal);
+    assert.deepEqual(route.paths[1][0],terminal);
+    assert.deepEqual(up.legs.at(-1)[0],up.legs.at(-2).at(-1));
+    assert.deepEqual(up.legs.at(-1).at(-1),down.legs[0][0]);
+    assert.equal(route.directions[0].stops.at(-1),"Kasna Village (R1)");
+    assert.equal(route.directions[1].stops[0],"Kasna Village (R1)");
+    assert.ok(up.extension.distance_m>4000&&up.extension.distance_m<5000);
+    assert.equal(up.extension.geometry_verified,false);
 });
