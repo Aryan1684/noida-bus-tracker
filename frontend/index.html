@@ -46,7 +46,7 @@
         }
     </style>
     <script src="beta-download.js?v=5" defer></script>
-<link rel="stylesheet" href="departure.css?v=3">
+<link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=5">
 </head>
 <body class="view-nearby">
@@ -60,33 +60,13 @@
                 </span>
             </a>
             <nav class="top-actions" aria-label="Site actions">
-                <button id="appComingSoonBtn" class="get-app-button" type="button"><span aria-hidden="true">↓</span><span class="beta-nav-label">App · Beta</span></button>
+                <button id="appComingSoonBtn" class="get-app-button" type="button" aria-label="Download Android app (public beta)" aria-haspopup="dialog"><span class="app-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></span><span class="app-download-copy"><span class="beta-nav-label">Download app</span><span class="app-download-meta">Android · Beta</span></span></button>
                 <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeText">Dark</span></button>
             </nav>
         </div>
     </header>
 
     <main>
-        <section class="beta-launch" aria-labelledby="beta-launch-title">
-            <div class="beta-copy">
-                <p class="beta-kicker"><span>Public beta</span> Android app</p>
-                <h2 id="beta-launch-title">Your bus, <em>in motion.</em></h2>
-                <p>Find nearby electric buses and follow your ride across Noida and Greater Noida on the 3D fleet map.</p>
-                <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
-                <small data-beta-status role="status">Android only · Free public beta</small>
-                <div class="apk-integrity"><span>SHA-256</span> <code data-beta-sha>Checking release manifest…</code><small>Built from <a href="https://github.com/Aryan1684/noida-bus-tracker/tree/main/mobile">mobile/</a> by <a href="https://github.com/Aryan1684/noida-bus-tracker/actions/workflows/mobile-build.yml">GitHub Actions</a>. <a href="downloads/android.json">Release manifest</a></small></div>
-            </div>
-            <div class="departure-stage" aria-hidden="true">
-                <div class="departure-phone">
-                    <div class="departure-screen">
-                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
-                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
-                        <div class="departure-stop stop-west">Noida</div>
-                        <div class="departure-stop stop-east">Greater Noida</div>
-                    </div>
-                </div>
-            </div>
-        </section>
         <section id="busMap" class="finder-board" aria-labelledby="finder-title">
             <header class="finder-mast">
                 <div>
@@ -304,6 +284,27 @@
                 <p class="info-note">Independent project · Not affiliated with UPSRTC or any government department. Feedback and suggestions help improve coverage.</p>
             </article>
         </section>
+
+        <section class="beta-launch beta-launch-bottom" aria-labelledby="beta-launch-title">
+            <div class="beta-copy">
+                <p class="beta-kicker"><span>Public beta</span> Android app</p>
+                <h2 id="beta-launch-title">Take the tracker <em>with you.</em></h2>
+                <p>The same live bus tracking and fleet map, in a free Android app.</p>
+                <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
+                <small data-beta-status role="status">Android only · Free public beta</small>
+                <details class="beta-verification"><summary>Release &amp; APK verification</summary><div class="apk-integrity"><span>SHA-256</span> <code data-beta-sha>Checking release manifest…</code><small>Built from <a href="https://github.com/Aryan1684/noida-bus-tracker/tree/main/mobile">mobile/</a> by <a href="https://github.com/Aryan1684/noida-bus-tracker/actions/workflows/mobile-build.yml">GitHub Actions</a>. <a href="downloads/android.json">Release manifest</a></small></div></details>
+            </div>
+            <div class="departure-stage" aria-hidden="true">
+                <div class="departure-phone">
+                    <div class="departure-screen">
+                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
+                        <div class="departure-stop stop-west">Noida</div>
+                        <div class="departure-stop stop-east">Greater Noida</div>
+                    </div>
+                </div>
+            </div>
+        </section>
     </main>
 
     <footer>
@@ -327,7 +328,7 @@
     <script src="traffic-polling.js?v=5" defer></script>
     <script src="app.js?v=64" defer></script>
     <script src="analytics.js?v=10" defer></script>
-    <script src="features.js?v=46" defer></script>
+    <script src="features.js?v=47" defer></script>
     <script src="server-history.js?v=3" defer></script>
     <script src="theme.js?v=9" defer></script>
 
