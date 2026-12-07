@@ -1,3 +1,4 @@
+import 'route_catalogue.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
 import 'speed_history_chart.dart';
@@ -94,6 +95,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
  Map<String, LatLng> mappedStops = {};
+ Future<void>? _routesRequest;
  String? selectedRouteId; Set<String> favs={}; Map<String,List<LatLng>> history={}; Map<String,List<DateTime>> historyTimes={}; List<LatLng> trail=[]; Map<String,DateTime> alertHistory={};
  double lastSearchRadius=5;
  LatLng? _lastSuccessfulLocation;
@@ -115,6 +117,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if (state == AppLifecycleState.resumed && _wasBackgrounded) {
     _wasBackgrounded = false;
     _pruneExpiredBuses();
+    unawaited(_loadRoutes());
     if (analyticsVisitorId != null) unawaited(_recordAppOpen());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
     else if (_autoEnabled) _auto();
@@ -686,38 +689,33 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  void _useCatalogue(String source) {
-  final data = jsonDecode(source) as Map<String, dynamic>;
-  final routes = List<Map<String, dynamic>>.from(data['routes'] as List);
-  LatLng coordinate(List pair) =>
-      LatLng((pair[1] as num).toDouble(), (pair[0] as num).toDouble());
-  final pins = (data['stops'] as Map<String, dynamic>).map(
-    (name, pair) => MapEntry(name, coordinate(pair as List)),
-  );
-  for (final route in routes) {
-    route['paths'] = [
-      for (final path in route['paths'] as List)
-        [for (final pair in path as List) coordinate(pair as List)],
-    ];
-  }
-  if (mounted && routes.isNotEmpty) {
-    setState(() { routeData = routes; mappedStops = pins; });
-  }
+  final catalogue=RouteCatalogue.parse(source);
+  if(mounted) setState(() {
+    routeData=catalogue.routes;
+    mappedStops=catalogue.stops;
+    if(selectedRouteId!=null && !routeData.any((r)=>r['id']==selectedRouteId)) selectedRouteId=null;
+  });
  }
 
- Future<void> _loadRoutes() async {
-  final prefs = await SharedPreferences.getInstance();
+ Future<void> _loadRoutes() {
+  return _routesRequest ??= _refreshRouteCatalogue().whenComplete(() {_routesRequest=null;});
+ }
+
+ Future<void> _refreshRouteCatalogue() async {
   try {
-    final cached = prefs.getString('routeCatalogue');
-    if (cached != null) _useCatalogue(cached);
-  } catch (_) {}
-  try {
-    final response = await http.get(Uri.parse(
-      'https://noidabus.netlify.app/assets/noida-network.json',
-    )).timeout(const Duration(seconds: 10));
-    if (response.statusCode != 200) return;
-    final source = utf8.decode(response.bodyBytes);
+    final prefs=await SharedPreferences.getInstance();
+    if(routeData.isEmpty) {
+      try {
+        final cached=prefs.getString('routeCatalogue');
+        if(cached!=null) _useCatalogue(cached);
+      } catch (_) {}
+    }
+    final response=await http.get(Uri.parse('https://noidabus.netlify.app/assets/noida-network.json'),
+      headers: {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:10));
+    if(response.statusCode!=200) return;
+    final source=utf8.decode(response.bodyBytes);
     _useCatalogue(source);
-    await prefs.setString('routeCatalogue', source);
+    await prefs.setString('routeCatalogue',source);
   } catch (_) {}
  }
 
@@ -732,6 +730,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  Future<void> _openRoutes() async {
   if (routeData.isEmpty) await _loadRoutes();
+  else unawaited(_loadRoutes());
   if (!mounted) return;
   unawaited(_analytics('routes_opened'));
   showModalBottomSheet<void>(
@@ -755,11 +754,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     child: Text('Choose a route or tap a stop to centre the map and find nearby buses.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
                   ),
                   ...routeData.map((route) {
-                    final locations = List<String>.from(route['stops']);
+                    final locations = <String>{...List<String>.from(route['stops']), for(final d in route['directions'] as List? ?? []) ...List<String>.from(d['stops'])}.where(mappedStops.containsKey).toList();
                     final paths = (route['paths'] as List).cast<List<LatLng>>();
                     final landmarks = List<String>.from(route['landmarks'] ?? []);
                     return ExpansionTile(
-                      leading: const Icon(Icons.route_rounded),
+                      leading: Icon(Icons.route_rounded,color:RouteCatalogue.color(route)),
                       title: Text(route['name'] as String),
                       subtitle: Text("${route['id']} · ${locations.length} listed locations"),
                       children: [
@@ -780,16 +779,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                             ));
                           },
                         ),
-                        for (final name in locations) ListTile(
-                          dense: true,
-                          title: Text(name),
-                          trailing: mappedStops.containsKey(name) ? const Icon(Icons.location_on_outlined) : null,
-                          onTap: mappedStops.containsKey(name) ? () async {
-                            Navigator.pop(sheetContext);
-                            setState(() { selectedRouteId = route['id']; showRoutes = true; stops = true; });
-                            await _set(mappedStops[name]!, name, true);
-                          } : null,
-                        ),
+                        for(final direction in (route['directions'] as List? ?? [{'label':'Stops','stops':locations}])) ...[
+                          ListTile(title:Text(direction['label'].toString(),style:const TextStyle(fontWeight:FontWeight.bold)),
+                            subtitle:direction['status']==null?null:Text(direction['status'].toString())),
+                          for(final name in List<String>.from(direction['stops']).where(mappedStops.containsKey)) ListTile(
+                            dense:true,title:Text(name),trailing:const Icon(Icons.location_on_outlined),
+                            onTap:() async {
+                              final point=mappedStops[name];
+                              if(point==null) return;
+                              Navigator.pop(sheetContext);
+                              setState(() {selectedRouteId=route['id'];showRoutes=true;stops=true;});
+                              await _set(point,name,true);
+                            },
+                          ),
+                        ],
                       ],
                     );
                   }),
@@ -1119,13 +1122,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   return total;
  }
 
- String? _routeForBus(dynamic bus){
-  final backendRoute=bus['route_id']?.toString().trim();
-  if(backendRoute!=null&&backendRoute.isNotEmpty&&backendRoute.toLowerCase()!='null'){
-    return backendRoute=='R01'?'R1':backendRoute;
-  }
-  return null;
- }
+ String? _routeForBus(dynamic bus)=>RouteCatalogue.busRoute(bus);
 
  dynamic _find(String id){for(final b in buses){if(b['bus_id'].toString()==id)return b;}return null;}
  void _center(dynamic b,bool select){
@@ -1175,7 +1172,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     return;
   }
 
-  final local = searchPlaces
+  final places = mappedStops.isNotEmpty
+      ? [for(final stop in mappedStops.entries) [stop.key,stop.value.latitude,stop.value.longitude], ...searchPlaces.where((p)=>p[0]=='Sector 90')]
+      : searchPlaces;
+  final local = places
       .where((place) => place[0].toString().toLowerCase().contains(query))
       .map((place) => {
             'name': place[0].toString(),
@@ -1693,7 +1693,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 900;
           final content = <Widget>[
-            NearbyBoard(openFleet:_openFleet,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
+            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
             const SizedBox(height: 14),
             RouteReveal(milliseconds: 420, child: _searchCard()),
             const SizedBox(height: 12),
@@ -2046,7 +2046,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     for (final route in routeData)
                       if (selectedRouteId == null || selectedRouteId == route['id'])
                         for (final path in (route['paths'] as List).cast<List<LatLng>>())
-                          Polyline(points: path, strokeWidth: 3, color: const Color(0xCC6556B8)),
+                          Polyline(points: path, strokeWidth: route['id']=='R1'?6:3.5, color: RouteCatalogue.color(route)),
                   ],
                 ),
               if (trail.length > 1)
