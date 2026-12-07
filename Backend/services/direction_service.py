@@ -81,7 +81,8 @@ ROUTES = [
     {
         "id": "N-R01-BOTANICAL-OUT",
         "catalog_id": "R1",
-        "name": "Botanical Garden → P3 Gol Chakkar via Ek Murti",
+        "name": "UP: Botanical Garden → Kasna Village via Ek Murti",
+        "unverified_from_leg": _EK_MURTI["confirmed_prefix_waypoints"] - 1,
         "points": _EK_POINTS,
         "road_legs": _EK_LEGS,
         "buses": R01_BUSES
@@ -444,7 +445,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         and difference <= 35
         for score, candidate_route, candidate_segment, candidate_difference in candidates[1:]
     )
-    if best_route.get("alignment_unverified"):
+    if best_route.get("alignment_unverified") or segment["index"] >= best_route.get("unverified_from_leg", len(route_stops)):
         confidence = "Low"
     if destination_ambiguous:
         confidence = "Low"
