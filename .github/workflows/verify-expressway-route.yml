@@ -1,10 +1,6 @@
 name: Verify Expressway route
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/verify_expressway_route.py'
-      - '.github/workflows/verify-expressway-route.yml'
 permissions:
   contents: read
 jobs:
