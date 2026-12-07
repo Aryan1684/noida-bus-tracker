@@ -56,6 +56,14 @@ for _waypoint in _EK_MURTI["waypoints"]:
     LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 _EK_LEGS = _EK_MURTI["legs"]
 
+# DOWN uses its own road-routed geometry, not a reversal of the confirmed UP.
+_EK_DOWN = json.loads(Path(__file__).with_name("ek_murti_down_route.json").read_text(encoding="utf-8"))
+_EK_DOWN_POINTS = [p["name"] for p in _EK_DOWN["waypoints"]]
+for _waypoint in _EK_DOWN["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_EK_DOWN_LEGS = _EK_DOWN["legs"]
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -79,13 +87,20 @@ ROUTES = [
         "buses": R01_BUSES
     },
     {
+        "id": "N-R01-KASNA-RETURN",
+        "catalog_id": "R1",
+        "name": "DOWN: Kasna → Botanical Garden via D-Mart, Ek Murti and Parthala",
+        "points": _EK_DOWN_POINTS,
+        "road_legs": _EK_DOWN_LEGS,
+        "alignment_unverified": True,
+        "buses": R01_BUSES
+    },
+    {
         "id": "N-R01-PARI-RETURN",
         "catalog_id": "R1",
-        "name": "P3 Gol Chakkar → Botanical Garden via Ek Murti (return alignment unverified)",
-        "points": list(reversed(_EK_POINTS)),
-        # Reverse of the outbound corridor is a direction reference only, not
-        # a verified return carriageway. Never promote its ETA confidence.
-        "road_legs": [list(reversed(leg)) for leg in reversed(_EK_LEGS)],
+        "name": "DOWN: P3 Gol Chakkar → Botanical Garden via Ek Murti",
+        "points": _EK_DOWN_POINTS[1:],
+        "road_legs": _EK_DOWN_LEGS[1:],
         "alignment_unverified": True,
         "buses": R01_BUSES
     },
