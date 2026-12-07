@@ -1,4 +1,6 @@
 import math
+import json
+from pathlib import Path
 from utils.distance import calculate_distance
 
 MIN_MOVEMENT_KM = 0.08
@@ -46,6 +48,13 @@ LANDMARKS = {
 }
 
 
+# Route-specific waypoint names avoid moving shared stops for unrelated services.
+_EK_MURTI = json.loads(Path(__file__).with_name("ek_murti_route.json").read_text(encoding="utf-8"))
+_EK_POINTS = [p["name"] for p in _EK_MURTI["waypoints"]]
+for _waypoint in _EK_MURTI["waypoints"]:
+    _lon, _lat = _waypoint["snapped"]
+    LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+_EK_LEGS = _EK_MURTI["legs"]
 
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
@@ -62,77 +71,22 @@ GR01_BUSES = {
 
 ROUTES = [
     {
-        "id": "N-R01-OUT",
-        "catalog_id": "R1",
-        "name": "Sector 90 ↔ Botanical ↔ Ek Murti ↔ Pari Chowk",
-        "points": [
-            "Sector 90",
-            "Botanical Garden",
-            "Golf Course",
-            "Noida City Center",
-            "Hoshiyarpur",
-            "Sector 51",
-            "Parthala",
-            "Gaur Chowk",
-            "Ek Murti",
-            "Surajpur Collectorate",
-            "Pari Chowk"
-        ],
-        "buses": R01_BUSES
-    },
-    {
-        "id": "N-R01-RETURN",
-        "catalog_id": "R1",
-        "name": "Pari Chowk ↔ Ek Murti ↔ Botanical ↔ Sector 90",
-        "points": [
-            "Pari Chowk",
-            "Surajpur Collectorate",
-            "Ek Murti",
-            "Gaur Chowk",
-            "Parthala",
-            "Sector 51",
-            "Hoshiyarpur",
-            "Noida City Center",
-            "Golf Course",
-            "Botanical Garden",
-            "Sector 90"
-        ],
-        "buses": R01_BUSES
-    },
-    {
         "id": "N-R01-BOTANICAL-OUT",
         "catalog_id": "R1",
-        "name": "Botanical ↔ Ek Murti ↔ Pari Chowk",
-        "points": [
-            "Botanical Garden",
-            "Golf Course",
-            "Noida City Center",
-            "Hoshiyarpur",
-            "Sector 51",
-            "Parthala",
-            "Gaur Chowk",
-            "Ek Murti",
-            "Surajpur Collectorate",
-            "Pari Chowk"
-        ],
+        "name": "Botanical Garden → P3 Gol Chakkar via Ek Murti",
+        "points": _EK_POINTS,
+        "road_legs": _EK_LEGS,
         "buses": R01_BUSES
     },
     {
         "id": "N-R01-PARI-RETURN",
         "catalog_id": "R1",
-        "name": "Pari Chowk ↔ Ek Murti ↔ Botanical",
-        "points": [
-            "Pari Chowk",
-            "Surajpur Collectorate",
-            "Ek Murti",
-            "Gaur Chowk",
-            "Parthala",
-            "Sector 51",
-            "Hoshiyarpur",
-            "Noida City Center",
-            "Golf Course",
-            "Botanical Garden"
-        ],
+        "name": "P3 Gol Chakkar → Botanical Garden via Ek Murti (return alignment unverified)",
+        "points": list(reversed(_EK_POINTS)),
+        # Reverse of the outbound corridor is a direction reference only, not
+        # a verified return carriageway. Never promote its ETA confidence.
+        "road_legs": [list(reversed(leg)) for leg in reversed(_EK_LEGS)],
+        "alignment_unverified": True,
         "buses": R01_BUSES
     },
     {
@@ -274,6 +228,13 @@ def get_direction_name(bearing):
 def route_applies(bus_id, route):
     return bus_id in route["buses"]
 
+def _single_leg(route, index):
+    result = {"points": route["points"][index:index + 2]}
+    if route.get("road_legs"):
+        result["road_legs"] = route["road_legs"][index:index + 1]
+    return result
+
+
 def nearest_segment(latitude, longitude, route):
     best = None
     latitude_scale = 111.32
@@ -283,37 +244,24 @@ def nearest_segment(latitude, longitude, route):
         a_name = route["points"][index]
         b_name = route["points"][index + 1]
 
-        a = LANDMARKS[a_name]
-        b = LANDMARKS[b_name]
-
-        ax = (a[1] - longitude) * longitude_scale
-        ay = (a[0] - latitude) * latitude_scale
-        bx = (b[1] - longitude) * longitude_scale
-        by = (b[0] - latitude) * latitude_scale
-
-        dx = bx - ax
-        dy = by - ay
-        segment_length_sq = dx * dx + dy * dy
-
-        if segment_length_sq == 0:
-            projection = 0.0
-        else:
-            projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / segment_length_sq))
-
-        px = ax + projection * dx
-        py = ay + projection * dy
-        segment_distance = math.hypot(px, py)
-
-        candidate = {
-            "index": index,
-            "from": a_name,
-            "to": b_name,
-            "distance": segment_distance,
-            "projection": projection
-        }
-
-        if best is None or candidate["distance"] < best["distance"]:
-            best = candidate
+        legs = route.get("road_legs")
+        coordinates = [(lat, lon) for lon, lat in legs[index]] if legs else [LANDMARKS[a_name], LANDMARKS[b_name]]
+        for a, b in zip(coordinates, coordinates[1:]):
+            ax = (a[1] - longitude) * longitude_scale
+            ay = (a[0] - latitude) * latitude_scale
+            bx = (b[1] - longitude) * longitude_scale
+            by = (b[0] - latitude) * latitude_scale
+            dx, dy = bx - ax, by - ay
+            segment_length_sq = dx * dx + dy * dy
+            projection = max(0.0, min(1.0, -(ax * dx + ay * dy) / segment_length_sq)) if segment_length_sq else 0.0
+            segment_distance = math.hypot(ax + projection * dx, ay + projection * dy)
+            candidate = {
+                "index": index, "from": a_name, "to": b_name,
+                "distance": segment_distance, "projection": projection,
+                "bearing": calculate_bearing(a[0], a[1], b[0], b[1])
+            }
+            if best is None or candidate["distance"] < best["distance"]:
+                best = candidate
 
     return best
 
@@ -389,7 +337,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
                     candidate_segment = nearest_segment(
                         point["latitude"],
                         point["longitude"],
-                        {"points": route_points[candidate_index:candidate_index + 2]},
+                        _single_leg(route, candidate_index),
                     )
 
                     if (
@@ -417,7 +365,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
             segment = nearest_segment(
                 latitude,
                 longitude,
-                {"points": route_points[segment_index:segment_index + 2]},
+                _single_leg(route, segment_index),
             )
 
             if not segment or segment["distance"] > 4.0:
@@ -427,7 +375,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
             segment["from"] = route_points[segment_index]
             segment["to"] = route_points[segment_index + 1]
 
-            segment_bearing = route_bearings[segment_index]
+            segment_bearing = segment.get("bearing", route_bearings[segment_index])
             difference = calculate_bearing_difference(
                 bearing,
                 segment_bearing
@@ -482,6 +430,8 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         and difference <= 35
         for score, candidate_route, candidate_segment, candidate_difference in candidates[1:]
     )
+    if best_route.get("alignment_unverified"):
+        confidence = "Low"
     if destination_ambiguous:
         confidence = "Low"
         terminal_stop = None
