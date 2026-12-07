@@ -47,7 +47,7 @@
     </style>
     <script src="beta-download.js?v=5" defer></script>
 <link rel="stylesheet" href="departure.css?v=3">
-    <link rel="stylesheet" href="finder.css?v=4">
+    <link rel="stylesheet" href="finder.css?v=5">
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -150,6 +150,12 @@
                     </div>
                 </div>
 
+                <section id="nearbyRoutesPanel" class="nearby-routes-panel" hidden aria-label="Route display">
+                    <label for="nearbyRouteSelect">Show routes on area map</label>
+                    <select id="nearbyRouteSelect" disabled><option value="auto">Selected bus (automatic)</option></select>
+                    <p id="nearbyRoutesStatus" role="status">Loading mapped routes…</p>
+                    <a href="fleet.html?tab=routes">Explore all routes &amp; stops in Fleet Map</a>
+                </section>
                 <div class="map-shell">
                     <div id="map"></div>
                     <div class="map-legend" aria-label="Map legend">
@@ -217,6 +223,7 @@
                             <span class="results-label">in range</span>
                         </div>
                         <div class="results-actions">
+                            <button id="nearbyRoutesBtn" class="small-button" type="button" aria-expanded="false" aria-controls="nearbyRoutesPanel">Routes</button>
                             <button id="feedbackBtn" class="small-button feedback-button" type="button">Feedback</button>
                             <button id="refreshBtn" class="small-button refresh-button" disabled><span>↻</span> Refresh</button>
                         </div>
@@ -315,12 +322,12 @@
     </footer>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-    <script src="fleet-routes.js" defer></script>
+    <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=5" defer></script>
-    <script src="app.js?v=63" defer></script>
+    <script src="app.js?v=64" defer></script>
     <script src="analytics.js?v=10" defer></script>
-    <script src="features.js?v=45" defer></script>
+    <script src="features.js?v=46" defer></script>
     <script src="server-history.js?v=3" defer></script>
     <script src="theme.js?v=9" defer></script>
 
