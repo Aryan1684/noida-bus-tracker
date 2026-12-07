@@ -1,7 +1,7 @@
 /* Optional, authorized MapTiler standby. Browser keys must be origin-restricted. */
 (function (root) {
     "use strict";
-    const RETRY_MS = 15 * 60 * 1000;
+    const RETRY_MS = 2 * 60 * 1000;
     const STORAGE = "noida-map-standby-until";
     let configPromise;
     function config() {

@@ -6,7 +6,7 @@ import requests
 
 _LOCK = threading.Lock()
 _UNTIL = 0.0
-_RETRY_SECONDS = 900
+_RETRY_SECONDS = 120
 
 def enabled():
     return os.getenv("MAPTILER_STANDBY_ENABLED", "").strip().lower() in {"1", "true"}
