@@ -9,9 +9,9 @@ points=json.loads((root/"frontend/assets/ek-murti-waypoints.json").read_text())[
 def gap(a,b):
     return math.hypot((a[0]-b[0])*97780,(a[1]-b[1])*111190)
 
-def route(waypoints):
+def route(waypoints, continue_straight=False):
     coords=";".join(",".join(map(str,p["coordinates"])) for p in waypoints)
-    query=urllib.parse.urlencode({"overview":"full","geometries":"geojson","steps":"false","alternatives":"false","continue_straight":"false"})
+    query=urllib.parse.urlencode({"overview":"full","geometries":"geojson","steps":"false","alternatives":"false","continue_straight":"true" if continue_straight else "false"})
     for server in ("https://routing.openstreetmap.de/routed-car","https://router.project-osrm.org"):
         try:
             request=urllib.request.Request(server+"/route/v1/driving/"+coords+"?"+query,headers={"User-Agent":"NoidaBusTracker/1.0 route verification"})
@@ -33,6 +33,30 @@ def route(waypoints):
     raise RuntimeError("No road geometry could be validated")
 
 if __name__=="__main__":
-    down=json.loads((root/"frontend/assets/ek-murti-down-waypoints.json").read_text())["waypoints"]
-    result=route(down)
-    print("EK_MURTI_DOWN_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
+    # Ordinary stop pins are not routing constraints. These are road vertices on
+    # the previously obtained DOWN corridor. The two turnaround regions are
+    # explicitly retained, while other stops will be projected afterwards.
+    anchors = [
+        ("Kasna", [77.513178,28.429209]),
+        ("P3 approach", [77.523621,28.454205]),
+        ("Pari through road", [77.508339,28.468303]),
+        ("LG approach", [77.489235,28.493399]),
+        ("Surajpur through road", [77.470227,28.515616]),
+        ("Sarin corridor", [77.472298,28.526572]),
+        ("Ace City through road", [77.454206,28.560483]),
+        ("Bisrakh through road", [77.440123,28.584867]),
+        ("D-Mart northbound approach", [77.435247,28.591801]),
+        ("D-Mart turnaround reference", [77.43511,28.592572]),
+        ("D-Mart southbound departure", [77.436545,28.590644]),
+        ("Ek Murti approach", [77.450393,28.602643]),
+        ("Ek Murti turnaround", [77.452938,28.599615]),
+        ("Ek Murti westbound departure", [77.44703,28.604484]),
+        ("Chaar Murti westbound", [77.426553,28.604013]),
+        ("Parthala corridor", [77.400696,28.597575]),
+        ("Sector 52 through road", [77.371988,28.586547]),
+        ("Sector 34 through road", [77.362807,28.579587]),
+        ("Botanical Garden", [77.3347,28.564491]),
+    ]
+    points = [{"name":name,"coordinates":coord} for name,coord in anchors]
+    result=route(points, continue_straight=True)
+    print("EK_MURTI_CENTERLINE_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
