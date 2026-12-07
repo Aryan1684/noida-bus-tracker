@@ -33,6 +33,6 @@ def route(waypoints):
     raise RuntimeError("No road geometry could be validated")
 
 if __name__=="__main__":
-    forward=route(points)
-    reverse=route(list(reversed(points)))
-    print("EK_MURTI_RESULT="+json.dumps({"outbound":forward,"return":reverse},separators=(",",":")),flush=True)
+    down=json.loads((root/"frontend/assets/ek-murti-down-waypoints.json").read_text())["waypoints"]
+    result=route(down)
+    print("EK_MURTI_DOWN_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
