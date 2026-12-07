@@ -28,3 +28,8 @@
   Cache-Control: no-cache, must-revalidate
 /site-status.js
   Cache-Control: no-cache, must-revalidate
+
+/map-provider.js
+  Cache-Control: no-cache, must-revalidate
+/fleet-view.mjs
+  Cache-Control: no-cache, must-revalidate

@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=10";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=11";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
