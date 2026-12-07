@@ -16,3 +16,26 @@ controls=[
 ]
 result=route(controls,continue_straight=True,min_lat=28.1)
 print("JEWAR_ROUTE_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
+
+# DOWN: route independently along the reverse corridor, using the already
+# road-aligned R1 westbound references rather than forcing POI-side U-turns.
+# Airport access and the exact bus return alignment require preview review.
+down_controls=[
+    ("Airport shared road endpoint",[77.597214,28.171085]),
+    ("Akash / expressway corridor",[77.537924,28.365739]),
+    ("Pari Chowk through road",[77.511881,28.464878]),
+    ("Knowledge Park through road",[77.498568,28.480698]),
+    ("LG approach",[77.489235,28.493399]),
+    ("Surajpur through road",[77.470227,28.515616]),
+    ("Sarin corridor",[77.472298,28.526572]),
+    ("Ace City through road",[77.454206,28.560483]),
+    ("Bisrakh through road",[77.440123,28.584867]),
+    ("D-Mart northbound through road",[77.435247,28.591801]),
+    ("Chaar Murti westbound",[77.426553,28.604013]),
+    ("Parthala corridor",[77.400696,28.597575]),
+    ("Sector 52 through road",[77.371988,28.586547]),
+    ("Sector 34 through road",[77.362807,28.579587]),
+    ("Botanical Garden road endpoint",[77.3347,28.564491]),
+]
+down=route([{"name":name,"coordinates":coord} for name,coord in down_controls],continue_straight=True,min_lat=28.1)
+print("JEWAR_DOWN_RESULT="+json.dumps(down,separators=(",",":")),flush=True)
