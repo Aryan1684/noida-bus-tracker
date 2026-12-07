@@ -101,3 +101,14 @@ test("first observation prefers device north and accepts a saved travel bearing"
     assert.equal(observation({ ...raw, gps_heading: 361, heading: "240" }, now).heading, 240);
     assert.equal(observation({ ...raw, heading: "   " }, now).heading, null);
 });
+
+
+test("Ek Murti display colour is consistent and distinct from D-Mart", async () => {
+    const { EK_MURTI_COLOR, routeColors, selectedRouteColor } = await import("../frontend/route-colors.mjs");
+    assert.equal(routeColors["Ek Murti"], EK_MURTI_COLOR);
+    assert.equal(routeColors.R1, EK_MURTI_COLOR);
+    assert.equal(selectedRouteColor("R1"), EK_MURTI_COLOR);
+    assert.equal(selectedRouteColor("Ek Murti"), EK_MURTI_COLOR);
+    assert.notEqual(routeColors["Via D-Mart"], EK_MURTI_COLOR);
+    assert.equal(selectedRouteColor("R2"), "#E85D26");
+});
