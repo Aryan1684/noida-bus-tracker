@@ -767,7 +767,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=49").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=50").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;
