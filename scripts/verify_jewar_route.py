@@ -22,8 +22,8 @@ print("JEWAR_ROUTE_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
 # Airport access and the exact bus return alignment require preview review.
 down_controls=[
     ("Airport shared road endpoint",[77.597214,28.171085]),
-    ("Akash / expressway corridor",[77.537924,28.365739]),
-    ("Pari Chowk through road",[77.511881,28.464878]),
+    ("Akash northbound expressway",[77.537916,28.364977]),
+    ("Pari Chowk northbound through road",[77.508339,28.468303]),
     ("Knowledge Park through road",[77.498568,28.480698]),
     ("LG approach",[77.489235,28.493399]),
     ("Surajpur through road",[77.470227,28.515616]),
