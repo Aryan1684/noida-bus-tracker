@@ -297,7 +297,7 @@ function renderResults() {
                     name,
                     name,
                     network.routes
-                        .filter((r) => r.stops.includes(name))
+                        .filter((r) => (r.stops.includes(name) || r.directions?.some(d=>d.stops.includes(name))))
                         .map((r) => r.id)
                         .join(" · "),
                 ),
@@ -409,7 +409,7 @@ function renderDetail() {
             node("p", "kicker", "Mapped stop"),
             node("h2", "detail-title", id),
             heading("Routes at this stop"),
-            ...network.routes.filter((r) => r.stops.includes(id)).map(routeRow),
+            ...network.routes.filter((r) => (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
         );
     }
     const focus = document.activeElement?.dataset.item;
@@ -678,6 +678,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=51").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=52").catch(() => {});
 }
 init();
