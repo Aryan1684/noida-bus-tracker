@@ -1810,7 +1810,7 @@
   "routes": [
     {
       "id": "R1",
-      "name": "Botanical Garden ↔ Kasna / P3 via Ek Murti",
+      "name": "Botanical Garden ↔ Kasna Village via Ek Murti",
       "stops": [
         "Botanical Garden (R1)",
         "Sector 34",
@@ -1826,7 +1826,8 @@
         "LG Gol Chakkar",
         "Free Public Convenience",
         "Pari Chowk (R1)",
-        "P3 Gol Chakkar"
+        "P3 Gol Chakkar",
+        "Kasna Village (R1)"
       ],
       "paths": [
         [
@@ -4397,6 +4398,298 @@
           [
             77.52014,
             28.458102
+          ],
+          [
+            77.520138,
+            28.458147
+          ],
+          [
+            77.520202,
+            28.458295
+          ],
+          [
+            77.520331,
+            28.458393
+          ],
+          [
+            77.520474,
+            28.458427
+          ],
+          [
+            77.520494,
+            28.458428
+          ],
+          [
+            77.520566,
+            28.458421
+          ],
+          [
+            77.520663,
+            28.458391
+          ],
+          [
+            77.520794,
+            28.458286
+          ],
+          [
+            77.52084,
+            28.458199
+          ],
+          [
+            77.520851,
+            28.458076
+          ],
+          [
+            77.520884,
+            28.458021
+          ],
+          [
+            77.520959,
+            28.457903
+          ],
+          [
+            77.521093,
+            28.457777
+          ],
+          [
+            77.521375,
+            28.457565
+          ],
+          [
+            77.52182,
+            28.457223
+          ],
+          [
+            77.522631,
+            28.456603
+          ],
+          [
+            77.522772,
+            28.45646
+          ],
+          [
+            77.522971,
+            28.456217
+          ],
+          [
+            77.523107,
+            28.456002
+          ],
+          [
+            77.52317,
+            28.455871
+          ],
+          [
+            77.523199,
+            28.455812
+          ],
+          [
+            77.523283,
+            28.455606
+          ],
+          [
+            77.523783,
+            28.454243
+          ],
+          [
+            77.523904,
+            28.453988
+          ],
+          [
+            77.524095,
+            28.453637
+          ],
+          [
+            77.524513,
+            28.452969
+          ],
+          [
+            77.524781,
+            28.452624
+          ],
+          [
+            77.52545,
+            28.451792
+          ],
+          [
+            77.526098,
+            28.450985
+          ],
+          [
+            77.528244,
+            28.448263
+          ],
+          [
+            77.528423,
+            28.448038
+          ],
+          [
+            77.529124,
+            28.447154
+          ],
+          [
+            77.529406,
+            28.446799
+          ],
+          [
+            77.529487,
+            28.446697
+          ],
+          [
+            77.529351,
+            28.446618
+          ],
+          [
+            77.528812,
+            28.446324
+          ],
+          [
+            77.528552,
+            28.446182
+          ],
+          [
+            77.52848,
+            28.446143
+          ],
+          [
+            77.528005,
+            28.445884
+          ],
+          [
+            77.526948,
+            28.445195
+          ],
+          [
+            77.526738,
+            28.445033
+          ],
+          [
+            77.526355,
+            28.444738
+          ],
+          [
+            77.526052,
+            28.444448
+          ],
+          [
+            77.525606,
+            28.443915
+          ],
+          [
+            77.525424,
+            28.443695
+          ],
+          [
+            77.525164,
+            28.443299
+          ],
+          [
+            77.524145,
+            28.441673
+          ],
+          [
+            77.523736,
+            28.441021
+          ],
+          [
+            77.522588,
+            28.439336
+          ],
+          [
+            77.522551,
+            28.439288
+          ],
+          [
+            77.522148,
+            28.43877
+          ],
+          [
+            77.521629,
+            28.438322
+          ],
+          [
+            77.521421,
+            28.438145
+          ],
+          [
+            77.521311,
+            28.4379
+          ],
+          [
+            77.521298,
+            28.437534
+          ],
+          [
+            77.521145,
+            28.437276
+          ],
+          [
+            77.520958,
+            28.437117
+          ],
+          [
+            77.520686,
+            28.436999
+          ],
+          [
+            77.520361,
+            28.436967
+          ],
+          [
+            77.520041,
+            28.437038
+          ],
+          [
+            77.519891,
+            28.437114
+          ],
+          [
+            77.519759,
+            28.437117
+          ],
+          [
+            77.519577,
+            28.437078
+          ],
+          [
+            77.51946,
+            28.437029
+          ],
+          [
+            77.519045,
+            28.43673
+          ],
+          [
+            77.518618,
+            28.436442
+          ],
+          [
+            77.518185,
+            28.43623
+          ],
+          [
+            77.518095,
+            28.436186
+          ],
+          [
+            77.514795,
+            28.435016
+          ],
+          [
+            77.510921,
+            28.43347
+          ],
+          [
+            77.510973,
+            28.433363
+          ],
+          [
+            77.512495,
+            28.430426
+          ],
+          [
+            77.513178,
+            28.429209
           ]
         ],
         [
@@ -7158,15 +7451,15 @@
           ]
         ]
       ],
-      "note": "UP confirmed; DOWN uses through-road control points with no routing via individual POI stop pins. Shared display stops are approximate road-centre references, not verified boarding locations. Exact DOWN turn and carriageway remain provisional.",
+      "note": "UP confirmed to P3, extended to the same Kasna terminal as DOWN. Extension and DOWN road alignment remain subject to preview review. Shared display stops are approximate road-centre references, not boarding locations.",
       "landmarks": [
         "Road-centre reference pins; not routing waypoints"
       ],
-      "geometryStatus": "confirmed_up_provisional_down",
+      "geometryStatus": "confirmed_up_prefix_provisional_extension_and_down",
       "directions": [
         {
-          "label": "UP · Botanical Garden → P3 Gol Chakkar",
-          "status": "Confirmed by user",
+          "label": "UP · Botanical Garden → Kasna Village",
+          "status": "Confirmed up to P3; road-routed Kasna extension for review",
           "stops": [
             "Botanical Garden (R1)",
             "Sector 34",
@@ -7182,7 +7475,8 @@
             "LG Gol Chakkar",
             "Free Public Convenience",
             "Pari Chowk (R1)",
-            "P3 Gol Chakkar"
+            "P3 Gol Chakkar",
+            "Kasna Village (R1)"
           ]
         },
         {
@@ -7359,7 +7653,7 @@
     },
     {
       "id": "Ek Murti",
-      "name": "Botanical Garden ↔ Kasna / P3 via Ek Murti",
+      "name": "Botanical Garden ↔ Kasna Village via Ek Murti",
       "paths": [
         [
           [
@@ -9929,6 +10223,298 @@
           [
             77.52014,
             28.458102
+          ],
+          [
+            77.520138,
+            28.458147
+          ],
+          [
+            77.520202,
+            28.458295
+          ],
+          [
+            77.520331,
+            28.458393
+          ],
+          [
+            77.520474,
+            28.458427
+          ],
+          [
+            77.520494,
+            28.458428
+          ],
+          [
+            77.520566,
+            28.458421
+          ],
+          [
+            77.520663,
+            28.458391
+          ],
+          [
+            77.520794,
+            28.458286
+          ],
+          [
+            77.52084,
+            28.458199
+          ],
+          [
+            77.520851,
+            28.458076
+          ],
+          [
+            77.520884,
+            28.458021
+          ],
+          [
+            77.520959,
+            28.457903
+          ],
+          [
+            77.521093,
+            28.457777
+          ],
+          [
+            77.521375,
+            28.457565
+          ],
+          [
+            77.52182,
+            28.457223
+          ],
+          [
+            77.522631,
+            28.456603
+          ],
+          [
+            77.522772,
+            28.45646
+          ],
+          [
+            77.522971,
+            28.456217
+          ],
+          [
+            77.523107,
+            28.456002
+          ],
+          [
+            77.52317,
+            28.455871
+          ],
+          [
+            77.523199,
+            28.455812
+          ],
+          [
+            77.523283,
+            28.455606
+          ],
+          [
+            77.523783,
+            28.454243
+          ],
+          [
+            77.523904,
+            28.453988
+          ],
+          [
+            77.524095,
+            28.453637
+          ],
+          [
+            77.524513,
+            28.452969
+          ],
+          [
+            77.524781,
+            28.452624
+          ],
+          [
+            77.52545,
+            28.451792
+          ],
+          [
+            77.526098,
+            28.450985
+          ],
+          [
+            77.528244,
+            28.448263
+          ],
+          [
+            77.528423,
+            28.448038
+          ],
+          [
+            77.529124,
+            28.447154
+          ],
+          [
+            77.529406,
+            28.446799
+          ],
+          [
+            77.529487,
+            28.446697
+          ],
+          [
+            77.529351,
+            28.446618
+          ],
+          [
+            77.528812,
+            28.446324
+          ],
+          [
+            77.528552,
+            28.446182
+          ],
+          [
+            77.52848,
+            28.446143
+          ],
+          [
+            77.528005,
+            28.445884
+          ],
+          [
+            77.526948,
+            28.445195
+          ],
+          [
+            77.526738,
+            28.445033
+          ],
+          [
+            77.526355,
+            28.444738
+          ],
+          [
+            77.526052,
+            28.444448
+          ],
+          [
+            77.525606,
+            28.443915
+          ],
+          [
+            77.525424,
+            28.443695
+          ],
+          [
+            77.525164,
+            28.443299
+          ],
+          [
+            77.524145,
+            28.441673
+          ],
+          [
+            77.523736,
+            28.441021
+          ],
+          [
+            77.522588,
+            28.439336
+          ],
+          [
+            77.522551,
+            28.439288
+          ],
+          [
+            77.522148,
+            28.43877
+          ],
+          [
+            77.521629,
+            28.438322
+          ],
+          [
+            77.521421,
+            28.438145
+          ],
+          [
+            77.521311,
+            28.4379
+          ],
+          [
+            77.521298,
+            28.437534
+          ],
+          [
+            77.521145,
+            28.437276
+          ],
+          [
+            77.520958,
+            28.437117
+          ],
+          [
+            77.520686,
+            28.436999
+          ],
+          [
+            77.520361,
+            28.436967
+          ],
+          [
+            77.520041,
+            28.437038
+          ],
+          [
+            77.519891,
+            28.437114
+          ],
+          [
+            77.519759,
+            28.437117
+          ],
+          [
+            77.519577,
+            28.437078
+          ],
+          [
+            77.51946,
+            28.437029
+          ],
+          [
+            77.519045,
+            28.43673
+          ],
+          [
+            77.518618,
+            28.436442
+          ],
+          [
+            77.518185,
+            28.43623
+          ],
+          [
+            77.518095,
+            28.436186
+          ],
+          [
+            77.514795,
+            28.435016
+          ],
+          [
+            77.510921,
+            28.43347
+          ],
+          [
+            77.510973,
+            28.433363
+          ],
+          [
+            77.512495,
+            28.430426
+          ],
+          [
+            77.513178,
+            28.429209
           ]
         ],
         [
@@ -12705,18 +13291,19 @@
         "LG Gol Chakkar",
         "Free Public Convenience",
         "Pari Chowk (R1)",
-        "P3 Gol Chakkar"
+        "P3 Gol Chakkar",
+        "Kasna Village (R1)"
       ],
-      "note": "UP confirmed; DOWN uses through-road control points with no routing via individual POI stop pins. Shared display stops are approximate road-centre references, not verified boarding locations. Exact DOWN turn and carriageway remain provisional.",
+      "note": "UP confirmed to P3, extended to the same Kasna terminal as DOWN. Extension and DOWN road alignment remain subject to preview review. Shared display stops are approximate road-centre references, not boarding locations.",
       "landmarks": [
         "Road-centre reference pins; not routing waypoints"
       ],
       "aliasOf": "R1",
-      "geometryStatus": "confirmed_up_provisional_down",
+      "geometryStatus": "confirmed_up_prefix_provisional_extension_and_down",
       "directions": [
         {
-          "label": "UP · Botanical Garden → P3 Gol Chakkar",
-          "status": "Confirmed by user",
+          "label": "UP · Botanical Garden → Kasna Village",
+          "status": "Confirmed up to P3; road-routed Kasna extension for review",
           "stops": [
             "Botanical Garden (R1)",
             "Sector 34",
@@ -12732,7 +13319,8 @@
             "LG Gol Chakkar",
             "Free Public Convenience",
             "Pari Chowk (R1)",
-            "P3 Gol Chakkar"
+            "P3 Gol Chakkar",
+            "Kasna Village (R1)"
           ]
         },
         {
@@ -12987,8 +13575,8 @@
           77.513178,
           28.429209
         ],
-        "method": "down_road_reference",
-        "direction_separation_m": null
+        "method": "shared_terminal",
+        "direction_separation_m": 0
       }
     }
   }
