@@ -102,7 +102,8 @@ function glView(map, network, select, onDrag) {
             map.setLayoutProperty(layer, "visibility", visible.routes ? "visible" : "none");
         }
     }
-    map.on("load", () => {
+    function addRoads() {
+        if (map.getSource("fleet-roads")) return;
         map.addSource("fleet-roads", {
             type: "geojson",
             data: { type: "FeatureCollection", features: roads },
@@ -130,8 +131,10 @@ function glView(map, network, select, onDrag) {
             before,
         );
         styleRoads();
-        map.on("click", "fleet-roads", (e) => select("route", e.features[0].properties.id));
-    });
+    }
+    map.on("style.load", addRoads);
+    if (map.isStyleLoaded()) addRoads();
+    map.on("click", "fleet-roads", (e) => { if (e.features?.length) select("route", e.features[0].properties.id); });
     map.on("dragstart", (event) => {
         if (event.originalEvent) onDrag();
     });
@@ -227,14 +230,15 @@ async function flatView(network, select, onDrag) {
     const map = L.map("map", { zoomControl: false, minZoom: 2, zoomSnap: 0.25, wheelPxPerZoomLevel: 100 }).fitBounds(
         region.map(toLatLng),
     );
-    L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=" + mapKey, {
+    const tileUrl = "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=" + mapKey;
+    globalThis.NoidaMapProvider.leaflet(L.tileLayer(tileUrl, {
         tileSize: 512,
         zoomOffset: -1,
         maxNativeZoom: 20,
         maxZoom: 22,
         attribution:
             '© <a href="https://www.maptiler.com/copyright/">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
+    }), tileUrl).addTo(map);
     map.on("zoom zoomend", () => updateStreetScale(map, 256));
     map.on("zoomanim", event => updateStreetScale(map, 256, event.zoom));
     updateStreetScale(map, 256);
@@ -291,15 +295,18 @@ export async function createView(network, select, onDrag) {
     if (globalThis.maplibregl) {
         let map;
         try {
+            const styleUrl = "https://api.maptiler.com/maps/streets-v2/style.json?key=" + mapKey;
+            const chosen = await globalThis.NoidaMapProvider.choose(mapKey);
             map = new maplibregl.Map({
                 container: "map",
-                style: "https://api.maptiler.com/maps/streets-v2/style.json?key=" + mapKey,
+                style: globalThis.NoidaMapProvider.withKey(styleUrl, chosen.key),
                 center: [77.431, 28.525],
                 zoom: 11,
                 minZoom: 2,
                 maxZoom: 21,
                 attributionControl: { compact: true },
             });
+            globalThis.NoidaMapProvider.vector(map, styleUrl, chosen);
             return glView(map, network, select, onDrag);
         } catch (_) {
             map?.remove();

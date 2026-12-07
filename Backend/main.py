@@ -36,6 +36,8 @@ from services.database_health import database_health, start_database_health, sto
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
 
+from services.maptiler_standby import browser_config, geocode_get
+
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
 _location_label_cache = {}
@@ -757,6 +759,11 @@ def _health_details():
     }
 
 
+@app.get("/api/map-config")
+def map_config():
+    return JSONResponse(browser_config(), headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/health")
 async def api_health():
     details = _health_details()
@@ -1355,7 +1362,7 @@ def _fetch_reverse_place_label(latitude, longitude):
     if MAPTILER_API_KEY:
         try:
             url = f"https://api.maptiler.com/geocoding/{longitude},{latitude}.json"
-            response = requests.get(
+            response = geocode_get(
                 url,
                 params={"key": MAPTILER_API_KEY, "language": "en", "limit": 1},
                 headers={"Accept": "application/json"},
@@ -1373,7 +1380,7 @@ def _fetch_reverse_place_label(latitude, longitude):
                 if label:
                     return {"label": label, "source": "reverse_geocoded", "landmark": None}
         except (requests.RequestException, ValueError, TypeError, KeyError) as error:
-            print(f"MapTiler reverse lookup unavailable: {error}", flush=True)
+            print("MapTiler reverse lookup unavailable", flush=True)
 
     global _last_nominatim_lookup_at
     now = time.time()
@@ -1577,7 +1584,7 @@ def search_location(
     }
 
     try:
-        response = requests.get(
+        response = geocode_get(
             url,
             params=params,
             timeout=8
@@ -1622,5 +1629,5 @@ def search_location(
     except requests.RequestException as error:
         raise HTTPException(
             status_code=502,
-            detail=f"MapTiler request failed: {str(error)}"
+            detail="MapTiler request failed"
         )

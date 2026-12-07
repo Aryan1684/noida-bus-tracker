@@ -12,3 +12,5 @@
 /fleet-data/api/analytics/location         https://noida-bus-tracker.onrender.com/api/analytics/location         200
 
 /fleet-data/api/analytics/search-area https://noida-bus-tracker.onrender.com/api/analytics/search-area 200
+
+/fleet-data/api/map-config https://noida-bus-tracker.onrender.com/api/map-config 200

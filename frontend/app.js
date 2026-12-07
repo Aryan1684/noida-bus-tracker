@@ -338,17 +338,14 @@ function initializeMap() {
             12
         );
 
-    L.tileLayer(
-        "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3",
-        {
+    globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", {
             tileSize: 512,
             zoomOffset: -1,
             minZoom: 1,
             maxZoom: 20,
             attribution:
                 "&copy; MapTiler &copy; OpenStreetMap contributors"
-        }
-    ).addTo(map);
+        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3").addTo(map);
 }
 
 
