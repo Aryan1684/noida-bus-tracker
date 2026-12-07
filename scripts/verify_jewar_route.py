@@ -14,5 +14,5 @@ controls=[
     points[7],points[8],points[9],points[10],points[11],points[12],
     points[13],points[14],
 ]
-result=route(controls,continue_straight=True)
+result=route(controls,continue_straight=True,min_lat=28.1)
 print("JEWAR_ROUTE_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
