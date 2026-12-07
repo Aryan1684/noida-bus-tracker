@@ -1,0 +1,164 @@
+{
+  "source": "User-provided DOWN itinerary; Kasna endpoint from archived route; D-Mart U-turn exact location and flyover alignment require preview confirmation. Candidate refined with through-road reference coordinates to avoid unnecessary access loops. D-Mart point remains unchanged to preserve requested turnaround.",
+  "waypoints": [
+    {
+      "name": "Kasna Village (R1)",
+      "coordinates": [
+        77.51318,
+        28.42921
+      ]
+    },
+    {
+      "name": "P3 Gol Chakkar",
+      "coordinates": [
+        77.5201142,
+        28.4581012
+      ]
+    },
+    {
+      "name": "Pari Chowk (R1)",
+      "coordinates": [
+        77.511881,
+        28.464878
+      ],
+      "reference_coordinates": [
+        77.512012,
+        28.465212
+      ]
+    },
+    {
+      "name": "Free Public Convenience",
+      "coordinates": [
+        77.498568,
+        28.480698
+      ],
+      "reference_coordinates": [
+        77.4986389,
+        28.4809866
+      ]
+    },
+    {
+      "name": "LG Gol Chakkar",
+      "coordinates": [
+        77.4943007,
+        28.4864802
+      ]
+    },
+    {
+      "name": "Surajpur Gol Chakkar",
+      "coordinates": [
+        77.470227,
+        28.515616
+      ],
+      "reference_coordinates": [
+        77.47053,
+        28.515603
+      ]
+    },
+    {
+      "name": "Sarin Farm",
+      "coordinates": [
+        77.47231,
+        28.526562
+      ]
+    },
+    {
+      "name": "Ace City",
+      "coordinates": [
+        77.454206,
+        28.560483
+      ],
+      "reference_coordinates": [
+        77.454407,
+        28.56097
+      ]
+    },
+    {
+      "name": "Bisrakh Chowk",
+      "coordinates": [
+        77.441415,
+        28.582783
+      ],
+      "reference_coordinates": [
+        77.441444,
+        28.583395
+      ]
+    },
+    {
+      "name": "D-Mart Chowk",
+      "coordinates": [
+        77.436645,
+        28.590566
+      ]
+    },
+    {
+      "name": "Chaar Murti approach (R1 DOWN)",
+      "coordinates": [
+        77.428498,
+        28.604859
+      ],
+      "reference_coordinates": [
+        77.4279547,
+        28.6039785
+      ]
+    },
+    {
+      "name": "Ek Murti Chowk",
+      "coordinates": [
+        77.450639,
+        28.602061
+      ]
+    },
+    {
+      "name": "Chaar Murti after Ek Murti (R1 DOWN)",
+      "coordinates": [
+        77.426553,
+        28.604013
+      ],
+      "reference_coordinates": [
+        77.4279547,
+        28.6039785
+      ]
+    },
+    {
+      "name": "Sector 121 / Parthala corridor (R1 DOWN)",
+      "coordinates": [
+        77.400696,
+        28.597575
+      ],
+      "reference_coordinates": [
+        77.400276,
+        28.597607
+      ]
+    },
+    {
+      "name": "Sector 52 Metro Station",
+      "coordinates": [
+        77.371988,
+        28.586547
+      ],
+      "reference_coordinates": [
+        77.371933,
+        28.586602
+      ]
+    },
+    {
+      "name": "Sector 34",
+      "coordinates": [
+        77.362807,
+        28.579587
+      ],
+      "reference_coordinates": [
+        77.3624452,
+        28.579731
+      ]
+    },
+    {
+      "name": "Botanical Garden (R1)",
+      "coordinates": [
+        77.33428,
+        28.5640331
+      ]
+    }
+  ]
+}

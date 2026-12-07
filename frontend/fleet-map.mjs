@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors } from "./fleet-view.mjs";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=8";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
@@ -83,7 +83,7 @@ function place(entry, point, heading) {
 function roadPosition(fix, heading) {
     const streets = view?.nearbyRoads?.(fix.point) || [];
     const route = network.routes.find(r=>r.id===routeFor(fix));
-    const paths = streets.length ? streets : route?.paths || network.routes.flatMap(r=>r.paths);
+    const paths = streets.length ? streets : route?.paths || [];
     return matchRoad(fix.point,paths,heading);
 }
 function settle(entry) {
@@ -247,7 +247,7 @@ function renderResults() {
     );
     const buses = all.filter((e) => match(e.fix.id, routeFor(e.fix), visualState(e)));
     const routes = (network?.routes || []).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
-    const stops = Object.keys(network?.stops || {})
+    const stops = visibleStopEntries(network).map(([name])=>name)
         .filter((n) => match(n))
         .sort();
     const nodes = [];
@@ -297,7 +297,7 @@ function renderResults() {
                     name,
                     name,
                     network.routes
-                        .filter((r) => r.stops.includes(name))
+                        .filter((r) => (r.stops.includes(name) || r.directions?.some(d=>d.stops.includes(name))))
                         .map((r) => r.id)
                         .join(" · "),
                 ),
@@ -309,7 +309,8 @@ function renderResults() {
     results.replaceChildren(...nodes);
 }
 function layers() {
-    view?.layers(toggles, selection?.kind === "route" ? selection.id : null);
+    const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
+    view?.layers(toggles, route?.aliasOf || route?.id || null);
     for (const e of fleet.values()) styleVehicle(e);
 }
 function clearSelection() {
@@ -383,29 +384,34 @@ function renderDetail() {
                 r.note || "Road lines are approximate. Select a pinned stop to see it on the map.",
             ),
         );
-        const list = node("ol", "stop-list");
-        r.stops.forEach((name) => {
-            const li = node("li");
-            if (network.stops[name]) {
-                const button = node("button", "", name);
-                button.onclick = () => select("stop", name);
-                li.append(button);
-            } else {
-                li.textContent = name;
-            }
-            list.append(li);
+        const directions = Array.isArray(r.directions) && r.directions.length
+            ? r.directions : [{stops:r.stops}];
+        directions.forEach(direction => {
+            if (direction.label) nodes.push(heading(direction.label));
+            if (direction.status) nodes.push(node("p","detail-body",direction.status));
+            const list = node("ol", "stop-list");
+            direction.stops.forEach(name => {
+                const li = node("li");
+                if (visibleStopEntries(network).some(([key])=>key===name)) {
+                    const button = node("button", "", name);
+                    button.onclick = () => select("stop", name);
+                    li.append(button);
+                } else li.textContent = name;
+                list.append(li);
+            });
+            nodes.push(list);
         });
-        nodes.push(list);
         if (r.landmarks?.length) {
             nodes.push(heading("Landmarks along the route"),
                 node("p", "detail-body", r.landmarks.join(" · ")));
         }
     } else {
         nodes.push(
-            node("p", "kicker", "Mapped stop"),
+            node("p", "kicker", network.stopGroups?.[id] ? "Road reference" : "Mapped stop"),
             node("h2", "detail-title", id),
+            ...(network.stopGroups?.[id]?.note ? [node("p","detail-body",network.stopGroups[id].note)] : []),
             heading("Routes at this stop"),
-            ...network.routes.filter((r) => r.stops.includes(id)).map(routeRow),
+            ...network.routes.filter((r) => r.paths.length && (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
         );
     }
     const focus = document.activeElement?.dataset.item;
@@ -674,6 +680,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=44").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=54").catch(() => {});
 }
 init();

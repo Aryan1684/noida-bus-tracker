@@ -23,6 +23,7 @@ let searchTimer = null;
 let searchController = null;
 let currentBuses = [];
 let routeCatalog = [];
+let selectedRouteColor = () => "#E85D26";
 let selectedRouteLayer = null;
 let favoriteBusIds = new Set(JSON.parse(localStorage.getItem("noidaBusFavorites") || "[]"));
 
@@ -1389,7 +1390,8 @@ function createPopupContent(bus) {
 
 async function initializeRouteCatalog() {
     try {
-        const response = await fetch("assets/noida-network.json");
+        const [response, palette] = await Promise.all([fetch("assets/noida-network.json"), import("./route-colors.mjs?v=6")]);
+        selectedRouteColor = palette.selectedRouteColor;
         if (!response.ok) return;
         const data = await response.json();
         routeCatalog = Array.isArray(data.routes) ? data.routes : [];
@@ -1457,7 +1459,7 @@ function highlightSelectedRoute(bus) {
 
     selectedRouteLayer = L.polyline(
         route.paths.map(path => path.map(([lon, lat]) => [lat, lon])),
-        {color:"#E85D26", weight:5, opacity:.72, lineCap:"round", lineJoin:"round", interactive:false}
+        {color:selectedRouteColor(route.id), weight:5, opacity:.72, lineCap:"round", lineJoin:"round", interactive:false}
     ).addTo(map);
 }
 

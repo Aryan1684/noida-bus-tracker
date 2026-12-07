@@ -1,0 +1,13 @@
+name: Verify Ek Murti route
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve and validate road geometry
+        run: python3 scripts/verify_ek_murti_route.py
