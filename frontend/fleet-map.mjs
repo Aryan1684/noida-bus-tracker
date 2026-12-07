@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors } from "./fleet-view.mjs?v=6";
+import { createView, routeColors } from "./fleet-view.mjs?v=7";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
@@ -309,7 +309,8 @@ function renderResults() {
     results.replaceChildren(...nodes);
 }
 function layers() {
-    view?.layers(toggles, selection?.kind === "route" ? selection.id : null);
+    const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
+    view?.layers(toggles, route?.aliasOf || route?.id || null);
     for (const e of fleet.values()) styleVehicle(e);
 }
 function clearSelection() {
@@ -406,8 +407,9 @@ function renderDetail() {
         }
     } else {
         nodes.push(
-            node("p", "kicker", "Mapped stop"),
+            node("p", "kicker", network.stopGroups?.[id] ? "Road reference" : "Mapped stop"),
             node("h2", "detail-title", id),
+            ...(network.stopGroups?.[id]?.note ? [node("p","detail-body",network.stopGroups[id].note)] : []),
             heading("Routes at this stop"),
             ...network.routes.filter((r) => (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
         );
@@ -678,6 +680,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=52").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=53").catch(() => {});
 }
 init();
