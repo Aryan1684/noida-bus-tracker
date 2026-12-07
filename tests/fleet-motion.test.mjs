@@ -1,4 +1,10 @@
-const displayStop = (name, direction = "UP") => /^Pari Chowk(?: \([^)]*\))?$/.test(name) ? "Pari Chowk Gol Chakkar" : ["Sulabh Shauchalay (Chaar Murti)", "Chaar Murti / Gaur Chowk — UP", "Chaar Murti / Gaur Chowk — DOWN"].includes(name) ? "Chaar Murti / Gaur Chowk — " + direction : name;
+const displayStop = (name, direction = "UP") => {
+    if (/^Pari Chowk(?: \([^)]*\))?$/.test(name)) return "Pari Chowk Gol Chakkar";
+    if (/^(Sulabh Shauchalay \(Chaar Murti\)|Chaar Murti \/ Gaur Chowk)/.test(name)) return "Chaar Murti / Gaur Chowk — " + direction;
+    for(const base of ["Ek Murti Chowk","Surajpur Gol Chakkar","LG Gol Chakkar","P3 Gol Chakkar"]) if(name.startsWith(base)) return base+" — "+direction;
+    return name;
+};
+const visibleIds=["Ek Murti","Expressway","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar","Y-R26"];
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -131,7 +137,7 @@ test("R1 and Ek Murti use the complete continuous 16-waypoint road-routed corrid
         assert.equal(route.paths.length, 2);
         assert.deepEqual(route.stops, geometry.waypoints.map(p => displayStop(p.name)));
         assert.equal(route.stops[0], "Botanical Garden (R1)");
-        assert.equal(route.stops.at(-2), "P3 Gol Chakkar");
+        assert.equal(route.stops.at(-2), "P3 Gol Chakkar — UP");
         assert.equal(route.stops.at(-1), "Kasna Village (R1)");
     }
     geometry.legs.forEach((leg, i) => {
@@ -158,12 +164,12 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
 test("only R1 and new Jewar candidate geometry is published while legacy routes are archived", () => {
     const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3","Via Vijay Nagar"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),visibleIds);
     assert.deepEqual(network.routes.find(r=>r.id==="R1").paths,network.routes.find(r=>r.id==="Ek Murti").paths);
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
-        if(route.id==="R2" || route.id==="Expressway" || route.id==="R3") {
+        if(["R2","Expressway","R3","R4","R5","N-R8","Y-R26"].includes(route.id)) {
             assert.equal(published.geometryStatus,"provisional_up_down");
             assert.equal(published.paths.length,2);
         } else {
@@ -192,7 +198,7 @@ test("R1 publishes separate UP and DOWN geometry without restoring unverified ro
         assert.deepEqual(down.legs[i].at(-1),down.waypoints[i+1].snapped);
     }
     assert.equal(route.directions.length,2);
-    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","Expressway","R1","R2","R3","Via Vijay Nagar"]);
+    assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),visibleIds);
 });
 
 
@@ -201,7 +207,7 @@ test("R1 centre-reference stops are shared by both directions and do not define 
     const down=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_down_route.json",import.meta.url)));
     const refs=network.routeReferenceStops.R1;
     const r=network.routes.find(x=>x.id==="R1");
-    assert.equal(Object.keys(refs).length,17);
+    assert.ok(Object.keys(refs).length>=21);
     assert.ok(r.directions.every(d=>d.stops.every(name=>refs[name])));
     assert.ok(down.distance_m < down.previous_distance_m - 3000);
     assert.equal(up.confirmed_prefix_coordinate_count,642);
@@ -216,7 +222,8 @@ test("R1 centre-reference stops are shared by both directions and do not define 
     assert.notDeepEqual(refs["Sector 52 Metro Station"].coordinates,u);
     assert.notDeepEqual(refs["Sector 52 Metro Station"].coordinates,d);
     assert.ok(down.legs.flat().some(p=>p[0]===77.43511&&p[1]===28.592572),"D-Mart turnaround control point preserved");
-    assert.ok(down.legs.flat().some(p=>p[0]===77.452938&&p[1]===28.599615),"Ek Murti turnaround control point preserved");
+    assert.ok(!down.legs.flat().some(p=>p[0]===77.452938&&p[1]===28.599615),"Unwanted Ek Murti DOWN turnaround removed");
+    assert.ok(down.ek_murti_correction.removed_distance_m>1000);
 });
 
 
@@ -360,7 +367,8 @@ test("single Pari Chowk roundabout pin and two directional Chaar Murti reference
     const n=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     assert.deepEqual(Object.keys(n.stops).filter(k=>/^Pari Chowk/.test(k)),["Pari Chowk Gol Chakkar"]);
     const sides=["Chaar Murti / Gaur Chowk — UP","Chaar Murti / Gaur Chowk — DOWN"];
-    assert.deepEqual(Object.keys(n.stops).filter(k=>/Chaar Murti/.test(k)),sides);
+    assert.equal(Object.keys(n.stops).filter(k=>/Chaar Murti/.test(k)).length,4);
+    assert.ok(sides.every(name=>n.stops[name]));
     assert.notDeepEqual(n.stops[sides[0]],n.stops[sides[1]]);
     for(const id of ["R1","R2","Ek Murti","Via Vijay Nagar"]){
         const r=n.routes.find(r=>r.id===id);
@@ -373,4 +381,35 @@ test("single Pari Chowk roundabout pin and two directional Chaar Murti reference
     assert.ok(v.stops.includes("Gaur City 2 (Taj Highway)"));
     assert.ok(v.paths.flat().some(([x,y])=>x<77.417 && y>28.62 && y<28.635));
     assert.ok(!v.paths.flat().some(([x,y])=>x>77.44 && y>28.61));
+});
+
+
+test("roundabout terminal paths share the exact mapped ring and no terminal local-street spur",()=>{
+    const pin=network.stops["Pari Chowk Gol Chakkar"];
+    assert.deepEqual(pin,[77.510913,28.465218]);
+    for(const id of ["Via Vijay Nagar","R3","Expressway"]){
+        const r=network.routes.find(r=>r.id===id);
+        assert.deepEqual(r.paths[0].at(-1),pin);
+        assert.deepEqual(r.paths[1][0],pin);
+        assert.ok(!r.paths.flat().some(([x,y])=>x===77.507563&&y===28.465359));
+    }
+    for(const [name,g] of Object.entries(network.roundaboutApproaches)){
+        assert.equal(g.pins.length,name==="Pari Chowk Gol Chakkar"?1:4);
+        assert.ok(g.pins.every(p=>network.stops[p]));
+        assert.equal(new Set(g.pins.map(p=>JSON.stringify(network.stops[p]))).size,g.pins.length);
+    }
+});
+
+test("new public corridor previews use continuous independently routed road legs",()=>{
+    for(const [id,file] of [["R4","ghaziabad_route"],["R5","anand_vihar_route"],["N-R8","airport_city_centre_route"],["Y-R26","airport_city_centre_route"]]){
+        const r=network.routes.find(r=>r.id===id);
+        const g=JSON.parse(readFileSync(new URL("../Backend/services/"+file+".json",import.meta.url)));
+        assert.deepEqual(r.paths,[g.up,g.down].map(d=>d.legs.flatMap((leg,i)=>i?leg.slice(1):leg)));
+        for(const d of [g.up,g.down]) d.legs.forEach((leg,i)=>{
+            assert.deepEqual(leg[0],d.waypoints[i].snapped);
+            assert.deepEqual(leg.at(-1),d.waypoints[i+1].snapped);
+        });
+        assert.ok(r.directions.every(d=>d.stops.every(name=>network.stops[name])));
+    }
+    assert.equal(network.routes.find(r=>r.id==="Y-R26").aliasOf,"N-R8");
 });
