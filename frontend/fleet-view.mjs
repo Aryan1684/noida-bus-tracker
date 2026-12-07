@@ -1,7 +1,7 @@
 import { drawCoach } from "./coach-model.mjs";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
-import { routeColors } from "./route-colors.mjs?v=1";
+import { routeColors } from "./route-colors.mjs?v=2";
 export { routeColors };
 const region = [
     [77.31, 28.35],
@@ -46,10 +46,12 @@ function vehicleMarker(el, map, gl, move, remove) {
 }
 
 function roadFeatures(network) {
-    return network.routes.flatMap((route) =>
+    // Wide R1 base and narrower orange R2 overlay preserve both colours on shared roads.
+    const ordered = [...network.routes].sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
+    return ordered.flatMap((route) =>
         route.paths.map((path) => ({
             type: "Feature",
-            properties: { id: route.id, color: routeColors[route.id] },
+            properties: { id: route.id, color: routeColors[route.id], width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
             geometry: { type: "LineString", coordinates: path },
         })),
     );
@@ -93,14 +95,14 @@ function glView(map, network, select, onDrag) {
             data: { type: "FeatureCollection", features: roads },
         });
         const before = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-        const layout = { "line-cap": "round", "line-join": "round" };
+        const layout = { "line-cap": "round", "line-join": "round", "line-sort-key": ["get","priority"] };
         map.addLayer(
             {
                 id: "fleet-casing",
                 source: "fleet-roads",
                 type: "line",
                 layout,
-                paint: { "line-color": "#fff", "line-width": 6, "line-opacity": 0.83 },
+                paint: { "line-color": "#fff", "line-width": 8, "line-opacity": 0.83 },
             },
             before,
         );
@@ -110,7 +112,7 @@ function glView(map, network, select, onDrag) {
                 source: "fleet-roads",
                 type: "line",
                 layout,
-                paint: { "line-color": ["get", "color"], "line-width": 3.1, "line-opacity": 0.87 },
+                paint: { "line-color": ["get", "color"], "line-width": ["get","width"], "line-opacity": 0.95 },
             },
             before,
         );
@@ -228,7 +230,8 @@ async function flatView(network, select, onDrag) {
         roads = L.layerGroup().addTo(map);
     const lines = roadFeatures(network).map((f) => {
         const line = L.polyline(f.geometry.coordinates.map(toLatLng), {
-            weight: 3.5,
+            weight: f.properties.width,
+            opacity: .95,
             color: f.properties.color,
         });
         line.on("click", () => select("route", f.properties.id)).addTo(roads);
