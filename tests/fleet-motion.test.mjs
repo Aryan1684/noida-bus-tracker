@@ -436,5 +436,11 @@ test("map and search exclude inactive and off-corridor pins but retain served st
     for(const name of ["Pari Chowk Gol Chakkar","Surajpur Gol Chakkar — UP","Surajpur Gol Chakkar — DOWN","Advant Sector 142","Airport Surface Parking"]) assert.ok(visible.has(name),name);
     assert.ok(visible.size<Object.keys(network.stops).length);
     const synthetic={routes:[{paths:[[[77,28],[77.01,28]]],stops:["near","far"]},{paths:[],stops:["inactive"]}],stops:{near:[77.005,28.0001],far:[77.005,28.001],inactive:[77.005,28],approach:[77.006,28]},roundaboutApproaches:{test:{pins:["approach"]}}};
-    assert.deepEqual(visibleStopEntries(synthetic).map(([name])=>name),["near","approach"]);
+    assert.deepEqual(visibleStopEntries(synthetic).map(([name])=>name),["near"]);
+    const served = new Set(network.routes.filter(r=>r.paths.some(p=>p.length>1)).flatMap(r=>[...r.stops,...(r.directions||[]).flatMap(d=>d.stops)]));
+    assert.ok([...visible.keys()].every(name=>served.has(name)));
+    for (const group of Object.values(network.roundaboutApproaches)) {
+        for (const name of group.pins) if (!served.has(name)) assert.ok(!visible.has(name),name);
+    }
+    for (const side of ["UP","DOWN"]) assert.ok(visible.has("Ek Murti Chowk — "+side));
 });
