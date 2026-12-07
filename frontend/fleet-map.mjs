@@ -383,19 +383,23 @@ function renderDetail() {
                 r.note || "Road lines are approximate. Select a pinned stop to see it on the map.",
             ),
         );
-        const list = node("ol", "stop-list");
-        r.stops.forEach((name) => {
-            const li = node("li");
-            if (network.stops[name]) {
-                const button = node("button", "", name);
-                button.onclick = () => select("stop", name);
-                li.append(button);
-            } else {
-                li.textContent = name;
-            }
-            list.append(li);
+        const directions = Array.isArray(r.directions) && r.directions.length
+            ? r.directions : [{stops:r.stops}];
+        directions.forEach(direction => {
+            if (direction.label) nodes.push(heading(direction.label));
+            if (direction.status) nodes.push(node("p","detail-body",direction.status));
+            const list = node("ol", "stop-list");
+            direction.stops.forEach(name => {
+                const li = node("li");
+                if (network.stops[name]) {
+                    const button = node("button", "", name);
+                    button.onclick = () => select("stop", name);
+                    li.append(button);
+                } else li.textContent = name;
+                list.append(li);
+            });
+            nodes.push(list);
         });
-        nodes.push(list);
         if (r.landmarks?.length) {
             nodes.push(heading("Landmarks along the route"),
                 node("p", "detail-body", r.landmarks.join(" · ")));
@@ -674,6 +678,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=46").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=47").catch(() => {});
 }
 init();
