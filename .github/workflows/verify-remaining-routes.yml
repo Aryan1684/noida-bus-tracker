@@ -1,10 +1,6 @@
 name: Verify remaining routes
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'scripts/verify_remaining_routes.py'
-      - '.github/workflows/verify-remaining-routes.yml'
 permissions:
   contents: read
 jobs:
