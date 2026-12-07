@@ -136,3 +136,15 @@ test("R1 and Ek Murti use the complete continuous 15-waypoint road-routed corrid
     assert.ok(outbound.length > 600);
     assert.ok(geometry.waypoints.every(p => p.offset_m <= 150));
 });
+
+
+test("screenshot refinements keep Sector 52 and Bisrakh on the through road", async () => {
+    const g = JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json", import.meta.url)));
+    const length = leg => leg.slice(1).reduce((n, p, i) => n + distance(leg[i], p), 0);
+    assert.ok(length(g.legs[1]) < 1600, "no Sector 52 access U-turn");
+    assert.ok(length(g.legs[2]) < 3400, "continue along Vikas Marg");
+    assert.ok(length(g.legs[4]) > 2200, "preserve Ek Murti turnaround");
+    assert.ok(g.distance_m > 35000 && g.distance_m < 39000);
+    assert.deepEqual(g.legs[1].at(-1), g.legs[2][0]);
+    assert.deepEqual(g.legs[6].at(-1), g.legs[7][0]);
+});
