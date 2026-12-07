@@ -58,5 +58,12 @@ if __name__=="__main__":
         ("Botanical Garden", [77.3347,28.564491]),
     ]
     points = [{"name":name,"coordinates":coord} for name,coord in anchors]
-    result=route(points, continue_straight=True)
-    print("EK_MURTI_CENTERLINE_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
+    # Route only the new UP extension; never recalculate the approved UP prefix.
+    up=json.loads((root/"Backend/services/ek_murti_route.json").read_text())
+    down=json.loads((root/"Backend/services/ek_murti_down_route.json").read_text())
+    extension=[
+        {"name":"Existing UP P3 endpoint","coordinates":up["waypoints"][-1]["snapped"]},
+        {"name":"Kasna common terminal","coordinates":down["waypoints"][0]["snapped"]},
+    ]
+    result=route(extension, continue_straight=True)
+    print("EK_MURTI_EXTENSION_RESULT="+json.dumps(result,separators=(",",":")),flush=True)
