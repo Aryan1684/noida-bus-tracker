@@ -25,6 +25,7 @@ LANDMARKS = {
     "Surajpur": (28.5185, 77.4990),
     "Kasna Village": (28.4300, 77.5150),
     "Pari Chowk": (28.4652, 77.5080),
+    "Pari Chowk Gol Chakkar": (28.465258, 77.510928),
     "GIMS": (28.4400, 77.5030),
     "Noida Entry Gate": (28.5680, 77.3235),
     "Sector 14A": (28.5715, 77.3185),
@@ -118,7 +119,7 @@ ROUTES = [
         "name": "UP: Botanical Garden → Pari Chowk via Vijay Nagar",
         "points": [p["name"] for p in _VIJAY["up"]["waypoints"]],
         "road_legs": _VIJAY["up"]["legs"],
-        "terminal": "Pari Chowk",
+        "terminal": "Pari Chowk Gol Chakkar",
         "alignment_unverified": True,
         "buses": R01_BUSES | GR01_BUSES
     },
@@ -138,7 +139,7 @@ ROUTES = [
         "name": "UP: Botanical Garden → Pari Chowk via Phase 2",
         "points": [p["name"] for p in _PHASE2["up"]["waypoints"]],
         "road_legs": _PHASE2["up"]["legs"],
-        "terminal": "Pari Chowk",
+        "terminal": "Pari Chowk Gol Chakkar",
         "alignment_unverified": True,
         "buses": R01_BUSES
     },
@@ -235,7 +236,7 @@ ROUTES = [
         "name": "UP: Botanical Garden → Pari Chowk via Expressway",
         "points": [p["name"] for p in _EXP_UP["waypoints"]],
         "road_legs": _EXP_UP["legs"],
-        "terminal": "Pari Chowk",
+        "terminal": "Pari Chowk Gol Chakkar",
         "alignment_unverified": True,
         "buses": R01_BUSES
     },
@@ -270,6 +271,18 @@ ROUTES = [
         "buses": GR01_BUSES
     }
 ]
+
+def display_route_stop(name, route_id=None):
+    """Normalize display labels without changing directional matching coordinates."""
+    if name is None:
+        return None
+    if name.startswith("Pari Chowk"):
+        return "Pari Chowk Gol Chakkar"
+    if "Chaar Murti" in name or name.startswith("Sulabh Shauchalay"):
+        return "Chaar Murti / Gaur Chowk — " + ("DOWN" if "RETURN" in (route_id or "") else "UP")
+    if name == "Gaur Chowk (Vijay UP)" or name == "Gaur Chowk (Vijay DOWN)":
+        return "Taj Highway approach (Gaur City 2)"
+    return name
 
 def calculate_bearing(lat1, lon1, lat2, lon2):
     lat1 = math.radians(lat1)
@@ -492,12 +505,12 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
     else:
         confidence = "Low"
 
-    previous_stop = segment["from"]
-    next_stop = segment["to"]
+    previous_stop = display_route_stop(segment["from"], best_route["id"])
+    next_stop = display_route_stop(segment["to"], best_route["id"])
     route_stops = best_route["points"]
-    terminal_stop = best_route.get("terminal", route_stops[-1])
+    terminal_stop = display_route_stop(best_route.get("terminal", route_stops[-1]), best_route["id"])
     destination_ambiguous = any(
-        candidate_route.get("terminal", candidate_route["points"][-1]) != terminal_stop
+        display_route_stop(candidate_route.get("terminal", candidate_route["points"][-1]), candidate_route["id"]) != terminal_stop
         and score - best_score <= 2.5
         and candidate_difference <= 35
         and difference <= 35
