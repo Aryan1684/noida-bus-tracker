@@ -7405,7 +7405,8 @@
             "Botanical Garden (R1)"
           ]
         }
-      ]
+      ],
+      "color": "#7c3aed"
     },
     {
       "id": "R2",
@@ -13982,7 +13983,8 @@
             "Botanical Garden (R1)"
           ]
         }
-      ]
+      ],
+      "color": "#f97316"
     },
     {
       "id": "R3",
@@ -17758,7 +17760,8 @@
             "Botanical Garden (Phase 2)"
           ]
         }
-      ]
+      ],
+      "color": "#0891b2"
     },
     {
       "id": "R4",
@@ -21413,7 +21416,8 @@
             "Botanical Garden (R1)"
           ]
         }
-      ]
+      ],
+      "color": "#92400e"
     },
     {
       "id": "R5",
@@ -24679,7 +24683,8 @@
             "Botanical Garden (Expressway)"
           ]
         }
-      ]
+      ],
+      "color": "#db2777"
     },
     {
       "id": "Expressway",
@@ -26703,7 +26708,8 @@
             "Botanical Garden (Expressway)"
           ]
         }
-      ]
+      ],
+      "color": "#16a34a"
     },
     {
       "id": "GR01",
@@ -26722,7 +26728,8 @@
       ],
       "paths": [],
       "geometryStatus": "awaiting_confirmation",
-      "note": "Legacy Sector 90–Kasna service alignment/assignment not independently confirmed; geometry hidden."
+      "note": "Legacy Sector 90–Kasna service alignment/assignment not independently confirmed; geometry hidden.",
+      "color": "#395fa4"
     },
     {
       "id": "Via D-Mart",
@@ -26738,7 +26745,8 @@
       ],
       "paths": [],
       "note": "Shared Chaar Murti–D-Mart–Surajpur corridor is already drawn by R2 and Vijay Nagar; legacy local entry not independently confirmed.",
-      "geometryStatus": "awaiting_confirmation"
+      "geometryStatus": "awaiting_confirmation",
+      "color": "#236c69"
     },
     {
       "id": "Ek Murti",
@@ -32194,7 +32202,8 @@
             "Botanical Garden (R1)"
           ]
         }
-      ]
+      ],
+      "color": "#7c3aed"
     },
     {
       "id": "N-R8",
@@ -37343,7 +37352,8 @@
             "Noida City Center"
           ]
         }
-      ]
+      ],
+      "color": "#0f766e"
     },
     {
       "id": "Y-R26",
@@ -42493,7 +42503,8 @@
           ]
         }
       ],
-      "aliasOf": "N-R8"
+      "aliasOf": "N-R8",
+      "color": "#0f766e"
     },
     {
       "id": "G-R17",
@@ -42510,7 +42521,8 @@
       "landmarks": [
         "Advant"
       ],
-      "geometryStatus": "awaiting_confirmation"
+      "geometryStatus": "awaiting_confirmation",
+      "color": "#15803d"
     },
     {
       "id": "N-R9",
@@ -42527,7 +42539,8 @@
       "landmarks": [
         "Advant"
       ],
-      "geometryStatus": "awaiting_confirmation"
+      "geometryStatus": "awaiting_confirmation",
+      "color": "#aa2052"
     },
     {
       "id": "N-R2",
@@ -42543,7 +42556,8 @@
       "paths": [],
       "note": "Public timetable lists Rahpur and Dadri corridor; exact Rahpur/Jewar road alignment not established. Geometry hidden.",
       "landmarks": [],
-      "geometryStatus": "awaiting_confirmation"
+      "geometryStatus": "awaiting_confirmation",
+      "color": "#1d4ed8"
     },
     {
       "id": "G-R14",
@@ -42559,7 +42573,8 @@
       "paths": [],
       "note": "Public timetable lists Vijay Nagar via Surajpur, Pari Chowk and Yamuna Shore City; exact Yamuna Shore alignment not established. Geometry hidden.",
       "landmarks": [],
-      "geometryStatus": "awaiting_confirmation"
+      "geometryStatus": "awaiting_confirmation",
+      "color": "#713f9a"
     },
     {
       "id": "Via Vijay Nagar",
@@ -48389,7 +48404,8 @@
           ]
         }
       ],
-      "note": "Via NE-3 / Taj Highway junction, Gaur City 2 and Chaar Murti / Gaur Chowk, not Crossing Republik. Road-routed candidate; exact junction turns and boarding points remain provisional. Both directions use the common Pari Chowk ring endpoint."
+      "note": "Via NE-3 / Taj Highway junction, Gaur City 2 and Chaar Murti / Gaur Chowk, not Crossing Republik. Road-routed candidate; exact junction turns and boarding points remain provisional. Both directions use the common Pari Chowk ring endpoint.",
+      "color": "#dc2626"
     }
   ],
   "routeReferenceStops": {
