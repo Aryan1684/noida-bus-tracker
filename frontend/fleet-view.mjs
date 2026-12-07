@@ -2,7 +2,8 @@ import { drawCoach } from "./coach-model.mjs";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
 import { routeColors } from "./route-colors.mjs?v=6";
-export { routeColors };
+import { mappedRoutes, routeColor, visibleStopEntries } from "./fleet-catalogue.mjs";
+export { routeColors, visibleStopEntries };
 const region = [
     [77.31, 28.35],
     [77.595, 28.64],
@@ -47,36 +48,17 @@ function vehicleMarker(el, map, gl, move, remove) {
 
 function roadFeatures(network) {
     // Wide R1 base and narrower orange R2 overlay preserve both colours on shared roads.
-    const ordered = network.routes.filter(r=>!r.aliasOf || !network.routes.some(parent=>parent.id===r.aliasOf && parent.paths.length)).sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
+    const ordered = mappedRoutes(network).sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
     return ordered.flatMap((route) =>
         route.paths.map((path) => ({
             type: "Feature",
-            properties: { id: route.id, color: routeColors[route.id], width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
+            properties: { id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
             geometry: { type: "LineString", coordinates: path },
         })),
     );
 }
 // Only display stops listed by a mapped route, not unserved approach references.
 // Shared road-centre pins may sit between lanes.
-const visibleStopCache = new WeakMap();
-export function visibleStopEntries(network) {
-    if (!network) return [];
-    if (visibleStopCache.has(network)) return visibleStopCache.get(network);
-    const active = network.routes.filter(r=>r.paths.some(p=>p.length>1));
-    const served = new Set(active.flatMap(r=>[...r.stops,...(r.directions||[]).flatMap(d=>d.stops)]));
-    const segments = active.flatMap(r=>r.paths.flatMap(path=>path.slice(1).map((b,i)=>[path[i],b])));
-    const nearRoad = p => segments.some(([a,b])=>{
-        const scale = 111190*Math.cos(p[1]*Math.PI/180);
-        const x=(b[0]-a[0])*scale, y=(b[1]-a[1])*111190;
-        const u=(p[0]-a[0])*scale, v=(p[1]-a[1])*111190;
-        const t=Math.max(0,Math.min(1,(u*x+v*y)/(x*x+y*y||1)));
-        return Math.hypot(u-t*x,v-t*y)<=25;
-    });
-    const entries=Object.entries(network.stops).filter(([name,p])=>served.has(name)&&nearRoad(p));
-    visibleStopCache.set(network,entries);
-    return entries;
-}
-
 function stopButton(name, select) {
     const el = document.createElement("button");
     el.className = "stop-pin";

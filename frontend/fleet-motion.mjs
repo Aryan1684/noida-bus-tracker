@@ -2,8 +2,13 @@
 let networkPromise;
 export function loadNetwork() {
     if (!networkPromise) {
-        networkPromise = fetch(new URL("./assets/noida-network.json", import.meta.url))
+        networkPromise = fetch(new URL("./assets/noida-network.json", import.meta.url), {cache:"no-cache"})
             .then((response) => {
+                if (!response.ok) throw new Error("Service area unavailable");
+                return response.json();
+            })
+            .catch(async () => {
+                const response = await fetch(new URL("./assets/noida-network.json?bundled=1", import.meta.url));
                 if (!response.ok) throw new Error("Service area unavailable");
                 return response.json();
             })

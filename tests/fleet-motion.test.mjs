@@ -444,3 +444,24 @@ test("map and search exclude inactive and off-corridor pins but retain served st
     }
     for (const side of ["UP","DOWN"]) assert.ok(visible.has("Ek Murti Chowk — "+side));
 });
+
+
+test("all route consumers share current mapped geometry, palette, aliases and stops",async()=>{
+    const {mappedRoutes,mappedRoute,routeColor,visibleStopEntries}=await import("../frontend/fleet-catalogue.mjs");
+    const {routeColors}=await import("../frontend/route-colors.mjs");
+    assert.deepEqual(mappedRoutes(network).map(r=>r.id).sort(),["Expressway","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar"]);
+    assert.equal(mappedRoute(network,"Ek Murti").id,"R1");
+    assert.equal(mappedRoute(network,"Y-R26").id,"N-R8");
+    assert.equal(mappedRoute(network,"GR01"),null);
+    assert.equal(mappedRoute(network,"unknown"),null);
+    for (const r of mappedRoutes(network)) {
+        assert.equal(routeColor(r),routeColors[r.id]);
+        assert.equal(r.paths.length,2);
+    }
+    assert.equal(visibleStopEntries(network).length,48);
+    assert.ok(visibleStopEntries(network).every(([name])=>!name.endsWith("North approach")&&!name.endsWith("East approach")));
+    const page=readFileSync(new URL("../frontend/index.html",import.meta.url),"utf8");
+    assert.match(page,/id="nearbyRoutesBtn"/);
+    assert.match(page,/id="nearbyRouteSelect"/);
+    assert.match(page,/fleet.html\?tab=routes/);
+});

@@ -12,7 +12,8 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=9";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=10";
+import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
@@ -30,7 +31,7 @@ let network,
     view,
     selection,
     following = false,
-    tab = "Buses",
+    tab = query.get("tab") === "routes" ? "Routes" : "Buses",
     lastRead = 0;
 let fleetFailure = null;
 let feedState = "connecting",
@@ -82,7 +83,7 @@ function place(entry, point, heading) {
 }
 function roadPosition(fix, heading) {
     const streets = view?.nearbyRoads?.(fix.point) || [];
-    const route = network.routes.find(r=>r.id===routeFor(fix));
+    const route = mappedRoute(network,routeFor(fix));
     const paths = streets.length ? streets : route?.paths || [];
     return matchRoad(fix.point,paths,heading);
 }
@@ -212,7 +213,7 @@ function row(kind, id, title, sub, tag) {
     const badge = node("span", kind === "bus" ? "bus-badge" : "badge");
     if (kind === "route") {
         badge.textContent = id;
-        badge.style.setProperty("--route", routeColors[id]);
+        badge.style.setProperty("--route", network?.routes.find(r=>r.id===id)?.color || routeColors[id]);
     } else {
         badge.append(icon(kind === "stop" ? "stop" : "bus"));
         if (tag === "Last known") badge.classList.add("old");
@@ -246,7 +247,7 @@ function renderResults() {
             a.fix.id.localeCompare(b.fix.id),
     );
     const buses = all.filter((e) => match(e.fix.id, routeFor(e.fix), visualState(e)));
-    const routes = (network?.routes || []).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
+    const routes = mappedRoutes(network).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
     const stops = visibleStopEntries(network).map(([name])=>name)
         .filter((n) => match(n))
         .sort();
@@ -628,6 +629,8 @@ async function init() {
     $("mapLocateBtn").onclick = () => {
         if (view) locate();
     };
+    document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tab===tab)));
+    if(tab==="Routes") expand(true);
     renderResults();
     try {
         network = await loadNetwork();
@@ -680,6 +683,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=55").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=56").catch(() => {});
 }
 init();

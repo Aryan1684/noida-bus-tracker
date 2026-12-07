@@ -164,3 +164,11 @@
 .tracker-disclosure-card .tracker-disclosure-footnote { color: var(--muted) !important; }
 .dark .tracker-disclosure-actions .button-primary { color: #fff; }
 .dark .tracker-disclosure-actions .button-secondary { color: #17202b; }
+
+.nearby-routes-panel { margin: 0 12px 10px; padding: 12px; display: grid; gap: 8px; border: 1px solid var(--board-line); border-radius: 12px; background: var(--board-soft); }
+.nearby-routes-panel[hidden] { display: none; }
+.nearby-routes-panel label { font-weight: 700; font-size: 13px; }
+.nearby-routes-panel select { width: 100%; min-height: 44px; color: var(--board-ink); background: var(--board-paper); border: 1px solid var(--board-line); border-radius: 8px; padding: 8px; }
+.nearby-routes-panel p, .nearby-routes-panel a { font-size: 12px; color: var(--board-muted); margin: 0; }
+.nearby-routes-panel a { color: var(--board-ink); text-decoration: underline; }
+.finder-results .results-actions { flex-wrap: wrap; }
