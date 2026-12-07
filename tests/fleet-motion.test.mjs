@@ -185,3 +185,26 @@ test("R1 publishes separate UP and DOWN geometry without restoring unverified ro
     assert.equal(route.directions.length,2);
     assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),["Ek Murti","R1"]);
 });
+
+
+test("R1 centre-reference stops are shared by both directions and do not define route legs", () => {
+    const up=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_route.json",import.meta.url)));
+    const down=JSON.parse(readFileSync(new URL("../Backend/services/ek_murti_down_route.json",import.meta.url)));
+    const refs=network.routeReferenceStops.R1;
+    const r=network.routes.find(x=>x.id==="R1");
+    assert.equal(Object.keys(refs).length,16);
+    assert.ok(r.directions.every(d=>d.stops.every(name=>refs[name])));
+    assert.ok(down.distance_m < down.previous_distance_m - 3000);
+    assert.equal(r.paths[0].length,642);
+    for(const [name,ref] of Object.entries(refs)) {
+        assert.deepEqual(network.stops[name],ref.coordinates);
+        if(ref.method==="midpoint_of_directional_road_references") assert.ok(ref.direction_separation_m <= 120);
+    }
+    const u=up.waypoints.find(p=>p.name==="Sector 52 Metro Station").snapped;
+    const d=down.waypoints.find(p=>p.display_name==="Sector 52 Metro Station").snapped;
+    assert.deepEqual(refs["Sector 52 Metro Station"].coordinates,u.map((v,i)=>+((v+d[i])/2).toFixed(6)));
+    assert.notDeepEqual(refs["Sector 52 Metro Station"].coordinates,u);
+    assert.notDeepEqual(refs["Sector 52 Metro Station"].coordinates,d);
+    assert.ok(down.legs.flat().some(p=>p[0]===77.43511&&p[1]===28.592572),"D-Mart turnaround control point preserved");
+    assert.ok(down.legs.flat().some(p=>p[0]===77.452938&&p[1]===28.599615),"Ek Murti turnaround control point preserved");
+});
