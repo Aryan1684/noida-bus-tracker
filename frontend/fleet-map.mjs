@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors } from "./fleet-view.mjs?v=7";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=8";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
 let pollTimer;
@@ -247,7 +247,7 @@ function renderResults() {
     );
     const buses = all.filter((e) => match(e.fix.id, routeFor(e.fix), visualState(e)));
     const routes = (network?.routes || []).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
-    const stops = Object.keys(network?.stops || {})
+    const stops = visibleStopEntries(network).map(([name])=>name)
         .filter((n) => match(n))
         .sort();
     const nodes = [];
@@ -392,7 +392,7 @@ function renderDetail() {
             const list = node("ol", "stop-list");
             direction.stops.forEach(name => {
                 const li = node("li");
-                if (network.stops[name]) {
+                if (visibleStopEntries(network).some(([key])=>key===name)) {
                     const button = node("button", "", name);
                     button.onclick = () => select("stop", name);
                     li.append(button);
@@ -411,7 +411,7 @@ function renderDetail() {
             node("h2", "detail-title", id),
             ...(network.stopGroups?.[id]?.note ? [node("p","detail-body",network.stopGroups[id].note)] : []),
             heading("Routes at this stop"),
-            ...network.routes.filter((r) => (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
+            ...network.routes.filter((r) => r.paths.length && (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
         );
     }
     const focus = document.activeElement?.dataset.item;
@@ -680,6 +680,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=53").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=54").catch(() => {});
 }
 init();
