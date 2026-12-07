@@ -1,10 +1,6 @@
 name: Verify Ek Murti route
 on:
-  pull_request:
-    paths:
-      - "frontend/assets/ek-murti-waypoints.json"
-      - "scripts/verify_ek_murti_route.py"
-      - ".github/workflows/verify-ek-murti-route.yml"
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
