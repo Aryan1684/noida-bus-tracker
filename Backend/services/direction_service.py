@@ -92,6 +92,12 @@ for _direction in (_PHASE2["up"], _PHASE2["down"]):
         _lon, _lat = _waypoint["snapped"]
         LANDMARKS[_waypoint["name"]] = (_lat, _lon)
 
+_VIJAY = json.loads(Path(__file__).with_name("vijay_route.json").read_text(encoding="utf-8"))
+for _direction in (_VIJAY["up"], _VIJAY["down"]):
+    for _waypoint in _direction["waypoints"]:
+        _lon, _lat = _waypoint["snapped"]
+        LANDMARKS[_waypoint["name"]] = (_lat, _lon)
+
 R01_BUSES = {
     "UP80KT3702", "UP80KT4582", "UP70PT6077", "UP70PT6268",
     "UP80LT4113", "UP80LT4117", "UP80LT4126",
@@ -106,6 +112,26 @@ GR01_BUSES = {
 }
 
 ROUTES = [
+    {
+        "id": "VIJAY-NAGAR-OUT",
+        "catalog_id": "Via Vijay Nagar",
+        "name": "UP: Botanical Garden → Pari Chowk via Vijay Nagar",
+        "points": [p["name"] for p in _VIJAY["up"]["waypoints"]],
+        "road_legs": _VIJAY["up"]["legs"],
+        "terminal": "Pari Chowk",
+        "alignment_unverified": True,
+        "buses": R01_BUSES | GR01_BUSES
+    },
+    {
+        "id": "VIJAY-NAGAR-RETURN",
+        "catalog_id": "Via Vijay Nagar",
+        "name": "DOWN: Pari Chowk → Botanical Garden via Vijay Nagar",
+        "points": [p["name"] for p in _VIJAY["down"]["waypoints"]],
+        "road_legs": _VIJAY["down"]["legs"],
+        "terminal": "Botanical Garden",
+        "alignment_unverified": True,
+        "buses": R01_BUSES | GR01_BUSES
+    },
     {
         "id": "N-R03-PHASE2-OUT",
         "catalog_id": "R3",
