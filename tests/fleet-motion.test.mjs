@@ -465,3 +465,18 @@ test("all route consumers share current mapped geometry, palette, aliases and st
     assert.match(page,/id="nearbyRouteSelect"/);
     assert.match(page,/fleet.html\?tab=routes/);
 });
+
+test("Nearby tracking takes precedence over optional app poster and download stays accessible",()=>{
+    const page=readFileSync(new URL("../frontend/index.html",import.meta.url),"utf8");
+    const css=readFileSync(new URL("../frontend/departure.css",import.meta.url),"utf8");
+    const tracker=page.indexOf('id="busMap"'), guide=page.indexOf('class="info-grid finder-guide"');
+    const poster=page.indexOf('class="beta-launch beta-launch-bottom"');
+    assert.ok(tracker>0 && guide>tracker && poster>guide && poster<page.indexOf("</main>"));
+    assert.equal((page.match(/class="beta-launch beta-launch-bottom"/g)||[]).length,1);
+    assert.match(page,/id="appComingSoonBtn"[^>]*aria-haspopup="dialog"/);
+    assert.match(page,/class="beta-nav-label">Download app/);
+    assert.match(page,/<details class="beta-verification">/);
+    assert.equal((page.match(/data-beta-download href="\/downloads\/noida-bus-tracker\.apk"/g)||[]).length,2);
+    assert.match(css,/@media \(max-width: 700px\)/);
+    assert.match(css,/\.beta-launch\.beta-launch-bottom/);
+});
