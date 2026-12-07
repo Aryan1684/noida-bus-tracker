@@ -13,7 +13,7 @@
                 return fetch(base + "/api/map-config", {cache:"no-store", signal:controller.signal})
                     .then(r => r.ok ? r.json() : {})
                     .finally(() => clearTimeout(timer));
-            }).then(data => typeof data?.standby_browser_key === "string" ? data.standby_browser_key.trim() : "").catch(() => "") : Promise.resolve("");
+            }).then(data => ({key: typeof data?.standby_browser_key === "string" ? data.standby_browser_key.trim() : "", active: data?.active_provider === "secondary"})).catch(() => ({})) : Promise.resolve({});
         }
         return configPromise;
     }
@@ -28,21 +28,25 @@
         return url.replace(/([?&]key=)[^&]+/, (_, prefix) => prefix + encodeURIComponent(key));
     }
     async function choose(primary) {
-        const backup = await config();
+        const configured = await config();
+        const backup = configured.key;
+        if (configured.active && backup) return {key:backup, backup:""};
         const standby = backup && backup !== primary ? backup : "";
         return {key: standby && readUntil() > Date.now() ? standby : primary, backup:standby};
     }
-    function leaflet(layer, primaryUrl) {
+    async function leaflet(layer, primaryUrl, map) {
         let active = true, switched = false, failures = [], pending = false;
         const primary = new URL(primaryUrl).searchParams.get("key");
         const ready = choose(primary);
+        const chosen = await ready;
+        if (chosen.key !== primary) layer.setUrl(withKey(primaryUrl, chosen.key));
         function switchTo(backup) {
             if (!active || switched || !backup || backup === primary) return;
             switched = true;
             markStandby();
             layer.setUrl(withKey(primaryUrl, backup));
         }
-        ready.then(({key,backup}) => { if (key === backup && backup) switchTo(backup); });
+        if (chosen.key === chosen.backup && chosen.backup) switched = true;
         layer.on("remove", () => { active = false; });
         layer.on("tileerror", () => {
             if (!active || switched || pending) return;
@@ -53,6 +57,7 @@
             pending = true;
             ready.then(({backup}) => switchTo(backup)).finally(() => { pending = false; });
         });
+        if (map) layer.addTo(map);
         return layer;
     }
     function isMapFailure(event) {

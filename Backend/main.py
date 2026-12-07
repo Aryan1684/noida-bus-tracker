@@ -36,7 +36,7 @@ from services.database_health import database_health, start_database_health, sto
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
 
-from services.maptiler_standby import browser_config, geocode_get
+from services.maptiler_standby import browser_config, geocode_get, geocode_key
 
 MAPTILER_API_KEY = os.getenv("MAPTILER_API_KEY")
 WEB3FORMS_API = "https://api.web3forms.com/submit"
@@ -1359,7 +1359,7 @@ def _normalise_place_label(name, locality, latitude, longitude):
 
 
 def _fetch_reverse_place_label(latitude, longitude):
-    if MAPTILER_API_KEY:
+    if geocode_key(MAPTILER_API_KEY):
         try:
             url = f"https://api.maptiler.com/geocoding/{longitude},{latitude}.json"
             response = geocode_get(
@@ -1538,7 +1538,7 @@ def get_routes():
 def search_location(
     q: str = Query(..., min_length=2)
 ):
-    if not MAPTILER_API_KEY:
+    if not geocode_key(MAPTILER_API_KEY):
         try:
             response = requests.get(
                 "https://nominatim.openstreetmap.org/search",

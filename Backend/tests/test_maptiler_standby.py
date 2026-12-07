@@ -22,3 +22,13 @@ class MapTilerStandbyTests(unittest.TestCase):
         standby.geocode_get("https://api.maptiler.com/test",params={"key":"primary","q":"x"})
         standby.geocode_get("https://api.maptiler.com/test",params={"key":"primary"})
         self.assertEqual([c.kwargs["params"]["key"] for c in get.call_args_list],["primary","secret","secret"])
+
+    @patch.dict("os.environ", {"MAPTILER_STANDBY_ENABLED":"1","MAPTILER_ACTIVE_PROVIDER":"secondary","MAPTILER_STANDBY_BROWSER_KEY":"public","MAPTILER_STANDBY_SERVER_KEY":"secret"})
+    @patch.object(standby.requests, "get")
+    def test_explicit_secondary_migration(self, get):
+        get.return_value = Mock(status_code=429)
+        self.assertEqual(standby.browser_config(), {"standby_browser_key":"public","active_provider":"secondary"})
+        self.assertEqual(standby.geocode_key(None), "secret")
+        standby.geocode_get("https://api.maptiler.com/test",params={"key":"primary"})
+        self.assertEqual(get.call_count,1)
+        self.assertEqual(get.call_args.kwargs["params"]["key"],"secret")

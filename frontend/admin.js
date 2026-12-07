@@ -169,7 +169,7 @@ function demandMap(cells, mode = "legacy") {
             tileSize: 512,
             zoomOffset: -1,
             attribution: "&copy; MapTiler &copy; OpenStreetMap contributors"
-        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3").addTo(map);
+        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", map);
         layer = L.layerGroup().addTo(map);
     }
     layer.clearLayers();

@@ -238,7 +238,7 @@ async function flatView(network, select, onDrag) {
         maxZoom: 22,
         attribution:
             '© <a href="https://www.maptiler.com/copyright/">MapTiler</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }), tileUrl).addTo(map);
+    }), tileUrl, map);
     map.on("zoom zoomend", () => updateStreetScale(map, 256));
     map.on("zoomanim", event => updateStreetScale(map, 256, event.zoom));
     updateStreetScale(map, 256);

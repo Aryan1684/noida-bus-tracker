@@ -11,13 +11,26 @@ _RETRY_SECONDS = 120
 def enabled():
     return os.getenv("MAPTILER_STANDBY_ENABLED", "").strip().lower() in {"1", "true"}
 
+def secondary_active():
+    return enabled() and os.getenv("MAPTILER_ACTIVE_PROVIDER", "").strip().lower() == "secondary"
+
 def browser_config():
-    return {"standby_browser_key": os.getenv("MAPTILER_STANDBY_BROWSER_KEY", "").strip() if enabled() else ""}
+    config = {"standby_browser_key": os.getenv("MAPTILER_STANDBY_BROWSER_KEY", "").strip() if enabled() else ""}
+    if secondary_active() and config["standby_browser_key"]:
+        config["active_provider"] = "secondary"
+    return config
+
+def geocode_key(primary):
+    if secondary_active():
+        return os.getenv("MAPTILER_STANDBY_SERVER_KEY", "").strip() or primary
+    return primary
 
 def geocode_get(url, *, params, **kwargs):
     global _UNTIL
     primary = params.get("key")
     standby = os.getenv("MAPTILER_STANDBY_SERVER_KEY", "").strip() if enabled() else ""
+    if secondary_active():
+        return requests.get(url, params={**params, "key": geocode_key(primary)}, **kwargs)
     if not standby or standby == primary:
         return requests.get(url, params=params, **kwargs)
     with _LOCK:

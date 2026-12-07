@@ -345,7 +345,7 @@ function initializeMap() {
             maxZoom: 20,
             attribution:
                 "&copy; MapTiler &copy; OpenStreetMap contributors"
-        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3").addTo(map);
+        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", map);
 }
 
 
