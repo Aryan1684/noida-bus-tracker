@@ -259,3 +259,14 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 }
 @media(max-width:350px){.cards>div{padding:9px}.cards b{font-size:19px}.cards span{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Clearly separated acquisition and usage metrics, with responsive comparison. */
+.audience-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.audience-cards>div:first-child{border-left:4px solid #1769d2}
+.audience-cards>div:last-child{border-left:4px solid #27774a}
+.audience-cards small,.download-cards small{display:block;color:var(--admin-muted);font-size:11px;line-height:1.4;margin-top:4px}
+.audience-share{display:flex;overflow:hidden;height:12px;border-radius:8px;margin:15px 0 8px;background:#e3e8ef}
+.audience-share i:first-child{background:#1769d2;width:0}
+.audience-share i:last-child{background:#27774a;width:0}
+.download-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
+@media(max-width:700px){.download-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
