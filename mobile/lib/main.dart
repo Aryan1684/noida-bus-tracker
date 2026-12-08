@@ -1213,14 +1213,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    placeSearching=false;
  }
  List<Map<String,dynamic>> _localSearchResults(String q){
-   final routes=<Map<String,dynamic>>[];
-   for(final route in routeData){
-     final id=route['id'].toString(),name=route['name'].toString();
-     final alias=id=='R1'?'Ek Murti':id=='N-R8'?'Y-R26':'';
-     final score=_bestPlaceScore(q,[id,name,alias]);
-     if(score.isFinite)routes.add({'kind':'route','route_id':id,'name':'$id · $name','score':score});
-   }
-   routes.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
    final places=<Map<String,dynamic>>[];
    for(final entry in mappedStops.entries){
      final name=entry.key;
@@ -1234,9 +1226,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      if(score.isFinite&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2],'score':score});
    }
    places.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
-   final result=[...routes.take(places.isEmpty?7:3),...places.take(7-(routes.length<3?routes.length:3))];
-   result.sort((a,b){final rank=(a['score'] as double).floor().compareTo((b['score'] as double).floor());if(rank!=0)return rank;final kind=(b['kind']=='route'?1:0)-(a['kind']=='route'?1:0);return kind!=0?kind:(a['score'] as double).compareTo(b['score'] as double);});
-   return result.take(7).toList();
+   return places.take(7).toList();
  }
  void _search(String v) {
    _cancelPlaceSearch();
@@ -1256,7 +1246,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
        for(final item in (data['results'] as List? ?? [])){
          final name=item['name']?.toString().trim()??'';
          final lat=double.tryParse(item['latitude'].toString()),lon=double.tryParse(item['longitude'].toString());
-         if(name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
+         if(item['kind']=='route'||name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
          merged.add(item);
        }
        setState(()=>suggestions=merged.take(9).toList());
@@ -1914,7 +1904,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search routes, stops or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:Icon(x['kind']=='route'?Icons.route_outlined:Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?Text(x['kind']=='route'?'Closest match · Mapped bus route':'Closest match · Local place'):x['kind']=='route'?const Text('Mapped bus route'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:Icon(x['kind']=='route'?Icons.route_outlined:Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?Text(x['kind']=='route'?'Closest match · Mapped bus route':'Closest match · Local place'):x['kind']=='route'?const Text('Mapped bus route'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
