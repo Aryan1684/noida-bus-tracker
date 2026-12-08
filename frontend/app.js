@@ -1848,6 +1848,14 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
     }
 }
 
+function appendSearchRetry(suggestions, query, message) {
+    const status=document.createElement("div");
+    status.className="search-empty"; status.setAttribute("role","status");
+    status.textContent=message+" ";
+    const retry=document.createElement("button");retry.type="button";retry.textContent="Retry online search";
+    retry.onclick=()=>searchPlaces(query);status.append(retry);suggestions.append(status);
+}
+
 async function searchPlaces(query) {
     const input = document.getElementById("placeSearch");
     const suggestions = document.getElementById("searchSuggestions");
@@ -1911,6 +1919,7 @@ async function searchPlaces(query) {
                 : "No matching place found. Try a sector, metro station, or nearby landmark.",
             false
         );
+        if (backendFailed) appendSearchRetry(suggestions,cleanQuery,merged.length?"Online search unavailable; showing local matches.":"");
         suggestions.classList.remove("hidden");
     } catch (error) {
         if (searchController === controller && input.value.trim() === cleanQuery) {
@@ -1923,6 +1932,7 @@ async function searchPlaces(query) {
                     : "Search is temporarily unavailable. Please try again.",
                 false
             );
+            appendSearchRetry(suggestions,cleanQuery,localResults.length?"Online search failed; showing local matches.":"");
             suggestions.classList.remove("hidden");
         }
     } finally {
