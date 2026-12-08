@@ -13,11 +13,11 @@ class AudienceDownloadTests(unittest.TestCase):
     def test_distinct_active_ids_and_download_clicks(self):
         db = sqlite3.connect(":memory:")
         db.execute("""CREATE TABLE analytics_events (
-            event_time TEXT, source TEXT, path TEXT, visitor_id TEXT, event_name TEXT)""")
+            event_time TEXT, source TEXT, path TEXT, visitor_id TEXT, event_name TEXT, metadata TEXT DEFAULT '{}')""")
         now = datetime(2026, 12, 8, 10, tzinfo=timezone.utc)
         today = "2026-12-08T09:00:00+00:00"
         old = "2026-12-01T09:00:00+00:00"
-        db.executemany("INSERT INTO analytics_events VALUES (?, ?, ?, ?, ?)", [
+        db.executemany("INSERT INTO analytics_events (event_time, source, path, visitor_id, event_name) VALUES (?, ?, ?, ?, ?)", [
             (today, "web", "/", "web-1", "page_view"),
             (today, "installed_app", "/", "web-1", "app_open"),
             (today, "web", "/", "web-2", "apk_download_clicked"),
@@ -37,5 +37,7 @@ class AudienceDownloadTests(unittest.TestCase):
         self.assertEqual(summary["apk_download_clicks"], 2)
         self.assertEqual(summary["unique_download_visitors"], 1)
         self.assertEqual(summary["apk_download_clicks_all_time"], 3)
+        self.assertEqual(summary["unique_download_visitors_all_time"], 2)
+        self.assertEqual(summary["download_versions"], [{"version": "unknown", "clicks": 3, "unique_visitors": 2}])
         self.assertEqual(summary["first_download_event_at"], old)
         self.assertEqual(summary["download_measurement"], "tracked_link_clicks_not_completed_downloads")
