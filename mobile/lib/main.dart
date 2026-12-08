@@ -470,8 +470,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           if (!opened && dialogContext.mounted) {
                             await Clipboard.setData(ClipboardData(text: rawUrl));
                             _info('Could not open the APK link. It has been copied so you can open it in your browser.');
-                          } else if (opened && dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
+                          } else if (opened) {
+                            unawaited(_analytics('apk_download_clicked', {'app_version':latest, 'placement':'android_update'}));
+                            if(dialogContext.mounted) Navigator.pop(dialogContext);
                           }
                         } catch (_) {
                           if (dialogContext.mounted) {
