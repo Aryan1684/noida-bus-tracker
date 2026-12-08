@@ -191,6 +191,10 @@ function renderSelectedDemand() {
 }
 function demandMap(cells, mode = "legacy") {
     const summary = document.getElementById("heatmapSummary");
+    if (typeof L === "undefined" || !globalThis.NoidaMapProvider) {
+        if (summary) summary.textContent = "Map unavailable; usage counts are unaffected.";
+        return;
+    }
     if (!map) {
         map = L.map("map").setView([28.5355, 77.3910], 11);
         globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", {
@@ -263,6 +267,10 @@ function renderMobileInstallMap(cells) {
     const box = document.getElementById("mobileInstallMap");
     const summary = document.getElementById("mobileInstallMapSummary");
     if (!box) return;
+    if (typeof L === "undefined") {
+        if (summary) summary.textContent = "Map unavailable; installation counts are unaffected.";
+        return;
+    }
     if (!mobileInstallMapInstance) {
         mobileInstallMapInstance = L.map(box).setView([28.5355, 77.3910], 10);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -546,6 +554,7 @@ async function load() {
     warningBox.hidden = true;
     fleetError.hidden = true;
     const started = Date.now();
+    let audienceRendered = false;
     refreshButton.disabled = true;
     refreshButton.textContent = "Loading…";
 
@@ -565,6 +574,7 @@ async function load() {
             renderDailyUsers(analytics.daily_platform_usage);
             platformTable(analytics.platforms);
             renderAudienceDownloads(analytics.audience_downloads, analytics.period_label, results[2].status==="fulfilled"?results[2].value:null);
+            audienceRendered = true;
 
             document.getElementById("uniqueVisitors").textContent = analytics.unique_visitors ?? "0";
             document.getElementById("sessions").textContent = analytics.unique_sessions ?? "0";
@@ -671,9 +681,11 @@ async function load() {
                 document.getElementById("fleetUpdated").textContent = "Unavailable";
             }
         } catch (error) {
-            renderDailyUsers(null);
-            platformTable(null);
-            renderAudienceDownloads(null,null,null);
+            if (!audienceRendered) {
+                renderDailyUsers(null);
+                platformTable(null);
+                renderAudienceDownloads(null,null,null);
+            }
             errorBox.textContent = error.message || "Analytics failed to load.";
             errorBox.hidden = false;
             if (error.message === "Invalid admin token.") {
