@@ -31,6 +31,8 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
   bool checking = false, ready = false;
   String? requiredVersion;
   String? installed;
+  bool openingUpdate=false;
+  String? updateMessage;
 
   @override
   void initState() {
@@ -91,13 +93,15 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
     if (!ready) return const Scaffold(body:Center(child:TransitLoader(label: 'Checking app version…')));
     if (requiredVersion == null) return widget.child;
     return RequiredUpdateNotice(minimum: requiredVersion!, onClose: SystemNavigator.pop,
-      onUpdate: () async {
+      pending:openingUpdate,message:updateMessage,onUpdate: () async {
+        if(openingUpdate)return;
+        setState((){openingUpdate=true;updateMessage='Opening download…';});
+        bool opened=false;
         try {
-          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
-              mode:LaunchMode.externalApplication)) return;
+          opened=await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
+              mode:LaunchMode.externalApplication);
         } catch (_) {}
-        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content:Text('Could not open the download. Check your connection and try again.')));
+        if(mounted)setState((){openingUpdate=false;updateMessage=opened?'Download opened in browser. Check downloads, then open the APK and follow Android installation prompts.':'Could not open the download. Check your connection and try again.';});
       });
   }
 }
@@ -105,7 +109,9 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
 class RequiredUpdateNotice extends StatelessWidget {
   final String minimum;
   final VoidCallback onUpdate, onClose;
-  const RequiredUpdateNotice({super.key, required this.minimum, required this.onUpdate, required this.onClose});
+  final bool pending;
+  final String? message;
+  const RequiredUpdateNotice({super.key, required this.minimum, required this.onUpdate, required this.onClose,this.pending=false,this.message});
   @override
   Widget build(BuildContext context) => PopScope(canPop:false, child:Scaffold(
     body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(28),
@@ -113,7 +119,8 @@ class RequiredUpdateNotice extends StatelessWidget {
         Image.asset('assets/brand.png',width:72,height:72),
         const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height:10),Text('Install Noida Bus Tracker $minimum or later to continue.',textAlign:TextAlign.center),
-        const SizedBox(height:22),FilledButton.icon(onPressed:onUpdate,icon:const Icon(Icons.download),label:const Text('Update now')),
+        const SizedBox(height:22),FilledButton.icon(onPressed:pending?null:onUpdate,icon:pending?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.download),label:Text(pending?'Opening…':'Update now')),
+        if(message!=null) Padding(padding:const EdgeInsets.all(8),child:Semantics(liveRegion:true,child:Text(message!,textAlign:TextAlign.center))),
         TextButton(onPressed:onClose,child:const Text('Close app')),
       ]))))));
 }
