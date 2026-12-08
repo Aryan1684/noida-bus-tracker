@@ -29,6 +29,16 @@
     document.addEventListener("click", event => {
         const link=event.target?.closest?.("[data-beta-download]");
         if(!link || event.defaultPrevented) return;
+        // A browser download cannot report completion to the page.
+        let message = link.parentElement.querySelector("[data-download-handoff]");
+        if (!message) {
+            message = document.createElement("div");
+            message.dataset.downloadHandoff = "";
+            message.setAttribute("role", "status");
+            message.style.marginBlockStart = "0.5rem";
+            link.insertAdjacentElement("afterend", message);
+        }
+        message.textContent = "Download requested. Check your browser downloads, then open the APK and follow Android’s installation instructions. If nothing starts, tap Download Android APK again.";
         try {
             window.noidaBusAnalytics?.track?.("apk_download_clicked", {
                 app_version: lastRelease?.version || "unknown",
