@@ -316,6 +316,23 @@ function renderMobileInstallMap(cells) {
     window.setTimeout(() => mobileInstallMapInstance && mobileInstallMapInstance.invalidateSize(), 100);
 }
 
+function renderPhoneModels(items, period) {
+    const box = document.getElementById("mobileModelTable");
+    document.getElementById("modelPeriod").textContent = "Active users: " + (period || "selected period") + " · Last active: all recorded history (IST).";
+    if (!Array.isArray(items) || !items.length) {
+        emptyState(box, "No phone-model activity recorded.");
+        return;
+    }
+    const num = value => Number.isFinite(value) ? value.toLocaleString("en-IN") : "—";
+    box.innerHTML = '<div class="model-table-wrap"><table class="model-table"><thead><tr><th scope="col">Phone model</th><th scope="col">Installs</th><th scope="col">Active users</th><th scope="col">Last active (IST)</th></tr></thead><tbody>' +
+        items.map(item => {
+            const last = item.last_active_at ? new Date(item.last_active_at) : null;
+            const date = last && Number.isFinite(last.getTime()) ? last.toLocaleString("en-IN", {timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
+            const codes = (item.codes || []).filter(c=>c.toLowerCase()!==String(item.name).toLowerCase());
+            return '<tr><th scope="row">' + esc(item.name) + (codes.length ? '<small>'+esc(codes.join(", "))+'</small>' : '') + '</th><td>'+num(item.count)+'</td><td>'+num(item.active_users)+'</td><td>'+esc(date)+'</td></tr>';
+        }).join("") + '</tbody></table></div>';
+}
+
 function renderMobileAnalytics(data) {
     document.getElementById("mobileAnalyticsStatus").textContent =
         data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
@@ -330,7 +347,7 @@ function renderMobileAnalytics(data) {
     dailyChartInto("mobileDailyChart", data.daily);
     tableRows("mobileBrandTable", data.brands, "name");
     tableRows("mobileManufacturerTable", data.manufacturers, "name");
-    tableRows("mobileModelTable", data.models, "name");
+    renderPhoneModels(data.models, data.period_label);
     tableRows("mobileAndroidTable", data.android_versions, "name");
     tableRows("mobileAppVersionTable", data.app_versions, "name");
     tableRows("mobileEventTable", data.event_breakdown, "name");
@@ -661,6 +678,7 @@ async function load() {
             if (results[2].status === "fulfilled") {
                 renderMobileAnalytics(results[2].value);
             } else {
+                renderPhoneModels(null, null);
                 document.getElementById("mobileAnalyticsStatus").textContent = "Unavailable";
                 document.getElementById("mobileTrackingNote").textContent = "Mobile analytics could not be loaded. Check that the backend with the mobile analytics endpoint has deployed successfully.";
                 ["mobileInstalls", "mobileActive", "mobileSessions", "mobileOpens", "mobileNewInstalls", "mobileFeatureEvents"].forEach(id => {
