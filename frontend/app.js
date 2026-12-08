@@ -1,6 +1,16 @@
 let map;
 let locationMarker;
 let gpsAccuracyCircle;
+let searchCoverageCircle;
+function showSearchCoverage(location, radius) {
+    if(!map || !location) return;
+    const metres=Number(radius)*1000;
+    if(!Number.isFinite(metres)||metres<=0)return;
+    const point=[location.lat,location.lon];
+    if(searchCoverageCircle){searchCoverageCircle.setLatLng(point);searchCoverageCircle.setRadius(metres);}
+    else searchCoverageCircle=L.circle(point,{radius:metres,interactive:false,color:'#2785c8',weight:1,dashArray:'5 5',fillOpacity:.035}).addTo(map);
+}
+function loadingStage(text){const node=document.querySelector('#loadingState p');if(node)node.textContent=text;}
 let userLocation = null;
 let confirmedLocation = null;
 let busMarkers = [];
@@ -203,6 +213,9 @@ document.addEventListener(
                 "change",
                 () => {
                     if (confirmedLocation) {
+                        const radius=document.getElementById("radiusSelect").value;
+                        showSearchCoverage(confirmedLocation,radius);
+                        updateLocationMessage("Search radius set to "+radius+" km. Checking nearby buses…");
                         loadNearbyBuses(
                             confirmedLocation
                         );
@@ -214,10 +227,10 @@ document.addEventListener(
             "click",
             event => {
                 if (pinAdjustMode) {
-                    setLocationMarker(
-                        event.latlng.lat,
-                        event.latlng.lng
-                    );
+                    setLocationMarker(event.latlng.lat,event.latlng.lng);
+                    confirmedLocation={lat:event.latlng.lat,lon:event.latlng.lng};
+                    updateLocationMessage("Pin moved. Finding nearby buses…");
+                    loadNearbyBuses(confirmedLocation);startAutoRefresh();
                     return;
                 }
 
@@ -681,7 +694,9 @@ async function loadNearbyBuses(
     automaticRefresh = false,
     enrichmentOnly = false
 ) {
-    if (!location || isLoading) return;
+    if (!location) return;
+    showSearchCoverage(location,document.getElementById("radiusSelect").value);
+    if (isLoading) return;
     if (nearbyPolling.remaining()) {
         if (!automaticRefresh && lastNearbyFailure) {
             const sameSearch = lastNearbyKey === nearbyKey(location, document.getElementById("radiusSelect").value);
@@ -714,6 +729,7 @@ async function loadNearbyBuses(
         refreshButton.disabled = true;
         if (!currentBuses.length) {
             showLoadingState();
+            loadingStage("Connecting to the live GPS feed…");
         } else {
             updateLocationMessage("Refreshing GPS data… current verified positions remain visible.");
             document.querySelector(".results-section")?.classList.add("is-refreshing");
@@ -747,6 +763,7 @@ async function loadNearbyBuses(
                 nearbyPolling.observe(response);
                 throw NoidaTrafficPolling.responseError(response.status, body);
             }
+            loadingStage("Reading the latest available GPS positions…");
             data = await response.json();
             if (!Array.isArray(data?.buses)) throw NoidaTrafficPolling.trackerError("invalid_response");
             nearbyPolling.observe(response);
@@ -793,6 +810,7 @@ async function loadNearbyBuses(
             data.count = data.buses.length;
             console.warn("Using client-side nearby filtering fallback.", {total: data.total_buses, nearby: data.count});
         }
+        loadingStage("Filtering buses inside your selected radius…");
         const { eligibleBus } = await import("./fleet-motion.mjs");
         data.buses = (data.buses || []).filter(bus => eligibleBus(bus) && NoidaTrafficPolling.busVisible(bus));
         data.count = data.buses.length;
@@ -1252,13 +1270,13 @@ function selectBus(busId) {
     if (bus && map) {
         const position = getBusDisplayPosition(bus);
         if (Number.isFinite(position.latitude) && Number.isFinite(position.longitude)) {
-            map.panTo([position.latitude, position.longitude], {animate:true,duration:.3});
+            map.panTo([position.latitude, position.longitude], {animate:!matchMedia("(prefers-reduced-motion: reduce)").matches,duration:.3});
         }
     }
     highlightSelectedRoute(bus);
 
     if (selectedCard) {
-        selectedCard.scrollIntoView({behavior:"smooth",block:"nearest"});
+        selectedCard.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"nearest"});
     }
 }
 
