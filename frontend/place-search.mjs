@@ -1,4 +1,4 @@
-import {mappedRoutes,visibleStopEntries} from "./fleet-catalogue.mjs";
+import {visibleStopEntries} from "./fleet-catalogue.mjs";
 
 export function normalizeSearch(value) {
     return String(value||"").toLowerCase().normalize("NFKC")
@@ -55,11 +55,6 @@ export function searchMatch(query,values) {return Number.isFinite(searchScore(qu
 export function localSearch(network,query,fallback=[]) {
     const q=normalizeSearch(query);
     if(q.length<2)return [];
-    const active=mappedRoutes(network);
-    const routeResults=active.map(r=>({...r,score:searchScore(q,[r.id,r.name,...(network.routes||[]).filter(a=>a.aliasOf===r.id).map(a=>a.id)])}))
-      .filter(r=>Number.isFinite(r.score))
-      .sort((a,b)=>a.score-b.score||Number(normalizeSearch(b.id)===q)-Number(normalizeSearch(a.id)===q))
-      .map(r=>({kind:"route",route_id:r.id,name:r.id+" · "+r.name,score:r.score,subtitle:"Mapped bus route · View route on map"}));
     const mapped=visibleStopEntries(network).map(([name,[longitude,latitude]])=>({kind:"stop",name,latitude,longitude,aliases:[
       ...(name.includes("Chaar Murti")?["char murti chowk","gaur chowk","4 murti"]:[]),
       ...(name.includes("Ek Murti")?["ek murti chowk","1 murti"]:[]),
@@ -71,11 +66,7 @@ export function localSearch(network,query,fallback=[]) {
       .map(p=>({...p,score:searchScore(q,[p.name,...(p.aliases||[])])}))
       .filter(p=>Number.isFinite(p.score))
       .sort((a,b)=>a.score-b.score||Number(b.kind==="stop")-Number(a.kind==="stop")||a.name.length-b.name.length);
-    // Reserve room for a matching stop even when many routes share its name.
-    const selected=[...routeResults.slice(0,places.length?3:7),...places.slice(0,Math.max(2,7-Math.min(3,routeResults.length)))];
-    // A close exact stop should outrank a fuzzy route, while equal matches keep route priority.
-    return selected.sort((a,b)=>Math.floor(a.score)-Math.floor(b.score)||Number(b.kind==="route")-Number(a.kind==="route")||a.score-b.score)
-      .slice(0,7).map(r=>({...r,subtitle:(r.score>=1?"Closest match · ":"")+r.subtitle}));
+    return places.slice(0,7).map(r=>({...r,subtitle:(r.score>=1?"Closest match · ":"")+r.subtitle}));
 }
 export function regionalPlace(result) {
     const lat=Number(result.latitude),lon=Number(result.longitude);
@@ -88,5 +79,5 @@ export function regionalPriority(result) {
 export function mergeSearch(local,remote,query) {
     const seen=new Set();
     const ranked=remote.filter(regionalPlace).sort((a,b)=>regionalPriority(a)-regionalPriority(b)||Number(searchMatch(query,[b.name]))-Number(searchMatch(query,[a.name])));
-    return [...local,...ranked].filter(r=>{const k=r.kind==="route"?"route:"+r.route_id:normalizeSearch(r.name);if(!k||seen.has(k))return false;seen.add(k);return true;}).slice(0,9);
+    return [...local,...ranked].filter(r=>{if(r.kind==="route"||!regionalPlace(r))return false;const k=normalizeSearch(r.name);if(!k||seen.has(k))return false;seen.add(k);return true;}).slice(0,9);
 }
