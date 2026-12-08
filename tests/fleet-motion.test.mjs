@@ -493,3 +493,18 @@ test("route-first search uses aliases, mapped stops and regional ranking",async(
     const remote=[{name:"Char Murti, Rajasthan",latitude:25.1,longitude:76.4},{name:"Mohan Nagar, Ghaziabad",latitude:28.67,longitude:77.4},{name:"Sector 62, Noida",latitude:28.62,longitude:77.37}];
     assert.deepEqual(mergeSearch([],remote,"sector 62").map(r=>r.name),["Sector 62, Noida","Mohan Nagar, Ghaziabad"]);
 });
+
+test("misspelled places return close matches without guessing sector or route numbers",async()=>{
+    const {localSearch,searchScore,editDistance}=await import("../frontend/place-search.mjs");
+    for(const [query,expected] of [["botenical garden","Botanical Garden"],["botnical garden","Botanical Garden"],["botanical gardn","Botanical Garden"],["parri chowk","Pari Chowk"],["surajpr","Surajpur"],["kasna vilage","Kasna Village"]]){
+        const results=localSearch(network,query);
+        assert.ok(results.some(r=>r.kind==="stop"&&r.name.includes(expected)),query);
+        assert.ok(results.some(r=>r.subtitle.includes("Closest match")),query);
+    }
+    assert.equal(editDistance("gardne","garden"),1);
+    assert.equal(searchScore("sector 6",["Sector 62"]),Infinity);
+    assert.equal(searchScore("sector 62",["Sector 52"]),Infinity);
+    assert.equal(searchScore("R9",["R1"]),Infinity);
+    assert.equal(localSearch(network,"zzzzq").length,0);
+    assert.equal(localSearch(network,"R1")[0].route_id,"R1");
+});
