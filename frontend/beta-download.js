@@ -25,6 +25,17 @@
         status.forEach(node => { node.textContent = "Android beta v" + release.version + " · " + size + " MB · Free"; });
         hashes.forEach(node => { node.textContent = release.sha256; });
     }
+    // Track intent only; the direct download link must remain independent of analytics.
+    document.addEventListener("click", event => {
+        const link=event.target?.closest?.("[data-beta-download]");
+        if(!link || event.defaultPrevented) return;
+        try {
+            window.noidaBusAnalytics?.track?.("apk_download_clicked", {
+                app_version: lastRelease?.version || "unknown",
+                placement: link.closest(".app-coming-soon-modal") ? "dialog" : "page"
+            });
+        } catch (_) {}
+    });
     // The APK is committed with its manifest and verified by the release workflow.
     // Browser HEAD requests can fail due to network/cache/proxy behavior, so they
     // must not gate downloads. The static HTML link also works without JavaScript.
