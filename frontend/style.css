@@ -1876,3 +1876,7 @@ body.dark .selected-bus-panel.panel-below::after{
 @media(max-height:520px) and (max-width:900px){.view-nearby .app-coming-soon-card .departure-stage{height:62px}.view-nearby .app-coming-soon-card h2{font-size:24px}}
 
 .search-route-result{border-left:3px solid var(--accent);background:var(--surface2)}.search-route-result strong{white-space:normal;line-height:1.4}.search-result span{font-size:11px}.search-empty.search-loading{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);z-index:1}.search-empty.search-loading:before{width:16px;height:16px;flex:0 0 16px;border-top-color:var(--accent)}@media(prefers-reduced-motion:reduce){.search-empty.search-loading:before{animation:none}}
+
+.interaction-feedback{padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);font-size:12px;line-height:1.4;color:var(--text)}
+.interaction-feedback[hidden]{display:none}.interaction-feedback button,[data-expand-radius],.search-empty button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:7px 10px;border-radius:8px;font:inherit;cursor:pointer}.interaction-feedback button:active,[data-expand-radius]:active{transform:scale(.98)}
+@media(prefers-reduced-motion:reduce){.interaction-feedback button:active,[data-expand-radius]:active{transform:none}}
