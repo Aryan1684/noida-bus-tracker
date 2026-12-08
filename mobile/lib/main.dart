@@ -1445,7 +1445,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         'consent': 'yes',
         'time': DateTime.now().toIso8601String(),
       }),
-    ).timeout(const Duration(seconds: 12));
+    ).timeout(const Duration(seconds: 25));
     final data = jsonDecode(response.body);
     if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
       throw Exception('Report submission failed');
@@ -1612,7 +1612,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     'message': message,
                     'time': DateTime.now().toIso8601String(),
                   }),
-                ).timeout(const Duration(seconds: 12));
+                ).timeout(const Duration(seconds: 25));
                 final data = jsonDecode(response.body);
                 if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
                   throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
