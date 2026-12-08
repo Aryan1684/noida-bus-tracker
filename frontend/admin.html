@@ -131,10 +131,11 @@
     <div class="cards download-cards">
       <div><span>Download clicks · selected period</span><b id="downloadClicks">—</b><small>Every tracked APK-link click</small></div>
       <div><span>Unique download visitors</span><b id="downloadVisitors">—</b><small>Distinct visitor IDs in the period</small></div>
+      <div><span>Unique download visitors · all time</span><b id="downloadUniqueTotal">—</b><small>One count per stored browser ID</small></div>
       <div><span>Total tracked download clicks</span><b id="downloadTotal">—</b><small>All recorded history</small></div>
       <div><span>First app opens · all time</span><b id="downloadFirstOpens">—</b><small>Observed installation instances</small></div>
     </div>
-    <p id="downloadNote" role="status">Download clicks are not confirmed completed downloads or installs.</p>
+    <h3>Downloads by APK version</h3><div id="downloadVersions" class="table"></div><p id="downloadNote" role="status">Download clicks are not confirmed completed downloads or installs.</p>
   </section>
 
   <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
@@ -301,6 +302,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=31"></script>
+<script src="admin.js?v=32"></script>
 </body>
 </html>
