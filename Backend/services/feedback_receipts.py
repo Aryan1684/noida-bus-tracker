@@ -7,9 +7,8 @@ import logging
 import re
 import secrets
 import threading
-from datetime import datetime, timezone
 
-from services.analytics_service import DATABASE_URL, _connect
+from services.analytics_service import DATABASE_URL
 from services.table_security import secure_tracker_table
 
 log = logging.getLogger(__name__)
@@ -25,6 +24,12 @@ def new_reference():
 
 def valid_reference(value):
     return isinstance(value, str) and REF_PATTERN.fullmatch(value) is not None
+
+
+def _connect():
+    import psycopg
+    return psycopg.connect(DATABASE_URL, connect_timeout=2,
+                           options='-c statement_timeout=1500 -c lock_timeout=500')
 
 
 def _ensure_schema():
