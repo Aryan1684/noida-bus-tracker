@@ -35,6 +35,7 @@ from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services import feedback_receipts
 
 from services.maptiler_standby import browser_config, geocode_get, geocode_key
 
@@ -294,7 +295,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/android-version",
+        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/feedback-status", "/api/android-version",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings()
@@ -779,7 +780,9 @@ def admin_health(x_admin_token: str | None = Header(default=None)):
 
 @app.post("/api/feedback")
 def submit_feedback(payload: FeedbackSubmission):
-    return submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
+    reference = feedback_receipts.new_reference()
+    result = submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
+        "reference": reference,
         "subject": "Noida Bus Tracker - Feedback",
         "from_name": "Noida Bus Tracker",
         "rating": payload.rating,
@@ -787,11 +790,14 @@ def submit_feedback(payload: FeedbackSubmission):
         "message": payload.message,
         "time": payload.time or ""
     })
+    return {**result, "reference": reference, "tracking_available": feedback_receipts.register_receipt(reference, "feedback")}
 
 
 @app.post("/api/report")
 def submit_report(payload: ReportSubmission):
-    return submit_web3forms(WEB3FORMS_REPORT_KEY, {
+    reference = feedback_receipts.new_reference()
+    result = submit_web3forms(WEB3FORMS_REPORT_KEY, {
+        "reference": reference,
         "subject": "Noida Bus Tracker - Bus Report",
         "from_name": "Noida Bus Tracker",
         "bus_id": payload.bus_id,
@@ -801,6 +807,43 @@ def submit_report(payload: ReportSubmission):
         "consent": payload.consent,
         "time": payload.time or ""
     })
+    return {**result, "reference": reference, "tracking_available": feedback_receipts.register_receipt(reference, "report")}
+
+
+class ReceiptLookup(BaseModel):
+    reference: str = Field(min_length=32, max_length=32)
+
+
+class ReceiptUpdate(ReceiptLookup):
+    status: str = Field(max_length=20)
+
+
+@app.post("/api/feedback-status")
+def feedback_status(payload: ReceiptLookup):
+    if not feedback_receipts.valid_reference(payload.reference):
+        raise HTTPException(status_code=422, detail="Invalid receipt reference")
+    try:
+        result = feedback_receipts.lookup_receipt(payload.reference)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Receipt tracking temporarily unavailable")
+    if result is None:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/admin/feedback-status")
+def admin_feedback_status(payload: ReceiptUpdate, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    if not feedback_receipts.valid_reference(payload.reference) or payload.status not in feedback_receipts.STAGES:
+        raise HTTPException(status_code=422, detail="Invalid receipt reference or status")
+    try:
+        result = feedback_receipts.update_receipt(payload.reference, payload.status)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Receipt tracking temporarily unavailable")
+    if result is None:
+        raise HTTPException(status_code=404, detail="Receipt not found")
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
 class AnalyticsEvent(BaseModel):
