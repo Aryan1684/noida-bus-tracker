@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=9">
+<link rel="stylesheet" href="admin.css?v=10">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -159,7 +159,7 @@
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE BRAND</span><h2>Phone brands</h2></div></div><div id="mobileBrandTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">MANUFACTURER</span><h2>Device manufacturers</h2></div></div><div id="mobileManufacturerTable" class="table"></div></section>
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models</h2></div></div><div id="mobileModelTable" class="table"></div></section>
+    <section class="panel device-model-panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models &amp; activity</h2></div></div><p id="modelPeriod">Active users use the selected reporting period. Last active is all recorded history (IST).</p><div id="mobileModelTable" class="table" aria-live="polite"></div><p>Installations count tracked first opens, not unique physical phones. Unrecognized model codes are preserved.</p></section>
   </section>
 
   <section class="cols">
@@ -301,6 +301,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=30"></script>
+<script src="admin.js?v=31"></script>
 </body>
 </html>
