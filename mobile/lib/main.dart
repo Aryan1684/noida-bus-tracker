@@ -1249,11 +1249,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     FocusScope.of(context).unfocus();
     setState((){suggestions=[];selectedRouteId=id;showRoutes=true;});
     final points=(route['paths'] as List).expand<LatLng>((p)=>List<LatLng>.from(p as List)).toList();
-    if(points.length>1)map.fitCamera(CameraFit.bounds(bounds:LatLngBounds.fromPoints(points),padding:const EdgeInsets.all(28)));
+    if(points.length>1)map.fitCamera(CameraFit.coordinates(coordinates:points,padding:const EdgeInsets.all(28)));
     unawaited(_analytics('routes_opened',{'route_id':id}));
     return;
   }
-  await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
+  unawaited(_analytics('place_search', {'place': x['name'].toString()}));final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
  void _tap(TapPosition _,LatLng p){
   if(movePin){
     _set(p,'Selected map location',true);
