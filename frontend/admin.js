@@ -565,11 +565,32 @@ function renderDailyUsers(data) {
     }
 }
 
+const adminSyncTimes = new Map();
+function adminRequestStatus(key,label,state) {
+    let panel=document.getElementById("adminSyncStatus");
+    if(!panel){
+        panel=document.createElement("section");panel.id="adminSyncStatus";panel.setAttribute("aria-label","Data synchronization");
+        panel.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:12px 0";
+        document.getElementById("lastLoaded").parentElement.insertAdjacentElement("afterend",panel);
+    }
+    let card=panel.querySelector('[data-sync="'+key+'"]');
+    if(!card){card=document.createElement("div");card.dataset.sync=key;card.style.cssText="border:1px solid currentColor;border-radius:8px;padding:8px;font-size:12px;min-width:0";panel.append(card);}
+    if(state==="success")adminSyncTimes.set(key,new Date());
+    const last=adminSyncTimes.get(key);
+    card.textContent=label+" · "+(state==="pending"?"Loading…":state==="success"?"Synced":"Unavailable")+(last?" · Last success "+last.toLocaleTimeString("en-IN"):"");
+    card.setAttribute("aria-busy",String(state==="pending"));
+}
+function trackedAdminRequest(key,label,path){
+    adminRequestStatus(key,label,"pending");
+    return request(path).then(data=>{adminRequestStatus(key,label,"success");return data;},error=>{adminRequestStatus(key,label,"error");throw error;});
+}
+
 async function load() {
     const errorBox = document.getElementById("error");
     const warningBox = document.getElementById("warning");
     const fleetError = document.getElementById("fleetError");
     const refreshButton = document.getElementById("refresh");
+    if(refreshButton.disabled) return;
     errorBox.hidden = true;
     warningBox.hidden = true;
     fleetError.hidden = true;
@@ -582,11 +603,11 @@ async function load() {
         try {
             const days = document.getElementById("days").value;
             const results = await Promise.allSettled([
-                request("/api/admin/analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/fleet"),
-                request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/forecast-model"),
-                request("/api/admin/ingestion")
+                trackedAdminRequest("usage","Web analytics","/api/admin/analytics?period=" + encodeURIComponent(days)),
+                trackedAdminRequest("fleet","Fleet","/api/admin/fleet"),
+                trackedAdminRequest("mobile","Mobile analytics","/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
+                trackedAdminRequest("model","Forecast model","/api/admin/forecast-model"),
+                trackedAdminRequest("ingestion","GPS ingestion","/api/admin/ingestion")
             ]);
 
             if (results[0].status === "rejected") throw results[0].reason;
@@ -751,10 +772,13 @@ async function sendAndroidNotice(clear) {
     const status = document.getElementById("androidNoticeStatus");
     const version = clear ? null : currentAndroidPolicy?.website_version;
     if (!clear && (!version || !currentAndroidPolicy?.release_ready)) return;
+    const message = document.getElementById("androidNoticeMessage").value.trim();
+    if (!clear && !confirm("Preview optional update notice for v" + version + ":\n\n" + (message || "(Server default message)") + "\n\nUsers will see this on launch. Minimum supported version will not change. Publish?")) return;
+    status.textContent=clear?"Withdrawing announcement…":"Publishing optional announcement…";
     const buttons = [document.getElementById("androidSendNotice"),document.getElementById("androidClearNotice")];
     buttons.forEach(b=>b.disabled=true);
     try {
-        const response = await fetch(API + "/api/admin/android-notice",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({version,message:document.getElementById("androidNoticeMessage").value.trim()})});
+        const response = await fetch(API + "/api/admin/android-notice",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({version,message})});
         const data = await response.json();
         if(!response.ok)throw new Error(data.detail || "Update notice failed");
         renderAndroidPolicy(data);
