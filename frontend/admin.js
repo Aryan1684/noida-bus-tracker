@@ -120,7 +120,7 @@ function renderAudienceDownloads(data, period, mobile) {
         if(!Number.isNaN(date.getTime())) since=" First recorded click: "+date.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+".";
     }
     document.getElementById("downloadNote").textContent=data?
-        "Counts website APK-link clicks captured by analytics, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
+        "Counts tracked website and native update APK-link clicks, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
         :"Download tracking data unavailable; backend update or refresh required. Earlier untracked downloads cannot be recovered.";
 }
 
