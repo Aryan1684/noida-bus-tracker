@@ -480,3 +480,16 @@ test("Nearby tracking takes precedence over optional app poster and download sta
     assert.match(css,/@media \(max-width: 700px\)/);
     assert.match(css,/\.beta-launch\.beta-launch-bottom/);
 });
+
+test("route-first search uses aliases, mapped stops and regional ranking",async()=>{
+    const {localSearch,mergeSearch,normalizeSearch}=await import("../frontend/place-search.mjs");
+    assert.equal(normalizeSearch("char murti chok"),"char murti chowk");
+    assert.equal(localSearch(network,"R1")[0].route_id,"R1");
+    assert.equal(localSearch(network,"Y-R26")[0].route_id,"N-R8");
+    assert.ok(localSearch(network,"char murti chok").some(r=>r.kind==="stop"&&r.name.includes("Chaar Murti")));
+    assert.ok(localSearch(network,"Botanical Garden").some(r=>r.kind==="route"));
+    assert.ok(localSearch(network,"Botanical Garden").some(r=>r.kind==="stop"));
+    assert.equal(localSearch(network,"GR01").filter(r=>r.kind==="route").length,0);
+    const remote=[{name:"Char Murti, Rajasthan",latitude:25.1,longitude:76.4},{name:"Mohan Nagar, Ghaziabad",latitude:28.67,longitude:77.4},{name:"Sector 62, Noida",latitude:28.62,longitude:77.37}];
+    assert.deepEqual(mergeSearch([],remote,"sector 62").map(r=>r.name),["Sector 62, Noida","Mohan Nagar, Ghaziabad"]);
+});
