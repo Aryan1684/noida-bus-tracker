@@ -633,6 +633,19 @@ document.addEventListener("visibilitychange", () => {
     else if (confirmedLocation) startAutoRefresh();
 });
 
+function announceAction(message, undo) {
+    let node = document.getElementById("interactionFeedback");
+    if (!node) {
+        node = document.createElement("div"); node.id = "interactionFeedback"; node.className = "interaction-feedback";
+        node.setAttribute("role", "status");
+        document.getElementById("locationMessage").parentElement.append(node);
+    }
+    node.replaceChildren(document.createTextNode(message));
+    if (undo) { const button = document.createElement("button"); button.type = "button"; button.textContent = "Undo"; button.onclick = undo; node.append(" ", button); }
+    node.hidden = false;
+    clearTimeout(announceAction.timer); announceAction.timer = setTimeout(() => { node.hidden = true; }, undo ? 10000 : 5000);
+}
+
 async function refreshBuses() {
     if (
         !confirmedLocation ||
@@ -641,9 +654,10 @@ async function refreshBuses() {
         return;
     }
 
-    await loadNearbyBuses(
-        confirmedLocation
-    );
+    if (nearbyPolling.remaining()) { announceAction("Waiting for the next allowed GPS check."); return; }
+    const before = lastNearbySuccess;
+    await loadNearbyBuses(confirmedLocation);
+    if (lastNearbySuccess !== before && !lastNearbyFailure) announceAction("GPS check complete · " + currentBuses.length + " buses found.");
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
@@ -851,7 +865,8 @@ function displayBuses(buses) {
         return false;
     });
     if (selectedBusId && !visibleIds.has(String(selectedBusId))) { selectedBusId = null; updateSelectedBusPanel(null); }
-    if (followedBusId && !visibleIds.has(String(followedBusId))) followedBusId = null;
+    if (followedBusId && !visibleIds.has(String(followedBusId))) { followedBusId = null; announceAction("Follow mode stopped: the bus is no longer in the available GPS feed."); }
+    renderFollowStatus();
     const resultsSection = document.querySelector(".results-section");
     if (resultsSection) {
         resultsSection.classList.remove("is-loading");
@@ -1440,11 +1455,30 @@ function isFavoriteBus(busId) {
 function toggleFavoriteBus(busId) {
     const id = String(busId);
     const added = !favoriteBusIds.has(id);
-    if (added) favoriteBusIds.add(id);
-    else favoriteBusIds.delete(id);
-    localStorage.setItem("noidaBusFavorites", JSON.stringify([...favoriteBusIds]));
-    updateLocationMessage(added ? "Saved " + id + " to favourites." : "Removed " + id + " from favourites.");
-    displayBuses(currentBuses);
+    function persist(value) {
+        const previous = favoriteBusIds.has(id);
+        if (value) favoriteBusIds.add(id); else favoriteBusIds.delete(id);
+        try { localStorage.setItem("noidaBusFavorites", JSON.stringify([...favoriteBusIds])); }
+        catch (_) { if (previous) favoriteBusIds.add(id); else favoriteBusIds.delete(id); announceAction("Could not save favourites on this device."); return false; }
+        displayBuses(currentBuses); return true;
+    }
+    if (persist(added)) announceAction(added ? "Saved " + id + " to favourites." : "Removed " + id + " from favourites.", () => {
+        if (favoriteBusIds.has(id) === added && persist(!added)) announceAction("Favourite change undone.");
+    });
+}
+
+function renderFollowStatus() {
+    let node = document.getElementById("followStatus");
+    if (!node) {
+        node = document.createElement("div"); node.id = "followStatus"; node.className = "interaction-feedback";
+        const label = document.createElement("span"); label.setAttribute("role","status");
+        const stop = document.createElement("button"); stop.type="button"; stop.textContent="Stop following"; stop.onclick=()=>toggleFollowBus(followedBusId);
+        node.append(label, " ", stop);
+        document.getElementById("locationMessage").parentElement.append(node);
+    }
+    node.hidden = !followedBusId;
+    const message = followedBusId ? "Following " + followedBusId + " · Map follows available GPS updates." : "";
+    if(node.firstElementChild.textContent !== message) node.firstElementChild.textContent = message;
 }
 
 function toggleFollowBus(busId) {
@@ -1474,6 +1508,7 @@ function toggleFollowBus(busId) {
         panelFollow.textContent = active ? "Following" : "Follow bus";
         panelFollow.setAttribute("aria-pressed", active ? "true" : "false");
     }
+    renderFollowStatus();
     return followedBusId;
 }
 window.toggleFollowBus = toggleFollowBus;
@@ -1551,6 +1586,13 @@ function showErrorState(message) {
 
 function showEmptyState() {
     hideAllStates();
+    const radius = document.getElementById("radiusSelect");
+    const empty = document.getElementById("emptyState");
+    let expand = empty.querySelector("[data-expand-radius]");
+    if (!expand) { expand=document.createElement("button");expand.type="button";expand.dataset.expandRadius="";empty.append(expand); }
+    const wider = [...radius.options].find(option => Number(option.value)>Number(radius.value));
+    expand.hidden = !wider || !confirmedLocation;
+    if (wider) { expand.textContent = "Expand to " + wider.value + " km"; expand.onclick=()=>{radius.value=wider.value;radius.dispatchEvent(new Event("change"));}; }
 
     const resultsSection = document.querySelector(".results-section");
     if (resultsSection) resultsSection.classList.add("is-empty");
