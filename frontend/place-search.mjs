@@ -38,7 +38,7 @@ export function searchScore(query,values) {
         const n=normalizeSearch(value);
         if(!n)continue;
         if(n===q){best=Math.min(best,0);continue;}
-        if(n.startsWith(q)){best=Math.min(best,.1);continue;}
+        if(n.startsWith(q)&&!q.split(" ").some(w=>/^\d+$/.test(w)&&!n.split(" ").includes(w))){best=Math.min(best,.1);continue;}
         if(n.includes(q)&&!q.split(" ").some(w=>/^\d+$/.test(w)&&!n.split(" ").includes(w))){best=Math.min(best,.2);continue;}
         const tokens=n.split(" "),words=q.split(" ");
         let cost=0;
