@@ -10,7 +10,7 @@ function setup() {
   const statuses=[{},{}],hashes=[{},{}],calls=[],events=[],listeners={};
   let next=release,refresh;
   vm.runInNewContext(script,{
-    document:{hidden:false,querySelectorAll:s=>s==='[data-beta-download]'?links:s==='[data-beta-sha]'?hashes:statuses,addEventListener:(name,fn)=>listeners[name]=fn},
+    document:{hidden:false,createElement:()=>({dataset:{},style:{},setAttribute(){}}),querySelectorAll:s=>s==='[data-beta-download]'?links:s==='[data-beta-sha]'?hashes:statuses,addEventListener:(name,fn)=>listeners[name]=fn},
     window:{addEventListener(){},noidaBusAnalytics:{track:(name,meta)=>events.push({name,meta})}},setInterval:f=>refresh=f,
     fetch:async(url,options)=>{calls.push({url,options});if(next instanceof Error)throw next;return {ok:true,json:async()=>next};}
   });
@@ -58,4 +58,17 @@ test("download clicks are tracked once without cancelling the direct link",async
   c.click({target:{closest:()=>link},defaultPrevented:true});
   assert.equal(c.events.length,1);
   assert.match(c.links[0].href,/v=2\.1\.8/);
+});
+
+test("download handoff announces request, not completion",async()=>{
+  const c=setup();await settle();
+  let message;
+  const link={closest:()=>null,parentElement:{querySelector:()=>message},insertAdjacentElement:(_where,node)=>{message=node;}};
+  c.click({target:{closest:()=>link},defaultPrevented:false});
+  assert.match(message.textContent,/Download requested/);
+  assert.match(message.textContent,/Check your browser downloads/);
+  assert.doesNotMatch(message.textContent,/download complete|100%/i);
+  assert.equal(c.events.length,1);
+  c.click({target:{closest:()=>link},defaultPrevented:false});
+  assert.equal(c.events.length,2);
 });

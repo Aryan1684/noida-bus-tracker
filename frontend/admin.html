@@ -66,6 +66,18 @@
     </form>
     <p id="androidVersionStatus" role="status"></p>
   </section>
+  <section class="panel maintenance-panel" id="feedbackReviewPanel">
+    <div class="panel-head"><div><span class="eyebrow">COMMUNITY</span><h2>Feedback review status</h2></div></div>
+    <p>Use the receipt reference included in the Web3Forms email. Publish a status only when the corresponding work has actually happened.</p>
+    <form id="feedbackReviewForm">
+      <label for="feedbackReviewRef">Receipt reference</label>
+      <input id="feedbackReviewRef" required minlength="32" maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off">
+      <label for="feedbackReviewStage">Status</label>
+      <select id="feedbackReviewStage"><option value="received">Received</option><option value="under_review">Under review</option><option value="planned">Improvement planned</option><option value="released">Released</option></select>
+      <div class="maintenance-actions"><button type="submit">Publish review status</button></div>
+      <p id="feedbackReviewResult" role="status"></p>
+    </form>
+  </section>
   <section class="panel maintenance-panel" id="maintenancePanel">
     <div class="panel-head"><div><span class="eyebrow">SITE CONTROL</span><h2>Maintenance mode</h2></div><span id="maintenanceState" class="badge">Checking status…</span></div>
     <p>Temporarily replace the tracker for visitors without changing the live deployment. Your admin dashboard remains accessible.</p>
@@ -302,6 +314,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=32"></script>
+<script src="admin.js?v=33"></script>
 </body>
 </html>

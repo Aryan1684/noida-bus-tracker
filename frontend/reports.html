@@ -20,7 +20,7 @@
   </style>
   <script src="api-config.js?v=1"></script>
     <script src="site-status.js?v=2"></script>
-  <script src="theme.js?v=9" defer></script>
+  <script src="theme.js?v=10" defer></script>
 </head>
 <body class="view-info">
   <div class="legal-wrap">
@@ -39,6 +39,23 @@
     </section>
 
     <section class="legal-grid">
+      <article class="legal-card">
+        <div class="legal-kicker">WHAT'S NEW</div>
+        <h2>Android beta v2.1.15</h2>
+        <p>Updated route geometry and improved place search, including local matches and spelling correction. See the <a href="https://github.com/Aryan1684/noida-bus-tracker/releases">release history</a> for published versions.</p>
+      </article>
+      <article class="legal-card">
+        <h2>Track your feedback</h2>
+        <p>Enter the receipt shown after your submission. Only the project team can change review status. Keep your receipt private.</p>
+        <form id="receiptLookup" class="report-page-form">
+          <label>Receipt reference<input id="receiptReference" required minlength="32" maxlength="32" pattern="[a-f0-9]{32}" autocomplete="off" spellcheck="false"></label>
+          <button class="legal-btn" type="submit">Check status</button>
+          <p id="receiptStatus" class="report-page-status" role="status"></p>
+          <ol id="receiptStages" hidden>
+            <li data-stage="received">Feedback received</li><li data-stage="under_review">Under review</li><li data-stage="planned">Improvement planned</li><li data-stage="released">Released</li>
+          </ol>
+        </form>
+      </article>
       <article class="legal-card">
         <h2>Report a bus issue</h2>
         <p>Flag a bus with stuck GPS, wrong coordinates, or occupancy updates.</p>
@@ -127,6 +144,34 @@
   <script>
     (function () {
       var api = window.NoidaApiConfig.baseUrl;
+      function showReceipt(node,data,message) {
+        node.replaceChildren(document.createTextNode(message));
+        if (!/^[a-f0-9]{32}$/.test(data.reference||"")) return;
+        node.append(document.createElement("br"),document.createTextNode("Receipt: "+data.reference));
+        if(data.tracking_available===true){
+          const lookup=document.createElement("button");lookup.type="button";lookup.textContent="Track this receipt";
+          lookup.onclick=()=>{document.getElementById("receiptReference").value=data.reference;document.getElementById("receiptLookup").scrollIntoView({behavior:"auto"});document.getElementById("receiptReference").focus();};
+          node.append(document.createElement("br"),lookup);
+        }else node.append(document.createElement("br"),document.createTextNode("Online receipt tracking is not currently available."));
+      }
+      const lookup=document.getElementById("receiptLookup");
+      lookup.addEventListener("submit",async e=>{
+        e.preventDefault();
+        const button=lookup.querySelector("button"),status=document.getElementById("receiptStatus"),stages=document.getElementById("receiptStages");
+        const reference=document.getElementById("receiptReference").value.trim();
+        button.disabled=true;stages.hidden=true;status.textContent="Checking receipt…";
+        try{
+          const response=await fetch(api+"/api/feedback-status",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reference}),cache:"no-store"});
+          if(!response.ok)throw new Error(response.status===404?"Receipt not found. Check the reference.":"Could not check your receipt. Try again.");
+          const data=await response.json();
+          const labels={received:"Received",under_review:"Under review",planned:"Improvement planned",released:"Released"};
+          if(!labels[data.status])throw new Error("Unknown receipt status. Try again.");
+          status.textContent=labels[data.status]+(data.updated_at?" · Updated "+new Date(data.updated_at).toLocaleString("en-IN"):"");
+          stages.querySelectorAll("li").forEach(li=>{if(li.dataset.stage===data.status){li.setAttribute("aria-current","step");li.style.fontWeight="bold";}else{li.removeAttribute("aria-current");li.style.fontWeight="normal";}});
+          stages.hidden=false;
+        }catch(error){status.textContent=error.message||"Receipt lookup unavailable.";}
+        finally{button.disabled=false;}
+      });
       var reportForm = document.getElementById("busReportForm");
       var reportType = document.getElementById("pageReportType");
       var occWrap = document.getElementById("pageReportOccWrap");
@@ -161,7 +206,8 @@
           if (!res.ok || !data.success) throw new Error(data.detail || "Submission failed");
           reportForm.reset();
           occWrap.classList.add("hidden");
-          reportStatus.textContent = "Report submitted. Thank you.";
+          occSelect.required = false;
+          showReceipt(reportStatus,data,"Report received. Thank you.");
         } catch (err) {
           reportStatus.textContent = "Could not submit the report right now. Please try again shortly.";
         } finally {
@@ -190,7 +236,7 @@
           var data = await res.json().catch(function () { return {}; });
           if (!res.ok || !data.success) throw new Error(data.detail || "Submission failed");
           feedbackForm.reset();
-          feedbackStatus.textContent = "Feedback sent. Thank you for helping us improve.";
+          showReceipt(feedbackStatus,data,"Feedback received. Thank you for helping us improve.");
         } catch (err) {
           feedbackStatus.textContent = "Could not send feedback right now. Please try again shortly.";
         } finally {

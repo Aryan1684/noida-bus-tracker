@@ -71,11 +71,11 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
     document.getElementById("minutes").textContent=pad(Math.floor(total%3600/60));
     document.getElementById("seconds").textContent=pad(total%60);
     if(total<=0){
-      note.textContent="Maintenance window ended. Returning to the tracker…";
+      note.textContent="Scheduled maintenance window ended. Checking whether service is restored…";
       checkStatus();
       return;
     }
-    note.textContent="Service is scheduled to return when this countdown reaches zero.";
+    note.textContent="This is the scheduled maintenance window. We’ll confirm when the tracker is available.";
   }
   function checkStatus(){
     if(statusCheckInFlight||redirecting)return;
@@ -91,7 +91,7 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
       timer.hidden=!endAt;
       tick();
     }).catch(function(){
-      note.textContent="We’re still working on it. We’ll keep checking service status.";
+      note.textContent="Unable to confirm service status. We’ll keep checking automatically.";
     }).finally(function(){statusCheckInFlight=false;});
   }
   var feedbackToggle=document.getElementById("feedbackToggle");

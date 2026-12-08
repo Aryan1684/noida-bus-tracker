@@ -56,11 +56,11 @@ function icon(id) {
     svg.append(use);
     return svg;
 }
-function notice(text) {
+function notice(text, persistent = false) {
     clearTimeout(noticeTimer);
     $("mapNotice").textContent = text;
     $("mapNotice").hidden = false;
-    noticeTimer = setTimeout(() => {
+    if (!persistent) noticeTimer = setTimeout(() => {
         $("mapNotice").hidden = true;
     }, 6500);
 }
@@ -166,6 +166,13 @@ function accept(fix) {
         return;
     }
     e.fix = fix;
+    if (e.el && previous.time && fix.time > previous.time && stateOf(fix) !== "Last known" && !reduced.matches && !document.hidden) {
+        e.el.classList.remove("new-gps-fix");
+        void e.el.offsetWidth;
+        e.el.classList.add("new-gps-fix");
+        clearTimeout(e.pulseTimer);
+        e.pulseTimer=setTimeout(()=>e.el?.classList.remove("new-gps-fix"),650);
+    }
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
@@ -471,6 +478,7 @@ async function refresh(enrichmentOnly = false) {
     clearTimeout(enrichmentTimer);
     if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
+    $("refreshBtn").setAttribute("aria-busy", "true");
     try {
         try { network = await loadNetwork(); }
         catch (_) { throw NoidaTrafficPolling.trackerError("network_map"); }
@@ -515,6 +523,7 @@ async function refresh(enrichmentOnly = false) {
         pending = false;
         document.querySelector('.source').dataset.loading = 'false';
         $("refreshBtn").disabled = false;
+        $("refreshBtn").removeAttribute("aria-busy");
         sourceStatus();
         if (selection) renderDetail();
         else renderResults();
@@ -532,13 +541,22 @@ function fitOnFirstLoad() {
     initialFitPending = false;
     if (!selection && !sharedBus && !query.has("lat")) fitFleet();
 }
+let locating = false;
 function locate() {
+    if (locating) return;
     if (!navigator.geolocation) {
         notice("Location is unavailable on this device.");
         return;
     }
-    navigator.geolocation.getCurrentPosition(
+    const button = $("mapLocateBtn");
+    locating = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    notice("Finding your location…", true);
+    function finishLocate() { locating = false; button.disabled = false; button.removeAttribute("aria-busy"); }
+    try { navigator.geolocation.getCurrentPosition(
         (pos) => {
+            finishLocate();
             const point = [pos.coords.longitude, pos.coords.latitude];
             following = false;
             locationPin?.remove();
@@ -547,9 +565,9 @@ function locate() {
             notice("Showing your location.");
             window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(pos.coords.latitude, pos.coords.longitude), 0);
         },
-        () => notice("Location unavailable. Search for a stop instead."),
+        (error) => { finishLocate(); notice(error.code === 1 ? "Location permission denied. Allow access in your browser or search for a stop." : "Location unavailable. Try again or search for a stop."); },
         { timeout: 10000 },
-    );
+    ); } catch (_) { finishLocate(); notice("Could not start location detection. Search for a stop instead."); }
 }
 function pruneExpiredFleet() {
     let changed = false;
@@ -597,7 +615,13 @@ async function init() {
     $("query").oninput = () => {
         clearSelection();
     };
-    $("refreshBtn").onclick = refresh;
+    $("refreshBtn").onclick = async () => {
+        if (pending) return;
+        if (fleetPolling.remaining()) { notice("Waiting for the next allowed GPS check. Please try again shortly."); return; }
+        await refresh();
+        if (feedState === "online") notice("Fleet check complete · " + fleet.size + " buses found.");
+        else notice(fleetFailure?.message || "GPS refresh unavailable. Try again shortly.");
+    };
     $("layersButton").onclick = () => {
         const hidden = !$("layers").hidden;
         $("layers").hidden = hidden;
@@ -683,6 +707,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=63").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=64").catch(() => {});
 }
 init();

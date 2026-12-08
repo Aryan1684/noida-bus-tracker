@@ -1,6 +1,6 @@
 (function(){
     var key="noidaBusTheme";
-    var saved=localStorage.getItem(key);
+    var saved=null;try{saved=localStorage.getItem(key);}catch(_){}
     var dark=saved==="dark";
 
     function apply(){
@@ -16,10 +16,14 @@
         apply();
         var button=document.getElementById("themeToggle");
         if(button){
+            button.setAttribute("aria-pressed",String(dark));
             button.onclick=function(){
                 dark=!dark;
-                localStorage.setItem(key,dark?"dark":"light");
+                try{localStorage.setItem(key,dark?"dark":"light");}catch(_){}
+                document.body.classList.add("theme-changing");
                 apply();
+                button.setAttribute("aria-pressed",String(dark));
+                clearTimeout(button.themeTimer);button.themeTimer=setTimeout(()=>document.body.classList.remove("theme-changing"),180);
             };
         }
 
@@ -27,7 +31,7 @@
         if(tracker){
             tracker.onclick=function(){
                 var section=document.querySelector(".tracker-section");
-                if(section)section.scrollIntoView({behavior:"smooth",block:"start"});
+                if(section)section.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
             };
         }
     }
