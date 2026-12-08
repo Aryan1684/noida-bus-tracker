@@ -7,6 +7,9 @@ from services import analytics_service as analytics
 
 
 class AudienceDownloadTests(unittest.TestCase):
+    def test_download_event_is_allowed(self):
+        self.assertIn('apk_download_clicked', analytics.ALLOWED_EVENTS)
+
     def test_distinct_active_ids_and_download_clicks(self):
         db = sqlite3.connect(":memory:")
         db.execute("""CREATE TABLE analytics_events (
