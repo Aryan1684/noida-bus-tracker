@@ -892,6 +892,104 @@ def _mobile_distribution(rows, field):
     ]
 
 
+# Curated exact model-code aliases; no fuzzy matching or external lookups of visitor data.
+# Sources: vendor support pages and MobileModels regional device lists.
+_PHONE_MODEL_NAMES = {
+    "TECNO CG7": "TECNO Camon 17", "CG7": "TECNO Camon 17",
+    "RMX3853": "realme GT 6T",
+    "ONEPLUS8PRO": "OnePlus 8 Pro", "ONEPLUS 8 PRO": "OnePlus 8 Pro",
+    "PIXEL 2": "Google Pixel 2", "GOOGLE PIXEL 2": "Google Pixel 2",
+    "SM-M146B": "Samsung Galaxy M14 5G", "SM-A146B": "Samsung Galaxy A14 5G",
+    "SM-M325F": "Samsung Galaxy M32", "SM-M346B": "Samsung Galaxy M34 5G",
+    "SM-S711B": "Samsung Galaxy S23 FE", "SM-S931B": "Samsung Galaxy S25",
+    "EB2101": "OnePlus Nord CE 5G", "IV2201": "OnePlus Nord CE 2 5G",
+    "LE2111": "OnePlus 9", "CPH2729": "OPPO K13 5G",
+    "V2153": "vivo T1", "23124RN87I": "Redmi 13C 5G",
+    "M2103K19I": "Redmi Note 10T 5G",
+    "INFINIX X6871": "Infinix GT 20 Pro", "X6871": "Infinix GT 20 Pro",
+    "MOTOROLA EDGE 70 FUSION": "Motorola Edge 70 Fusion",
+    "MOTOROLA EDGE 50 NEO": "Motorola Edge 50 Neo",
+    "MOTO G45 5G": "Motorola Moto G45 5G",
+    "MOTO G34 5G": "Motorola Moto G34 5G",
+}
+
+
+def _phone_model_name(code):
+    raw = str(code or "").strip()[:100]
+    key = " ".join(raw.upper().split())
+    if key.endswith("/DS"):
+        key = key[:-3]
+    return _PHONE_MODEL_NAMES.get(key, raw or "Unknown model")
+
+
+def _read_native_model_activity():
+    """All-time native activity aggregated by installation, not individual events."""
+    _init_db()
+    connection = _connect()
+    query = """
+        SELECT visitor_id, MAX(event_time) FROM analytics_events
+        WHERE source = 'android' AND path IN ('/mobile', '/mobile/fleet')
+          AND event_name NOT IN ('location_demand', 'search_area_demand')
+          AND visitor_id IS NOT NULL AND visitor_id <> ''
+        GROUP BY visitor_id
+    """
+    if not DATABASE_URL:
+        # SQLite timestamps may use different offsets: compare actual instants.
+        query = query.replace("MAX(event_time)", "strftime('%Y-%m-%dT%H:%M:%fZ', MAX(julianday(event_time)))")
+    try:
+        if DATABASE_URL:
+            with connection.cursor() as cursor:
+                cursor.execute(query)
+                return cursor.fetchall()
+        return connection.execute(query).fetchall()
+    finally:
+        connection.close()
+
+
+def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None):
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - (timedelta(hours=hours) if hours is not None else timedelta(days=days))
+    # One installation belongs to its latest known model. Never count it twice.
+    by_id = {}
+    for row in sorted(first_opens, key=lambda r: _parse_time(r.get("event_time")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+        visitor = row.get("visitor_id")
+        code = str((row.get("metadata") or {}).get("device_model") or "").strip()[:100]
+        if visitor and (visitor not in by_id or not by_id[visitor][0]):
+            by_id[visitor] = (code, True)
+    groups = {}
+    def group(code):
+        name = _phone_model_name(code)
+        key = name.casefold()
+        if key not in groups:
+            groups[key] = {"name": name, "codes": set(), "count": 0, "active_users": 0, "last_active_at": None}
+        g = groups[key]
+        if code:
+            g["codes"].add(code)
+        return g
+    for code, _ in by_id.values():
+        group(code)["count"] += 1
+    # MAX(event_time) is all-time, so it also establishes selected-period activity.
+    for visitor, timestamp in activity:
+        if not visitor:
+            continue
+        last = _parse_time(timestamp)
+        if not last or last > now:
+            continue
+        code = by_id.get(visitor, ("", False))[0]
+        g = group(code)
+        if last >= cutoff:
+            g["active_users"] += 1
+        if g["last_active_at"] is None or last > g["last_active_at"]:
+            g["last_active_at"] = last
+    result = []
+    for g in groups.values():
+        g["codes"] = sorted(g["codes"], key=str.casefold)
+        if g["last_active_at"]:
+            g["last_active_at"] = g["last_active_at"].isoformat()
+        result.append(g)
+    return sorted(result, key=lambda g: (-g["count"], -g["active_users"], g["name"].casefold()))
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -979,7 +1077,7 @@ def mobile_dashboard(days=30, hours=None):
         "daily": _traffic_series(activity_rows, days=days, hours=hours),
         "brands": _mobile_distribution(device_rows, "device_brand"),
         "manufacturers": _mobile_distribution(device_rows, "device_manufacturer"),
-        "models": _mobile_distribution(device_rows, "device_model"),
+        "models": _phone_model_stats(first_opens, _read_native_model_activity(), days=days, hours=hours),
         "android_versions": _mobile_distribution(device_rows, "android_version"),
         "app_versions": [
             {"name": name, "count": len(visitors)}
