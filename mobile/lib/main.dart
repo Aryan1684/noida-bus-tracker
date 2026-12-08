@@ -1197,8 +1197,1293 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final n=_normalizePlace(value);
    if(q.isEmpty||n.isEmpty||q.length>120)return double.infinity;
    if(n==q)return 0;
-   if(n.startsWith(q))return .1;
    final words=q.split(' '),tokens=n.split(' ');
+   if(n.startsWith(q)&&!words.any((w)=>RegExp(r'^\d+
+   if(n.contains(q)&&!words.any((w)=>RegExp(r'^\d+$').hasMatch(w)&&!tokens.contains(w)))return .2;
+   double cost=0;
+   for(final word in words){
+     cost+=tokens.map((t)=>_wordScore(word,t)).reduce((x,y)=>x<y?x:y);
+   }
+   return cost<=(q.length~/4).clamp(1,3)?cost+.3:double.infinity;
+ }
+ double _bestPlaceScore(String q,List<String> names)=>names.map((n)=>_placeScore(q,n)).reduce((x,y)=>x<y?x:y);
+ void _cancelPlaceSearch(){
+   searchTimer?.cancel();
+   _placeSearchGeneration++;
+   placeSearching=false;
+ }
+ List<Map<String,dynamic>> _localSearchResults(String q){
+   final routes=<Map<String,dynamic>>[];
+   for(final route in routeData){
+     final id=route['id'].toString(),name=route['name'].toString();
+     final alias=id=='R1'?'Ek Murti':id=='N-R8'?'Y-R26':'';
+     final score=_bestPlaceScore(q,[id,name,alias]);
+     if(score.isFinite)routes.add({'kind':'route','route_id':id,'name':'$id · $name','score':score});
+   }
+   routes.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
+   final places=<Map<String,dynamic>>[];
+   for(final entry in mappedStops.entries){
+     final name=entry.key;
+     final alias=name.contains('Chaar Murti')?'char murti chowk gaur chowk 4 murti':name.contains('Ek Murti')?'ek murti chowk 1 murti':name.contains('Airport Surface')?'Jewar Airport Noida International Airport':name.contains('Botanical Garden')?'Botanical Garden Metro Station':'';
+     final score=_bestPlaceScore(q,[name,alias]);
+     if(score.isFinite)places.add({'kind':'stop','name':name,'latitude':entry.value.latitude,'longitude':entry.value.longitude,'score':score});
+   }
+   for(final place in searchPlaces){
+     final name=place[0].toString();
+     final score=_placeScore(q,name);
+     if(score.isFinite&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2],'score':score});
+   }
+   places.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
+   final result=[...routes.take(places.isEmpty?7:3),...places.take(7-(routes.length<3?routes.length:3))];
+   result.sort((a,b){final rank=(a['score'] as double).floor().compareTo((b['score'] as double).floor());if(rank!=0)return rank;final kind=(b['kind']=='route'?1:0)-(a['kind']=='route'?1:0);return kind!=0?kind:(a['score'] as double).compareTo(b['score'] as double);});
+   return result.take(7).toList();
+ }
+ void _search(String v) {
+   _cancelPlaceSearch();
+   final generation=_placeSearchGeneration;
+   final query=_normalizePlace(v);
+   if(query.length<2){setState(()=>suggestions=[]);return;}
+   setState((){suggestions=_localSearchResults(query);placeSearching=true;});
+   searchTimer=Timer(const Duration(milliseconds:250),() async {
+     try{
+       final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:9));
+       if(!mounted||generation!=_placeSearchGeneration)return;
+       if(response.statusCode!=200)return;
+       final data=jsonDecode(response.body);
+       final local=_localSearchResults(query);
+       final names=local.map((item)=>_normalizePlace(item['name'].toString())).toSet();
+       final merged=<dynamic>[...local];
+       for(final item in (data['results'] as List? ?? [])){
+         final name=item['name']?.toString().trim()??'';
+         final lat=double.tryParse(item['latitude'].toString()),lon=double.tryParse(item['longitude'].toString());
+         if(name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
+         merged.add(item);
+       }
+       setState(()=>suggestions=merged.take(9).toList());
+     }catch(_){
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>suggestions=_localSearchResults(query));
+     }finally{
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>placeSearching=false);
+     }
+   });
+ }
+
+ Future<void> _recordSearchArea(double lat,double lon) async {
+  if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
+  double cell(double v)=>(v/.05).round()*5/100;
+  try {
+    await http.post(Uri.parse(api+'/api/analytics/search-area'),
+      headers: {'Content-Type':'application/json'},
+      body:jsonEncode({'latitude':cell(lat),'longitude':cell(lon),'source':'android'})).timeout(const Duration(seconds:5));
+  } catch (_) {}
+ }
+ Future<void> _pick(dynamic x)async{
+  _cancelPlaceSearch();
+  if(x['kind']=='route'){
+    final id=x['route_id'].toString();
+    final matches=routeData.where((r)=>r['id']==id);
+    if(matches.isEmpty)return;
+    final route=matches.first;
+    search.text=x['name'].toString();
+    FocusScope.of(context).unfocus();
+    setState((){suggestions=[];selectedRouteId=id;showRoutes=true;});
+    final points=(route['paths'] as List).expand<LatLng>((p)=>List<LatLng>.from(p as List)).toList();
+    if(points.length>1)map.fitCamera(CameraFit.coordinates(coordinates:points,padding:const EdgeInsets.all(28)));
+    unawaited(_analytics('routes_opened',{'route_id':id}));
+    return;
+  }
+  unawaited(_analytics('place_search', {'place': x['name'].toString()}));final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
+ void _tap(TapPosition _,LatLng p){
+  if(movePin){
+    _set(p,'Selected map location',true);
+    setState(()=>movePin=false);
+    return;
+  }
+  _clearBusSelection();
+}
+ Future<void> _fav(String id)async{final existed=favs.contains(id);unawaited(_analytics(existed?'favorite_removed':'favorite_added', {'bus_id':id}));final n=Set<String>.from(favs);n.contains(id)?n.remove(id):n.add(id);final p=await SharedPreferences.getInstance();await p.setStringList('favs',n.toList());if(mounted)setState(()=>favs=n);}
+ void _follow(dynamic b){final id=b['bus_id'].toString();unawaited(_analytics('bus_follow_toggled', {'bus_id':id, 'following':followed!=id}));setState(() { followed=followed==id?null:id; following=followed!=null; });_center(b,true);}
+ void _trail(dynamic b){unawaited(_analytics('movement_trail_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Trail needs a few refreshes first.');return;}setState(()=>trail=List<LatLng>.from(p));map.fitCamera(CameraFit.coordinates(coordinates:trail,padding:const EdgeInsets.all(45)));}
+ void _play(dynamic b){unawaited(_analytics('playback_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Playback needs a few recorded positions first.');return;}var i=0;Timer.periodic(const Duration(milliseconds:450),(t){if(!mounted||i>=p.length){t.cancel();return;}map.move(p[i++],16);});}
+ void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=(b['likely_next_stop']??b['likely_towards']??'next stop').toString();final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
+ void _share(dynamic b){unawaited(_analytics('bus_shared', {'bus_id': b['bus_id'].toString()}));Clipboard.setData(ClipboardData(text:'Noida Bus Tracker · Bus '+b['bus_id'].toString()));_info('Bus ID copied to clipboard.');}
+ void _report(dynamic b){
+  unawaited(_analytics('report_opened', {'bus_id':b['bus_id'].toString()}));
+  showModalBottomSheet<void> (
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+            child: Text('Report ${b['bus_id']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Text('Your selected issue and bus ID will be sent to the project team.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+          ),
+          ...['Not moving', 'Wrong location', 'Already passed', 'Crowded'].map((issue) => ListTile(
+            title: Text(issue),
+            leading: const Icon(Icons.flag_outlined),
+            onTap: () {
+              Navigator.pop(c);
+              unawaited(_submitBusReport(b, issue));
+            },
+          )),
+        ],
+      ),
+    ),
+  );
+ }
+
+ Future<void> _submitBusReport(dynamic bus, String issue) async {
+  try {
+    final response = await http.post(
+      Uri.parse(api + '/api/report'),
+      headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
+      body: jsonEncode({
+        'bus_id': bus['bus_id'].toString(),
+        'report_type': issue.toLowerCase().replaceAll(' ', '_'),
+        'value': issue,
+        'note': 'Submitted from Android app',
+        'consent': 'yes',
+        'time': DateTime.now().toIso8601String(),
+      }),
+    ).timeout(const Duration(seconds: 12));
+    final data = jsonDecode(response.body);
+    if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
+      throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Report submission failed');
+    }
+    await _analytics('report_submitted', {'bus_id': bus['bus_id'].toString(), 'report_type': issue});
+    if (mounted) _info('Report submitted. Thanks for helping improve bus data.');
+  } catch (_) {
+    if (mounted) _info('The report could not be sent right now. Please try again when the backend is available.');
+  }
+ }
+ void _info(String s){if(!mounted)return;showDialog(context:context,builder:(c)=>AlertDialog(title:const Text('Noida Bus Tracker'),content:Text(s),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('OK'))]));}
+ void _openFavourites() {
+  unawaited(_analytics('favorites_opened'));
+  final favouriteBuses = buses.where(
+    (b) => favs.contains(b['bus_id'].toString()),
+  ).toList();
+
+  showModalBottomSheet(
+    context: context,
+    showDragHandle: true,
+    builder: (c) => SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            'Favourite buses',
+            style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 8),
+          if (favouriteBuses.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('No favourite buses nearby.'),
+            ),
+          ...favouriteBuses.map(
+            (b) => ListTile(
+              leading: const Icon(Icons.directions_bus_outlined),
+              title: Text(b['bus_id'].toString()),
+              subtitle: Text((b['distance_km'] ?? '?').toString() + ' km away'),
+              onTap: () {
+                Navigator.pop(c);
+                _center(b, true);
+              },
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+ Future<void> _openWebsitePage(String page) async {
+  final uri = Uri.parse('https://noidabus.netlify.app/' + page);
+  try {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) _info('Could not open the page. Website address: ' + uri.toString());
+  } catch (_) {
+    if (mounted) _info('Could not open the page. Website address: ' + uri.toString());
+  }
+ }
+
+ Future<void> _shareDemandFromFix(double lat, double lon) async {
+  // No extra dialog or notification: use an explicit saved preference.
+  if (!mounted || !shareGpsArea || _wasBackgrounded || !lat.isFinite ||
+      !lon.isFinite || lat.abs()>90 || lon.abs()>180) return;
+  try {
+    final visitor = analyticsVisitorId;
+    if (visitor == null || visitor.isEmpty) return;
+    double cell(double v) => (v / .05).round() * 5 / 100;
+    final headers = await _appHeaders({'Content-Type': 'application/json'});
+    if (!mounted || !shareGpsArea || _wasBackgrounded) return;
+    await http.post(Uri.parse(api + '/api/analytics/location-demand'),
+      headers: headers,
+      body: jsonEncode({'latitude': cell(lat), 'longitude': cell(lon),
+        'visitor_id': visitor, 'source': 'android', 'consent': true}),
+    ).timeout(const Duration(seconds: 10));
+  } catch (_) {}
+ }
+
+ Future<void> _feedback() async {
+  unawaited(_analytics('feedback_opened'));
+  final messageController = TextEditingController();
+  String rating = '5';
+  String type = 'general';
+  String status = '';
+  bool sending = false;
+
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Feedback & suggestions'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: rating,
+                decoration: const InputDecoration(labelText: 'Rating'),
+                items: const [
+                  DropdownMenuItem(value: '5', child: Text('5 · Excellent')),
+                  DropdownMenuItem(value: '4', child: Text('4 · Good')),
+                  DropdownMenuItem(value: '3', child: Text('3 · Okay')),
+                  DropdownMenuItem(value: '2', child: Text('2 · Poor')),
+                  DropdownMenuItem(value: '1', child: Text('1 · Very poor')),
+                ],
+                onChanged: sending ? null : (value) { if (value != null) setDialogState(() => rating = value); },
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: type,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const [
+                  DropdownMenuItem(value: 'general', child: Text('General')),
+                  DropdownMenuItem(value: 'location', child: Text('Location / map')),
+                  DropdownMenuItem(value: 'bus-data', child: Text('Bus data / accuracy')),
+                  DropdownMenuItem(value: 'performance', child: Text('Speed / performance')),
+                  DropdownMenuItem(value: 'bug', child: Text('Bug or problem')),
+                  DropdownMenuItem(value: 'other', child: Text('Other')),
+                ],
+                onChanged: sending ? null : (value) { if (value != null) setDialogState(() => type = value); },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: messageController,
+                maxLength: 1500,
+                minLines: 3,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Your feedback',
+                  hintText: 'What should we improve?',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              if (status.isNotEmpty) Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(status, style: TextStyle(color: status.startsWith('Sent') ? Colors.green : Colors.red, fontSize: 12)),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: sending ? null : () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: sending ? null : () async {
+              final message = messageController.text.trim();
+              if (message.isEmpty) {
+                setDialogState(() => status = 'Enter a suggestion before sending.');
+                return;
+              }
+              setDialogState(() { sending = true; status = 'Sending…'; });
+              try {
+                final response = await http.post(
+                  Uri.parse(api + '/api/feedback'),
+                  headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
+                  body: jsonEncode({
+                    'rating': rating,
+                    'feedback_type': type,
+                    'message': message,
+                    'time': DateTime.now().toIso8601String(),
+                  }),
+                ).timeout(const Duration(seconds: 12));
+                final data = jsonDecode(response.body);
+                if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
+                  throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
+                }
+                await _analytics('feedback_submitted', {'feedback_type': type, 'rating': rating});
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+                if (mounted) _info('Feedback sent. Thank you for helping improve the tracker.');
+              } catch (_) {
+                setDialogState(() { sending = false; status = 'Could not send feedback. Try again later.'; });
+              }
+            },
+            child: Text(sending ? 'Sending…' : 'Send feedback'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  messageController.dispose();
+ }
+
+ void _settings() {
+  unawaited(_analytics('settings_opened'));
+  var currentDark = widget.dark;
+  var palette = widget.palette;
+  var alertsEnabled = nearbyAlerts;
+  var areaEnabled = shareGpsArea;
+
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return SafeArea(
+            child: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'App settings',
+                      style: TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: Icon(
+                    currentDark
+                        ? Icons.dark_mode
+                        : Icons.light_mode_outlined,
+                  ),
+                  title: const Text('Dark mode'),
+                  subtitle: Text(currentDark ? 'On' : 'Off'),
+                  trailing: Switch(
+                    value: currentDark,
+                    onChanged: (value) {
+                      setSheetState(() => currentDark = value);
+                      widget.toggle();
+                    },
+                  ),
+                ),
+                Padding(padding: const EdgeInsets.fromLTRB(20,8,20,12),
+                  child: DropdownButtonFormField<String>(
+                    initialValue: palette,
+                    decoration: const InputDecoration(labelText:'Colour palette',border:OutlineInputBorder()),
+                    items: [for(final item in appPalettes.entries) DropdownMenuItem(value:item.key,
+                      child: Row(mainAxisSize:MainAxisSize.min,children:[
+                        Icon(Icons.circle,color:item.value,size:20),const SizedBox(width:12),Text(item.key)]))],
+                    onChanged:(value){if(value!=null){setSheetState(()=>palette=value);widget.choose(value);}},
+                  )),
+                SwitchListTile(
+                  value: alertsEnabled,
+                  secondary: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('Nearby bus alerts'),
+                  subtitle: Text(
+                    alertsEnabled
+                        ? 'Alert when a bus comes within 1 km'
+                        : 'Turn on to get nearby bus alerts',
+                  ),
+                  onChanged: (value) async {
+                    setSheetState(() => alertsEnabled = value);
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('nearby_alerts', value);
+                    if (mounted) {
+                      setState(() => nearbyAlerts = value);
+                      if (value && buses.isNotEmpty) _checkNearbyAlert(buses);
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.feedback_outlined),
+                  title: const Text('Feedback & suggestions'),
+                  subtitle: const Text('Send ideas or report app problems'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _feedback();
+                  },
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.location_searching_outlined),
+                  title: const Text('Share approximate GPS area'),
+                  subtitle: const Text('Optional: share a broad ~5 km area for coverage analytics when using current location. No background location tracking.'),
+                  value: areaEnabled,
+                  onChanged: (value) async {
+                    setSheetState(() => areaEnabled = value);
+                    await _setGpsAreaSharing(value);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy notice'),
+                  subtitle: const Text('Analytics, location and data controls'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openWebsitePage('privacy.html');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.gavel_outlined),
+                  title: const Text('Terms of use'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openWebsitePage('terms.html');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.storage_outlined),
+                  title: const Text('Data sources'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openWebsitePage('data-sources.html');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.accessibility_new_outlined),
+                  title: const Text('Accessibility'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openWebsitePage('accessibility.html');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cookie_outlined),
+                  title: const Text('Cookies & storage'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _openWebsitePage('cookies.html');
+                  },
+                ),
+                const ListTile(
+                  leading: Icon(Icons.insights_outlined),
+                  title: Text('Usage analytics'),
+                  subtitle: Text('Always on. Records app activity, device details and approximate network area. See the privacy notice for details.'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('About'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _info(
+                      'Independent project by a curious BTech student.\n'
+                      'Live GPS data: MARGDARSHI · UPSRTC.',
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+              ],
+            )),
+          );
+        },
+      );
+    },
+  );
+}
+
+ @override
+ Widget build(BuildContext context) {
+  if (maintenanceMode) return _maintenancePage();
+  return Scaffold(
+    appBar: AppBar(
+      leading: Padding(padding: const EdgeInsets.fromLTRB(14, 8, 0, 8),
+        child: Image.asset('assets/brand.png', fit: BoxFit.contain, excludeFromSemantics: true)),
+      titleSpacing: 12,
+      title: const Text(
+        'Noida Bus Tracker',
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        style: TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 18,
+        ),
+      ),
+      actions: [
+        PopupMenuButton<String>(
+          tooltip: 'Menu',
+          onSelected: (value) {
+            if (value == 'routes') _openRoutes();
+            if (value == 'favourites') _openFavourites();
+            if (value == 'settings') _settings();
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: 'routes',
+              child: Text('Routes & stops'),
+            ),
+            PopupMenuItem(
+              value: 'favourites',
+              child: Text('Favourite buses'),
+            ),
+            PopupMenuItem(
+              value: 'settings',
+              child: Text('Settings'),
+            ),
+          ],
+        ),
+      ],
+    ),
+    body: RefreshIndicator.noSpinner(
+      onRefresh: _load,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 900;
+          final content = <Widget>[
+            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
+            const SizedBox(height: 14),
+            RouteReveal(milliseconds: 420, child: _searchCard()),
+            const SizedBox(height: 12),
+            if (compact) ...[
+              RouteReveal(milliseconds: 460, child: _mapCard()),
+              const SizedBox(height: 12),
+              _locationCard(),
+            ] else Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 3, child: RouteReveal(child: _mapCard())),
+              const SizedBox(width: 12),
+              Expanded(flex: 2, child: _locationCard()),
+            ]),
+            const SizedBox(height: 14),
+            _header(),
+            if (error != null) _error(),
+            if (loading && buses.isEmpty)
+              const Padding(padding: EdgeInsets.all(20), child: Center(child: TransitLoader(label: 'Finding live electric buses…'))),
+            if (loading && buses.isNotEmpty)
+              const Padding(padding: EdgeInsets.symmetric(vertical: 6),child: Center(child: TransitLoader(label: 'Refreshing bus positions', compact: true))),
+            if (!loading && buses.isEmpty && error == null) _empty(),
+            for (final bus in buses)
+              RouteReveal(key: ValueKey(bus['bus_id']), child: _card(bus)),
+            const SizedBox(height: 18),
+            const Text(
+              'Independent project. Not a government website.\n'
+              'Live GPS data sourced from MARGDARSHI · UPSRTC.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Color(0xFF6B7280),
+                fontSize: 11,
+                height: 1.5,
+              ),
+            ),
+          ];
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 30),
+            children: content,
+          );
+        },
+      ),
+    ),
+  );
+}
+
+ Widget _locationCard() {
+  return Card(
+    elevation: 0,
+    margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8E6FF),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.my_location_rounded, color: Color(0xFF5845AA)),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Find buses near you',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(15),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.place_outlined, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    locationLabel,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              onPressed: locating ? null : _location,
+              icon: locating
+                  ? const TransitLoader(label: 'Finding your location', compact: true)
+                  : const Icon(Icons.my_location_rounded),
+              label: Text(locating ? 'Finding your location…' : 'Use current location'),
+            ),
+          ),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: shareGpsArea,
+            title: const Text('Share broad GPS area for bus coverage (optional)', style: TextStyle(fontSize: 12)),
+            subtitle: const Text('About 5 km, only when you use current location.', style: TextStyle(fontSize: 11)),
+            onChanged: locating ? null : (value) => _setGpsAreaSharing(value == true),
+          ),
+          if (permissionBlocked)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: Geolocator.openAppSettings,
+                  icon: const Icon(Icons.settings_outlined),
+                  label: const Text('Open app settings'),
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Icon(Icons.radar_rounded, size: 18),
+              const SizedBox(width: 7),
+              const Text('Search radius', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Spacer(),
+              DropdownButtonHideUnderline(
+                child: DropdownButton<double>(
+                  value: radius,
+                  items: const [
+                    DropdownMenuItem(value: 1, child: Text('1 km')),
+                    DropdownMenuItem(value: 3, child: Text('3 km')),
+                    DropdownMenuItem(value: 5, child: Text('5 km')),
+                    DropdownMenuItem(value: 10, child: Text('10 km')),
+                    DropdownMenuItem(value: 15, child: Text('15 km')),
+                  ],
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => radius = value);
+                    _load();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search routes, stops or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:Icon(x['kind']=='route'?Icons.route_outlined:Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?Text(x['kind']=='route'?'Closest match · Mapped bus route':'Closest match · Local place'):x['kind']=='route'?const Text('Mapped bus route'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
+ Widget _mapCard() {
+  final markers = <Marker>[];
+  Widget animatedBuses(double t) {
+    final busMarkers=<Marker>[];
+  for (final bus in buses) {
+    final lat = double.tryParse(bus['latitude'].toString());
+    final lon = double.tryParse(bus['longitude'].toString());
+
+    if (lat == null || lon == null) continue;
+
+    final id = bus['bus_id'].toString();
+    final isSelected = id == selected;
+
+    final end=LatLng(lat,lon);
+    final old=previousFixes[id];
+    final age=double.tryParse("${bus['gps_age_seconds']}")??999;
+    final stale=error!=null || age>120 || bus['data_stale']==true || bus['vehicle_status']=='no_signal';
+    final stationary=bus['vehicle_status']=='stationary';
+    final interpolate=!stale && !stationary && old!=null && const Distance()(old,end)<1000;
+    final point=interpolate ? LatLng(old.latitude+(lat-old.latitude)*t,old.longitude+(lon-old.longitude)*t) : end;
+    final packet=double.tryParse("${bus['gps_heading'] ?? bus['heading']}");
+    final bearing=packet!=null && packet.isFinite && packet>=0 && packet<=360 ? packet :
+      interpolate && const Distance()(old,end)>5 ? const Distance().bearing(old,end) : 0.0;
+    busMarkers.add(
+      Marker(
+        point: point,
+        width: 108, height: 108, rotate: true,
+        child: GestureDetector(
+          onTap: () => _center(bus, true),
+          child: CoachView(selected: isSelected,
+            bearing: bearing,
+            status: stale ? 'Last known' : stationary ? 'Stationary' : 'Fresh GPS'),
+        ),
+      ),
+    );
+  }
+
+    return MarkerLayer(markers:busMarkers);
+  }
+  final active = selected==null?null:_find(selected!);
+  markers.add(
+    Marker(
+      point: location,
+      width: 40,
+      height: 40,
+      child: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF2563EB),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Colors.white,
+            width: 4,
+          ),
+        ),
+        child: const Icon(
+          Icons.my_location_rounded,
+          color: Colors.white,
+          size: 18,
+        ),
+      ),
+    ),
+  );
+
+  if (stops) {
+    for (final stop in mappedStops.entries) {
+      markers.add(
+        Marker(
+          point: stop.value,
+          width: 32,
+          height: 32,
+          child: Tooltip(
+            message: stop.key,
+            child: const Icon(
+              Icons.location_on,
+              color: Color(0xFFB45309),
+              size: 27,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  return Card(
+    elevation: 0,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(24),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 6, 7),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'LIVE MAP',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: showRoutes ? 'Hide routes' : 'Show routes',
+                child: IconButton(
+                  onPressed: () {
+                    if (routeData.isEmpty) unawaited(_loadRoutes());
+                    setState(() { showRoutes = !showRoutes; selectedRouteId = null; });
+                  },
+                  icon: AnimatedSwitcher(duration: motionTime(context), child: Icon(showRoutes ? Icons.alt_route : Icons.route_outlined, key: ValueKey(showRoutes))),
+                ),
+              ),
+              Tooltip(
+                message: stops ? 'Hide stops' : 'Show stops',
+                child: IconButton(
+                  onPressed: () => setState(() => stops = !stops),
+                  icon: Icon(
+                    stops
+                        ? Icons.visibility
+                        : Icons.location_on_outlined,
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: 'Use my location',
+                child: IconButton(
+                  onPressed: _location,
+                  icon: const Icon(Icons.my_location),
+                ),
+              ),
+              Tooltip(
+                message: movePin ? 'Finish choosing location' : 'Move location pin',
+                child: IconButton(
+                  onPressed: () => setState(() => movePin = !movePin),
+                  icon: Icon(
+                    movePin
+                        ? Icons.pin_drop
+                        : Icons.edit_location_alt,
+                  ),
+                ),
+              ),
+              if (trail.isNotEmpty)
+                Tooltip(
+                  message: 'Clear trail',
+                  child: IconButton(
+                    onPressed: () => setState(() => trail = []),
+                    icon: const Icon(Icons.clear),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (movePin)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Tap the map to choose a new location',
+              style: TextStyle(
+                fontSize: 12,
+                color: Color(0xFF6B7280),
+              ),
+            ),
+          ),
+        SizedBox(
+          height: 340,
+          child: TransitMapView(map: FlutterMap(
+            mapController: map,
+            options: MapOptions(
+              initialCenter: location,
+              initialZoom: 12.5,
+              onTap: _tap,
+            ),
+            children: [
+              TileLayer(
+                urlTemplate:
+                    'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName:
+                    'com.example.noida_bus_tracker',
+              ),
+              if (showRoutes && routeData.isNotEmpty)
+                PolylineLayer(
+                  polylines: [
+                    for (final route in routeData)
+                      if (selectedRouteId == null || selectedRouteId == route['id'])
+                        for (final path in (route['paths'] as List).cast<List<LatLng>>())
+                          Polyline(points: path, strokeWidth: route['id']=='R1'?6:3.5, color: RouteCatalogue.color(route)),
+                  ],
+                ),
+              if (trail.length > 1)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: trail,
+                      strokeWidth: 5,
+                    ),
+                  ],
+                ),
+              TweenAnimationBuilder<double>(
+                key: ValueKey(refreshed),
+                tween: Tween(begin:MediaQuery.disableAnimationsOf(context)?1.0:0.0,end:1.0),
+                duration:motionTime(context,950),curve:Curves.easeInOutCubic,
+                builder:(_,value,child)=>animatedBuses(value),
+              ),
+              MarkerLayer(
+                markers: markers,
+              ),
+            ],
+          )),
+        ),
+        AnimatedSize(duration:motionTime(context),alignment:Alignment.topCenter,
+          child: active==null ? const SizedBox.shrink() : ListTile(
+            tileColor:Theme.of(context).colorScheme.secondaryContainer,
+            leading:const Icon(Icons.directions_bus_rounded),
+            title:Text(selected!,style:const TextStyle(fontWeight:FontWeight.bold)),
+            subtitle:Text(active['likely_towards']?.toString().isNotEmpty==true
+              ? "Estimated direction · ${active['likely_towards']}" : "Direction unavailable"),
+            trailing:IconButton(tooltip:'Clear selection',onPressed:_clearBusSelection,icon:const Icon(Icons.close)),
+          )),
+
+      ],
+    ),
+  );
+}
+
+ Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Adaptive refresh';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
+ Widget _card(dynamic b){
+  final id=b['bus_id'].toString();
+  final speed=double.tryParse(b['speed'].toString());
+  final dist=double.tryParse(b['distance_km'].toString());
+  final dir=b['likely_towards'];
+  final lastStop=(b['last_passed_stop']??b['last_stop'])?.toString();
+  final nextStop=(b['likely_next_stop']??b['likely_towards'])?.toString();
+  final destination=(b['likely_destination']??'').toString();
+  final etaLabel=b['enrichment_status']=='pending'?'Route and ML estimates updating…':(b['eta_label']??'').toString();
+  final forecast=b['forecast_3m'];
+  final speedFixCount=b['speed_history'] is List?(b['speed_history'] as List).where((p)=>p is Map && p['time'] is num && (p['time'] as num)*1000>=DateTime.now().subtract(const Duration(minutes:30)).millisecondsSinceEpoch).length:0;
+  final etaMin=int.tryParse(b['eta_min']?.toString()??'');
+  final etaMax=int.tryParse(b['eta_max']?.toString()??'');
+  final positionConfidence=(b['confidence_label']??b['position_confidence']??b['gps_confidence']??'').toString();
+  final nearbyPlace=(b['nearby_place']??b['location_label']??'').toString();
+  final gpsAge=parseGpsAge(b['gps_age_seconds']) ?? parseGpsAge(b['fix_age_seconds']);
+  final gpsFreshness=(b['gps_freshness']??'').toString().toLowerCase();
+  final stale=b['data_stale']==true||b['is_stale']==true||gpsFreshness=='stale'||gpsFreshness=='unknown'||(gpsAge!=null&&gpsAge>120);
+  final route=_routeForBus(b);
+  final moved=_movedLastMinutes(id);
+  final status=(b['movement_status']??b['vehicle_status']??'unknown').toString().toLowerCase();
+  final isMoving=!stale&&status=='moving'&&((speed??0)>=3);
+  final isSelected=selected==id;
+
+  return Card(
+    elevation:isSelected?4:0,
+    margin:const EdgeInsets.only(top:10),
+    shape:RoundedRectangleBorder(
+      borderRadius:BorderRadius.circular(20),
+      side:BorderSide(
+        color:isSelected?Theme.of(context).colorScheme.primary:Theme.of(context).dividerColor,
+        width:isSelected?1.5:1,
+      ),
+    ),
+    child:InkWell(
+      borderRadius:BorderRadius.circular(20),
+      onTap:()=>_center(b,true),
+      child:Padding(
+        padding:const EdgeInsets.all(15),
+        child:Column(
+          crossAxisAlignment:CrossAxisAlignment.start,
+          children:[
+            Row(
+              children:[
+                Container(
+                  width:50,
+                  height:50,
+                  decoration:BoxDecoration(
+                    color:Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius:BorderRadius.circular(15),
+                  ),
+                  child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS')),
+                ),
+                const SizedBox(width:12),
+                Expanded(
+                  child:Column(
+                    crossAxisAlignment:CrossAxisAlignment.start,
+                    children:[
+                      Row(
+                        children:[
+                          Flexible(
+                            child:Text(
+                              id,
+                              maxLines:1,
+                              overflow:TextOverflow.ellipsis,
+                              style:const TextStyle(fontSize:16,fontWeight:FontWeight.w800),
+                            ),
+                          ),
+                          if(route!=null) ...[
+                            const SizedBox(width:8),
+                            Container(
+                              padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
+                              decoration:BoxDecoration(
+                                color:const Color(0xFF111827),
+                                borderRadius:BorderRadius.circular(7),
+                              ),
+                              child:Text(
+                                route,
+                                style:const TextStyle(
+                                  color:Colors.white,
+                                  fontSize:10,
+                                  fontWeight:FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height:4),
+                      Wrap(
+                        spacing:10,
+                        runSpacing:3,
+                        children:[
+                          if(dist!=null)Text(
+                            dist.toStringAsFixed(2)+' km',
+                            style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),
+                          ),
+                          if(speed!=null)Text(
+                            speed.toStringAsFixed(0)+' km/h',
+                            style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),
+                          ),
+                          Text(
+                            stale
+                                ? 'Last known GPS'
+                                : isMoving
+                                    ? 'Live GPS'
+                                    : status=='stationary'
+                                        ? 'Stationary'
+                                        : 'Not moving',
+                            style:TextStyle(fontSize:12,color:stale?const Color(0xFFB45309):const Color(0xFF6B7280),fontWeight:FontWeight.w700),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed:()=>_fav(id),
+                  tooltip: favs.contains(id) ? 'Remove favourite' : 'Add favourite',
+                  icon:AnimatedSwitcher(duration:motionTime(context, 200),
+                    transitionBuilder:(child, animation)=>ScaleTransition(scale:animation, child:child),
+                    child:Icon(
+                    favs.contains(id)?Icons.star:Icons.star_border,
+                    key:ValueKey(favs.contains(id)),
+                    color:favs.contains(id)?const Color(0xFFB45309):null,
+                  )),
+                ),
+              ],
+            ),
+            Padding(
+              padding:const EdgeInsets.only(top:10),
+              child:Row(
+                children:[
+                  Icon(
+                    isMoving?Icons.navigation_rounded:Icons.pause_circle_outline_rounded,
+                    size:20,
+                  ),
+                  const SizedBox(width:7),
+                  Expanded(
+                    child:Text(
+                      isMoving
+                          ? 'Moving towards '+((dir is String&&dir.isNotEmpty)?dir:'destination')
+                          : status=='stationary'
+                              ? 'Stationary'
+                              : 'Not moving',
+                      style:const TextStyle(fontWeight:FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if ((lastStop != null && lastStop.isNotEmpty) || (nextStop != null && nextStop.isNotEmpty) || destination.isNotEmpty || etaLabel.isNotEmpty || positionConfidence.isNotEmpty || nearbyPlace.isNotEmpty || gpsAge != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Theme.of(context).dividerColor),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (lastStop != null && lastStop.isNotEmpty)
+                      Text('Previous route location · $lastStop', style: const TextStyle(fontSize: 12)),
+                    if (nextStop != null && nextStop.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text('Upcoming route location · $nextStop', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    if (destination.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text('Likely destination · $destination', style: const TextStyle(fontSize: 12)),
+                      ),
+                    if (nearbyPlace.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(nearbyPlace, style: const TextStyle(fontSize: 12)),
+                      ),
+                    if (gpsAge != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(
+                          '${stale ? 'GPS delayed · last updated' : 'GPS last updated'} ${formatGpsAge(gpsAge)}',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700,
+                            color: gpsAgeColor(gpsAge, Theme.of(context).brightness)),
+                        ),
+                      ),
+                    if (positionConfidence.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text('Position confidence · $positionConfidence', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                      ),
+                    if (etaMin != null && etaMax != null && etaMax >= etaMin && b['eta_status'] == 'estimated')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text('ETA range · $etaMin–$etaMax min', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    if (!stale && b['forecast_3m_available']==true && forecast is Map && forecast['latitude'] is num && forecast['longitude'] is num)
+                      Padding(padding: const EdgeInsets.only(top:5), child: Text('Estimated 3-min position · ${(forecast['latitude'] as num).toStringAsFixed(5)}, ${(forecast['longitude'] as num).toStringAsFixed(5)}', style: const TextStyle(fontSize:12))),
+                    if (isSelected) ...[const SizedBox(height:9), SpeedHistoryChart(samples:b['speed_history'],serverTime:b['history_server_time'],currentSpeed:b['speed'],currentValid:b['speed_valid']!=false && b['vehicle_status']!='no_signal')] else Text('Speed history · $speedFixCount GPS fixes in last 30 min', style: const TextStyle(fontSize:12)),
+                    if (etaLabel.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: Text(etaLabel, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height:10),
+            Container(
+              width:double.infinity,
+              padding:const EdgeInsets.symmetric(horizontal:11,vertical:10),
+              decoration:BoxDecoration(
+                color:Theme.of(context).colorScheme.surfaceContainerHighest.withOpacity(.55),
+                borderRadius:BorderRadius.circular(13),
+              ),
+              child:Row(
+                children:[
+                  const Icon(Icons.route_rounded,size:18,color:Color(0xFF5845AA)),
+                  const SizedBox(width:8),
+                  Expanded(
+                    child:Text(
+                      'Moved '+moved.toStringAsFixed(2)+' km in the last 5 min',
+                      style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height:9),
+            Wrap(
+              spacing:6,
+              runSpacing:6,
+              crossAxisAlignment:WrapCrossAlignment.center,
+              children:[
+                _chip(followed==id&&following?'Following':'Track bus',Icons.center_focus_strong,()=>_follow(b)),
+                _chip('Share',Icons.share_outlined,()=>_share(b)),
+                PopupMenuButton<String>(
+                  tooltip:'More bus actions',
+                  onSelected:(value){
+                    if(value=='eta')_eta(b);
+                    if(value=='trail')_trail(b);
+                    if(value=='play')_play(b);
+                    if(value=='report')_report(b);
+                  },
+                  itemBuilder:(context)=>const [
+                    PopupMenuItem(value:'eta',child:Text('ETA')),
+                    PopupMenuItem(value:'trail',child:Text('View trail')),
+                    PopupMenuItem(value:'play',child:Text('Playback')),
+                    PopupMenuItem(value:'report',child:Text('Report issue')),
+                  ],
+                  child:const Padding(
+                    padding:EdgeInsets.symmetric(horizontal:13,vertical:9),
+                    child:Icon(Icons.more_horiz_rounded,size:20),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+ Widget _chip(String label, IconData icon, VoidCallback onTap) {
+  return ActionChip(
+    avatar: Icon(icon, size: 17),
+    label: Text(
+      label,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+    onPressed: onTap,
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+  );
+}
+
+ Widget _error() {
+  return Card(
+    color: const Color(0xFFFFF7ED),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.warning_amber,
+            color: Color(0xFFB45309),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              error ?? 'Unable to refresh bus data.',
+              style: const TextStyle(
+                color: Color(0xFF92400E),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+ Widget _empty() {
+  return Card(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        children: [
+          Container(width:70,height:70,decoration:BoxDecoration(shape:BoxShape.circle,
+            color:Theme.of(context).colorScheme.secondaryContainer),
+            alignment:Alignment.center,child:Icon(Icons.radar_rounded,size:40,color:Theme.of(context).colorScheme.onSecondaryContainer)),
+          SizedBox(height: 10),
+          Text(
+            refreshed==null?'Choose a search location':'No buses found nearby',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(height: 5),
+          Text(
+            refreshed==null?'Use your location or search for a landmark.':'Try increasing the radius or choosing another location.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Color(0xFF6B7280),
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+}).hasMatch(w)&&!tokens.contains(w)))return .1;
    if(n.contains(q)&&!words.any((w)=>RegExp(r'^\d+$').hasMatch(w)&&!tokens.contains(w)))return .2;
    double cost=0;
    for(final word in words){
