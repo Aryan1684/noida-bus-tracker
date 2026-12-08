@@ -100,6 +100,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  double lastSearchRadius=5;
  LatLng? _lastSuccessfulLocation;
  Map<String,LatLng> previousFixes={};
+ double? gpsAccuracyMetres;
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
@@ -861,7 +862,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     unawaited(_analytics('current_location_used'));
     unawaited(_shareDemandFromFix(position.latitude, position.longitude));
     _actionFeedback('Location found · accuracy about '+position.accuracy.round().toString()+' m',success:true);
-    await _set(LatLng(position.latitude, position.longitude), 'Current location', true);
+    await _set(LatLng(position.latitude, position.longitude), 'Current location', true,accuracy:position.accuracy);
   } on TimeoutException {
     if (mounted) {
       setState(() { locationLabel = 'GPS fix timed out'; error = 'Try again outdoors or check GPS.'; });
@@ -877,7 +878,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 }
 
- Future<void> _set(LatLng p,String label,bool load) async {setState(() { location=p; locationLabel=label; selected=null; error=null; });map.move(p,14.5);if(load){await _load();_auto();}}
+ Future<void> _set(LatLng p,String label,bool load,{double? accuracy}) async {setState(() { location=p; locationLabel=label; selected=null; error=null; gpsAccuracyMetres=accuracy; });map.move(p,14.5);if(load){await _load();_auto();}}
  int get _retrySeconds => math.max(0, ((_retryAt?.difference(DateTime.now()).inMilliseconds ?? 0)/1000).ceil());
  void _backoff([String? retryAfter]) {
   _pollFailures=math.min(5,_pollFailures+1);
@@ -1300,6 +1301,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(movePin){
     _set(p,'Selected map location',true);
     setState(()=>movePin=false);
+    _actionFeedback('Pin moved. Checking nearby buses.',success:true);
     return;
   }
   _clearBusSelection();
@@ -2206,6 +2208,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 userAgentPackageName:
                     'com.example.noida_bus_tracker',
               ),
+              CircleLayer(circles:[
+                CircleMarker(point:location,radius:radius*1000,useRadiusInMeter:true,color:Theme.of(context).colorScheme.primary.withAlpha(12),borderColor:Theme.of(context).colorScheme.primary.withAlpha(120),borderStrokeWidth:1),
+                if(gpsAccuracyMetres!=null && gpsAccuracyMetres!.isFinite && gpsAccuracyMetres!>0) CircleMarker(point:location,radius:gpsAccuracyMetres!,useRadiusInMeter:true,color:Colors.blue.withAlpha(24),borderColor:Colors.blue,borderStrokeWidth:1),
+              ]),
               if (showRoutes && routeData.isNotEmpty)
                 PolylineLayer(
                   polylines: [
