@@ -1170,10 +1170,43 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    .replaceAll(RegExp(r'\b(?:chok|chawk)\b'),'chowk')
    .replaceAll(RegExp(r'\bsec\s*(?=\d)'),'sector ')
    .replaceAll(RegExp(r'\bcentre\b'),'center');
- bool _matchesPlace(String q,String value){
-   final n=_normalizePlace(value);
-   return n.contains(q)||q.split(' ').every((w)=>n.split(' ').any((t)=>t.startsWith(w)));
+ int _editDistance(String a,String b){
+   final d=List.generate(a.length+1,(i)=>List<int>.filled(b.length+1,0));
+   for(var i=0;i<=a.length;i++)d[i][0]=i;
+   for(var j=0;j<=b.length;j++)d[0][j]=j;
+   for(var i=1;i<=a.length;i++){
+     for(var j=1;j<=b.length;j++){
+       var cost=[d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1)].reduce((x,y)=>x<y?x:y);
+       if(i>1&&j>1&&a[i-1]==b[j-2]&&a[i-2]==b[j-1]&&d[i-2][j-2]+1<cost)cost=d[i-2][j-2]+1;
+       d[i][j]=cost;
+     }
+   }
+   return d[a.length][b.length];
  }
+ double _wordScore(String q,String word){
+   if(q==word)return 0;
+   if(RegExp(r'\d').hasMatch(q)||RegExp(r'\d').hasMatch(word))return double.infinity;
+   if(word.startsWith(q))return .1;
+   if(q.length<4||word.length<4)return double.infinity;
+   final max=q.length>=8?2:1;
+   if((q.length-word.length).abs()>max)return double.infinity;
+   final distance=_editDistance(q,word);
+   return distance<=max?distance.toDouble():double.infinity;
+ }
+ double _placeScore(String q,String value){
+   final n=_normalizePlace(value);
+   if(q.isEmpty||n.isEmpty||q.length>120)return double.infinity;
+   if(n==q)return 0;
+   if(n.startsWith(q))return .1;
+   final words=q.split(' '),tokens=n.split(' ');
+   if(n.contains(q)&&!words.any((w)=>RegExp(r'^\d+$').hasMatch(w)&&!tokens.contains(w)))return .2;
+   double cost=0;
+   for(final word in words){
+     cost+=tokens.map((t)=>_wordScore(word,t)).reduce((x,y)=>x<y?x:y);
+   }
+   return cost<=(q.length~/4).clamp(1,3)?cost+.3:double.infinity;
+ }
+ double _bestPlaceScore(String q,List<String> names)=>names.map((n)=>_placeScore(q,n)).reduce((x,y)=>x<y?x:y);
  void _cancelPlaceSearch(){
    searchTimer?.cancel();
    _placeSearchGeneration++;
@@ -1184,20 +1217,26 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    for(final route in routeData){
      final id=route['id'].toString(),name=route['name'].toString();
      final alias=id=='R1'?'Ek Murti':id=='N-R8'?'Y-R26':'';
-     if([id,name,alias].any((n)=>_matchesPlace(q,n)))routes.add({'kind':'route','route_id':id,'name':'$id · $name'});
+     final score=_bestPlaceScore(q,[id,name,alias]);
+     if(score.isFinite)routes.add({'kind':'route','route_id':id,'name':'$id · $name','score':score});
    }
-   routes.sort((a,b)=>(_normalizePlace(b['route_id'].toString())==q?1:0)-(_normalizePlace(a['route_id'].toString())==q?1:0));
+   routes.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
    final places=<Map<String,dynamic>>[];
    for(final entry in mappedStops.entries){
      final name=entry.key;
      final alias=name.contains('Chaar Murti')?'char murti chowk gaur chowk 4 murti':name.contains('Ek Murti')?'ek murti chowk 1 murti':name.contains('Airport Surface')?'Jewar Airport Noida International Airport':name.contains('Botanical Garden')?'Botanical Garden Metro Station':'';
-     if(_matchesPlace(q,name)||_matchesPlace(q,alias))places.add({'kind':'stop','name':name,'latitude':entry.value.latitude,'longitude':entry.value.longitude});
+     final score=_bestPlaceScore(q,[name,alias]);
+     if(score.isFinite)places.add({'kind':'stop','name':name,'latitude':entry.value.latitude,'longitude':entry.value.longitude,'score':score});
    }
    for(final place in searchPlaces){
      final name=place[0].toString();
-     if(_matchesPlace(q,name)&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2]});
+     final score=_placeScore(q,name);
+     if(score.isFinite&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2],'score':score});
    }
-   return [...routes.take(places.isEmpty?7:3),...places].take(7).toList();
+   places.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
+   final result=[...routes.take(places.isEmpty?7:3),...places.take(7-(routes.length<3?routes.length:3))];
+   result.sort((a,b){final rank=(a['score'] as double).floor().compareTo((b['score'] as double).floor());if(rank!=0)return rank;final kind=(b['kind']=='route'?1:0)-(a['kind']=='route'?1:0);return kind!=0?kind:(a['score'] as double).compareTo(b['score'] as double);});
+   return result.take(7).toList();
  }
  void _search(String v) {
    _cancelPlaceSearch();
