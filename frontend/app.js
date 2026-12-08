@@ -23,7 +23,7 @@ let searchTimer = null;
 let searchController = null;
 let currentBuses = [];
 let routeNetwork = null, routeHelpers = null, placeSearchHelpers = null;
-const placeSearchModule = import('./place-search.mjs').then(m=>placeSearchHelpers=m).catch(()=>null);
+const placeSearchModule = import('./place-search.mjs?v=2').then(m=>placeSearchHelpers=m).catch(()=>null);
 let routeMode = "auto", routeLayerKey = null;
 let routeCatalogPromise = null;
 let selectedRouteColor = () => "#E85D26";
