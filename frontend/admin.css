@@ -270,3 +270,17 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 .audience-share i:last-child{background:#27774a;width:0}
 .download-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
 @media(max-width:700px){.download-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Device model activity stays readable on both narrow screens and desktop. */
+.device-model-panel{min-width:0}
+.model-table-wrap{max-width:100%;overflow-x:auto}
+.model-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.45;table-layout:fixed}
+.model-table th,.model-table td{padding:12px 7px;text-align:left;border-bottom:1px solid var(--admin-border);overflow-wrap:anywhere;vertical-align:top}
+.model-table thead th{font-size:11px;color:var(--admin-muted);font-weight:650}
+.model-table th:first-child{width:36%}
+.model-table th:nth-child(2){width:15%}
+.model-table th:nth-child(3){width:18%}
+.model-table td:nth-child(2),.model-table td:nth-child(3){font-weight:750;font-variant-numeric:tabular-nums}
+.model-table tbody th{font-weight:700}
+.model-table small{display:block;font-size:10px;color:var(--admin-muted);font-weight:400;margin-top:3px}
+@media(max-width:600px){.model-table{font-size:11px}.model-table th,.model-table td{padding:9px 4px}.model-table thead th{font-size:10px}}
