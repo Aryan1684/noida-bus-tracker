@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=8">
+<link rel="stylesheet" href="admin.css?v=9">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -28,7 +28,7 @@
 </section>
 
 <section id="dash" hidden>
-  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
@@ -116,6 +116,27 @@
     </table></div>
   </section>
 
+  <section id="audienceSection" class="panel" aria-labelledby="audienceTitle">
+    <div class="panel-head"><div><span class="eyebrow">AUDIENCE</span><h2 id="audienceTitle">Active users</h2></div><span id="audiencePeriod" class="badge">Selected period</span></div>
+    <div class="cards audience-cards">
+      <div><span>Website active users</span><b id="activeWebsiteUsers">—</b><small>Browser + installed PWA</small></div>
+      <div><span>Android active users</span><b id="activeAndroidUsers">—</b><small>Native APK installations</small></div>
+    </div>
+    <div id="audienceShare" class="audience-share" role="img" aria-label="Platform activity unavailable"><i id="audienceWebBar"></i><i id="audienceAndroidBar"></i></div>
+    <p id="audienceNote" role="status">Loading distinct active identifiers…</p>
+  </section>
+
+  <section id="downloadSection" class="panel" aria-labelledby="downloadTitle">
+    <div class="panel-head"><div><span class="eyebrow">ANDROID ACQUISITION</span><h2 id="downloadTitle">APK downloads</h2></div><span id="downloadPeriod" class="badge">Selected period</span></div>
+    <div class="cards download-cards">
+      <div><span>Download clicks · selected period</span><b id="downloadClicks">—</b><small>Every tracked APK-link click</small></div>
+      <div><span>Unique download visitors</span><b id="downloadVisitors">—</b><small>Distinct visitor IDs in the period</small></div>
+      <div><span>Total tracked download clicks</span><b id="downloadTotal">—</b><small>All recorded history</small></div>
+      <div><span>First app opens · all time</span><b id="downloadFirstOpens">—</b><small>Observed installation instances</small></div>
+    </div>
+    <p id="downloadNote" role="status">Download clicks are not confirmed completed downloads or installs.</p>
+  </section>
+
   <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
     <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
     <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
@@ -154,7 +175,7 @@
   <section class="cols">
     <section class="panel">
       <div class="panel-head"><div><span class="eyebrow">PLATFORM</span><h2>Web vs installed app</h2></div></div>
-      <div id="platformTable" class="table"></div>
+      <div id="platformTable" class="table"><p class="muted">Loading platform breakdown…</p></div><p>Android counts use native app identifiers, not duplicate embedded Fleet Map browser identifiers. Installed PWA is shown separately from the APK.</p>
     </section>
     <section class="panel">
       <div class="panel-head"><div><span class="eyebrow">ENGAGEMENT</span><h2>Product actions</h2></div></div>
@@ -280,6 +301,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=28"></script>
+<script src="admin.js?v=29"></script>
 </body>
 </html>
