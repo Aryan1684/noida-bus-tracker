@@ -708,7 +708,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       try {
         final cached=prefs.getString('routeCatalogue');
         if(cached!=null) _useCatalogue(cached);
-      } catch (_) {}
+        else _useCatalogue(await rootBundle.loadString('assets/noida-network.json'));
+      } catch (_) {try{_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));}catch(_) {}}
     }
     final response=await http.get(Uri.parse('https://noidabus.netlify.app/assets/noida-network.json'),
       headers: {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:10));
@@ -1234,9 +1235,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final query=_normalizePlace(v);
    if(query.length<2){setState(()=>suggestions=[]);return;}
    setState((){suggestions=_localSearchResults(query);placeSearching=true;});
-   searchTimer=Timer(const Duration(milliseconds:250),() async {
+   searchTimer=Timer(const Duration(milliseconds:400),() async {
      try{
-       final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:9));
+       final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:13));
        if(!mounted||generation!=_placeSearchGeneration)return;
        if(response.statusCode!=200)return;
        final data=jsonDecode(response.body);
