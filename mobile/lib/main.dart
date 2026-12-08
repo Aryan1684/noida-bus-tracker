@@ -104,12 +104,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_playbackTimer?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
     _wasBackgrounded = true;
+    _playbackTimer?.cancel();_playbackTimer=null;
     refreshTimer?.cancel();
     enrichmentTimer?.cancel();
     return;
@@ -131,6 +132,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     favs = (prefs.getStringList('favs') ?? []).toSet();
     dontShowNotice = prefs.getBool('dont_show_notice') ?? false;
     nearbyAlerts = prefs.getBool('nearby_alerts') ?? false;
+    interactionHaptics = prefs.getBool('interaction_haptics') ?? false;
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
   });
 
@@ -1025,7 +1027,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       error = null;
     });
 
-    if (!auto && !enrichmentOnly) _actionFeedback('GPS check complete · ${next.length} buses found');
+    if (!auto && !enrichmentOnly) _actionFeedback('GPS check complete · ${next.length} buses found',success:true);
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
     if (!enrichmentOnly) _checkNearbyAlert(next);
 
@@ -1287,10 +1289,72 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   _clearBusSelection();
 }
- Future<void> _fav(String id)async{final existed=favs.contains(id);unawaited(_analytics(existed?'favorite_removed':'favorite_added', {'bus_id':id}));final n=Set<String>.from(favs);n.contains(id)?n.remove(id):n.add(id);final p=await SharedPreferences.getInstance();await p.setStringList('favs',n.toList());if(mounted)setState(()=>favs=n);}
- void _follow(dynamic b){final id=b['bus_id'].toString();unawaited(_analytics('bus_follow_toggled', {'bus_id':id, 'following':followed!=id}));setState(() { followed=followed==id?null:id; following=followed!=null; });_center(b,true);}
+ bool _savingFavourite=false;
+ Future<void> _fav(String id,{bool undo=false}) async {
+  if(_savingFavourite)return;
+  _savingFavourite=true;
+  final existed=favs.contains(id);
+  final next=Set<String>.from(favs);
+  existed?next.remove(id):next.add(id);
+  try{
+    final prefs=await SharedPreferences.getInstance();
+    if(!await prefs.setStringList('favs',next.toList()))throw Exception('Could not save');
+    if(!mounted)return;
+    setState(()=>favs=next);
+    unawaited(_analytics(existed?'favorite_removed':'favorite_added',{'bus_id':id}));
+    _actionFeedback(undo?'Favourite change undone.':existed?'Bus removed from favourites.':'Bus saved to favourites.',success:true,
+      action:undo?null:SnackBarAction(label:'Undo',onPressed:(){if(favs.contains(id)!=existed)unawaited(_fav(id,undo:true));}));
+  }catch(_){_actionFeedback('Could not save favourites. Please retry.');}
+  finally{_savingFavourite=false;}
+ }
+ void _follow(dynamic b){if(_playbackBus!=null)_stopPlayback();final id=b['bus_id'].toString();unawaited(_analytics('bus_follow_toggled', {'bus_id':id, 'following':followed!=id}));setState(() { followed=followed==id?null:id; following=followed!=null; });_center(b,true);}
  void _trail(dynamic b){unawaited(_analytics('movement_trail_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Trail needs a few refreshes first.');return;}setState(()=>trail=List<LatLng>.from(p));map.fitCamera(CameraFit.coordinates(coordinates:trail,padding:const EdgeInsets.all(45)));}
- void _play(dynamic b){unawaited(_analytics('playback_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Playback needs a few recorded positions first.');return;}var i=0;Timer.periodic(const Duration(milliseconds:450),(t){if(!mounted||i>=p.length){t.cancel();return;}map.move(p[i++],16);});}
+ Timer? _playbackTimer;
+ List<LatLng> _playbackPoints=[];
+ int _playbackIndex=0;
+ String? _playbackBus;
+ void _stopPlayback(){
+  _playbackTimer?.cancel();_playbackTimer=null;
+  if(mounted)setState((){_playbackBus=null;_playbackPoints=[];_playbackIndex=0;});
+ }
+ void _resumePlayback(){
+  if(_playbackTimer!=null||_playbackPoints.length<2)return;
+  if(_playbackIndex>=_playbackPoints.length-1)_playbackIndex=0;
+  map.move(_playbackPoints[_playbackIndex],16);
+  setState((){
+    _playbackTimer=Timer.periodic(const Duration(milliseconds:450),(timer){
+      if(!mounted||_wasBackgrounded||_playbackIndex>=_playbackPoints.length-1){timer.cancel();_playbackTimer=null;if(mounted)setState((){});return;}
+      setState((){
+        _playbackIndex++;
+        if(_playbackIndex>=_playbackPoints.length-1){timer.cancel();_playbackTimer=null;}
+      });
+      map.move(_playbackPoints[_playbackIndex],16);
+    });
+  });
+ }
+ void _play(dynamic b){
+  final id=b['bus_id'].toString();
+  unawaited(_analytics('playback_opened',{'bus_id':id}));
+  final p=history[id]??[];
+  if(p.length<2){_info('Playback needs at least 2 recorded positions. Available GPS fixes: ${p.length}.');return;}
+  _playbackTimer?.cancel();_playbackTimer=null;
+  setState((){following=false;followed=null;_playbackBus=id;_playbackPoints=List<LatLng>.from(p);_playbackIndex=0;});
+  _resumePlayback();
+ }
+ Widget _playbackControls(){
+  final playing=_playbackTimer!=null,complete=_playbackIndex>=_playbackPoints.length-1;
+  return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    Text('Recorded GPS playback · $_playbackBus',style:const TextStyle(fontWeight:FontWeight.bold)),
+    Semantics(liveRegion:true,child:Text(playing?'Playing recorded fixes':complete?'Playback complete':'Paused')),
+    LinearProgressIndicator(value:_playbackIndex/(_playbackPoints.length-1)),
+    Text('Fix ${_playbackIndex+1} of ${_playbackPoints.length} · Replay time ${(_playbackIndex*.45).toStringAsFixed(1)} s'),
+    Wrap(spacing:8,children:[
+      TextButton(onPressed:(){if(playing){_playbackTimer?.cancel();setState(()=>_playbackTimer=null);}else{_resumePlayback();}},child:Text(playing?'Pause':complete?'Replay':'Resume')),
+      TextButton(onPressed:(){_playbackTimer?.cancel();_playbackTimer=null;setState(()=>_playbackIndex=0);_resumePlayback();},child:const Text('Restart')),
+      TextButton(onPressed:_stopPlayback,child:const Text('Exit playback'))
+    ])
+  ])));
+ }
  void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=(b['likely_next_stop']??b['likely_towards']??'next stop').toString();final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
  Future<void> _share(dynamic b) async {
   final id=b['bus_id'].toString();
@@ -1301,8 +1365,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     _actionFeedback('Tracking link copied to clipboard.');
   }catch(_){if(mounted)_info('Could not copy. Tracking link: '+url);}
  }
- void _actionFeedback(String message, {SnackBarAction? action}) {
+ bool interactionHaptics=false;
+ void _actionFeedback(String message, {SnackBarAction? action, bool success=false}) {
   if(!mounted)return;
+  if(success && interactionHaptics) unawaited(HapticFeedback.selectionClick());
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message),action:action));
  }
  void _report(dynamic b){
@@ -1550,6 +1617,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   var currentDark = widget.dark;
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
+  var hapticsEnabled=interactionHaptics;
   var areaEnabled = shareGpsArea;
 
   showModalBottomSheet<void>(
@@ -1620,6 +1688,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     }
                   },
                 ),
+                SwitchListTile(value:hapticsEnabled,secondary:const Icon(Icons.vibration),title:const Text('Interaction haptics'),subtitle:const Text('Optional light vibration for successful manual actions'),onChanged:(value) async {
+                  final prefs=await SharedPreferences.getInstance();
+                  if(!await prefs.setBool('interaction_haptics',value)||!mounted)return;
+                  if(sheetContext.mounted)setSheetState(()=>hapticsEnabled=value);
+                  setState(()=>interactionHaptics=value);
+                  _actionFeedback('Haptic preference saved.');
+                }),
                 ListTile(
                   leading: const Icon(Icons.feedback_outlined),
                   title: const Text('Feedback & suggestions'),
@@ -1769,6 +1844,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               Expanded(flex: 2, child: _locationCard()),
             ]),
             const SizedBox(height: 14),
+            if(_playbackBus!=null) _playbackControls(),
             _header(),
             if(followed!=null && following) ListTile(leading:const Icon(Icons.gps_fixed),title:Text('Following $followed'),subtitle:const Text('Map follows available GPS updates'),trailing:TextButton(onPressed:()=>setState((){followed=null;following=false;}),child:const Text('Stop'))),
             if (error != null) _error(),
@@ -2484,6 +2560,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               fontSize: 13,
             ),
           ),
+          if(refreshed!=null && radius<10) TextButton(onPressed:(){setState(()=>radius=radius<3?3:radius<5?5:10);unawaited(_load());},child:const Text('Search a wider radius')),
         ],
       ),
     ),
