@@ -683,6 +683,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=57").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=60").catch(() => {});
 }
 init();
