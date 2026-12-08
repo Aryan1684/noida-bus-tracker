@@ -20,4 +20,17 @@ void main() {
     await tester.tap(find.text('Close app'));
     expect(closes,1);
   });
+  testWidgets('required update handoff prevents repeat clicks and shows instructions', (tester) async {
+    var updates=0;
+    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.0',
+      pending:true,message:'Opening download…',onUpdate:()=>updates++,onClose:(){})));
+    expect(find.text('Opening download…'),findsOneWidget);
+    await tester.tap(find.text('Opening…'),warnIfMissed:false);
+    expect(updates,0);
+    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.0',
+      message:'Download opened in browser.',onUpdate:()=>updates++,onClose:(){})));
+    await tester.tap(find.text('Update now'));
+    expect(updates,1);
+    expect(find.text('Download opened in browser.'),findsOneWidget);
+  });
 }
