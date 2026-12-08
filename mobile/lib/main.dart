@@ -721,13 +721,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } catch (_) {}
  }
 
+ bool _openingFleet=false;
  Future<void> _openFleet() async {
+  if(_openingFleet)return;
+  _openingFleet=true;
+  _actionFeedback('Opening Fleet Map…');
   unawaited(_analytics('fleet_map_opened'));
   try {
     await const MethodChannel('noidabus/fleet').invokeMethod<void>('open');
-  } on PlatformException {
+  } catch (_) {
     if (mounted) _info('The fleet map could not open. Please try again.');
-  }
+  } finally { _openingFleet=false; }
  }
 
  Future<void> _openRoutes() async {
@@ -1021,6 +1025,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       error = null;
     });
 
+    if (!auto && !enrichmentOnly) _actionFeedback('GPS check complete · ${next.length} buses found');
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
     if (!enrichmentOnly) _checkNearbyAlert(next);
 
@@ -1165,6 +1170,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
 }
  bool placeSearching=false;
+ String? placeSearchError;
+ bool placeSearchFinished=false;
  int _placeSearchGeneration=0;
  String _normalizePlace(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
    .replaceAll(RegExp(r'\b(?:chaar|char|4)\s*murti\b'),'char murti')
@@ -1213,6 +1220,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    searchTimer?.cancel();
    _placeSearchGeneration++;
    placeSearching=false;
+   placeSearchError=null;
+   placeSearchFinished=false;
  }
  List<Map<String,dynamic>> _localSearchResults(String q){
    final places=<Map<String,dynamic>>[];
@@ -1240,7 +1249,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      try{
        final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:13));
        if(!mounted||generation!=_placeSearchGeneration)return;
-       if(response.statusCode!=200)return;
+       if(response.statusCode!=200)throw _TrackingFailure('Online place search is temporarily unavailable.');
        final data=jsonDecode(response.body);
        final local=_localSearchResults(query);
        final names=local.map((item)=>_normalizePlace(item['name'].toString())).toSet();
@@ -1251,9 +1260,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
          if(item['kind']=='route'||name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
          merged.add(item);
        }
-       setState(()=>suggestions=merged.take(9).toList());
+       setState((){suggestions=merged.take(9).toList();placeSearchFinished=true;});
      }catch(_){
-       if(mounted&&generation==_placeSearchGeneration)setState(()=>suggestions=_localSearchResults(query));
+       if(mounted&&generation==_placeSearchGeneration)setState((){suggestions=_localSearchResults(query);placeSearchError='Online search unavailable. Local matches are still available if found.';});
      }finally{
        if(mounted&&generation==_placeSearchGeneration)setState(()=>placeSearching=false);
      }
@@ -1283,40 +1292,63 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _trail(dynamic b){unawaited(_analytics('movement_trail_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Trail needs a few refreshes first.');return;}setState(()=>trail=List<LatLng>.from(p));map.fitCamera(CameraFit.coordinates(coordinates:trail,padding:const EdgeInsets.all(45)));}
  void _play(dynamic b){unawaited(_analytics('playback_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Playback needs a few recorded positions first.');return;}var i=0;Timer.periodic(const Duration(milliseconds:450),(t){if(!mounted||i>=p.length){t.cancel();return;}map.move(p[i++],16);});}
  void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=(b['likely_next_stop']??b['likely_towards']??'next stop').toString();final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
- void _share(dynamic b){unawaited(_analytics('bus_shared', {'bus_id': b['bus_id'].toString()}));Clipboard.setData(ClipboardData(text:'Noida Bus Tracker · Bus '+b['bus_id'].toString()));_info('Bus ID copied to clipboard.');}
+ Future<void> _share(dynamic b) async {
+  final id=b['bus_id'].toString();
+  final url=Uri.https('noidabus.netlify.app','/',{'bus':id}).toString();
+  try{
+    await Clipboard.setData(ClipboardData(text:url));
+    unawaited(_analytics('bus_shared', {'bus_id':id}));
+    _actionFeedback('Tracking link copied to clipboard.');
+  }catch(_){if(mounted)_info('Could not copy. Tracking link: '+url);}
+ }
+ void _actionFeedback(String message, {SnackBarAction? action}) {
+  if(!mounted)return;
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(message),action:action));
+ }
  void _report(dynamic b){
   unawaited(_analytics('report_opened', {'bus_id':b['bus_id'].toString()}));
-  showModalBottomSheet<void> (
+  String? issue;
+  String? failure;
+  bool sending=false, sent=false;
+  showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
-    builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: Text('Report ${b['bus_id']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text('Your selected issue and bus ID will be sent to the project team.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-          ),
-          ...['Not moving', 'Wrong location', 'Already passed', 'Crowded'].map((issue) => ListTile(
-            title: Text(issue),
-            leading: const Icon(Icons.flag_outlined),
-            onTap: () {
-              Navigator.pop(c);
-              unawaited(_submitBusReport(b, issue));
-            },
-          )),
-        ],
-      ),
-    ),
+    isDismissible: false,
+    enableDrag: false,
+    isScrollControlled:true,
+    builder: (c) => StatefulBuilder(builder:(sheetContext,setSheetState)=>PopScope(
+      canPop: !sending,
+      child: SafeArea(child: SingleChildScrollView(child: Padding(
+        padding:const EdgeInsets.all(16),
+        child:Column(mainAxisSize:MainAxisSize.min, crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Text('Report ${b['bus_id']}',style:const TextStyle(fontSize:20,fontWeight:FontWeight.w800)),
+          const Text('Your selected issue and bus ID will be sent to the project team.'),
+          if(!sent) for(final option in ['Not moving','Wrong location','Already passed','Crowded'])
+            ListTile(leading:Icon(issue==option?Icons.radio_button_checked:Icons.radio_button_unchecked),
+              title:Text(option), enabled:!sending, selected:issue==option,
+              onTap:()=>setSheetState((){issue=option;failure=null;})),
+          if(sending) const Semantics(liveRegion:true,child:ListTile(leading:CircularProgressIndicator(),title:Text('Submitting report…'))),
+          if(failure!=null) Semantics(liveRegion:true,child:Text(failure!)),
+          if(sent) const Semantics(liveRegion:true,child:ListTile(leading:Icon(Icons.check_circle_outline),title:Text('Report received. Thank you.'))),
+          if(!sent) FilledButton(
+            onPressed:sending||issue==null?null:() async {
+              final chosen=issue!;
+              setSheetState((){sending=true;failure=null;});
+              try{
+                await _submitBusReport(b,chosen);
+                if(sheetContext.mounted)setSheetState((){sending=false;sent=true;});
+              }catch(_){
+                if(sheetContext.mounted)setSheetState((){sending=false;failure='Could not send report. Your selection is retained; retry when connected.';});
+              }
+            },child:Text(sending?'Sending…':failure!=null?'Retry report':'Submit report')),
+          TextButton(onPressed:sending?null:()=>Navigator.pop(c),child:Text(sent?'Done':'Cancel'))
+        ]),
+      ))),
+    )),
   );
  }
 
  Future<void> _submitBusReport(dynamic bus, String issue) async {
-  try {
     final response = await http.post(
       Uri.parse(api + '/api/report'),
       headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
@@ -1331,13 +1363,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     ).timeout(const Duration(seconds: 12));
     final data = jsonDecode(response.body);
     if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
-      throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Report submission failed');
+      throw Exception('Report submission failed');
     }
-    await _analytics('report_submitted', {'bus_id': bus['bus_id'].toString(), 'report_type': issue});
-    if (mounted) _info('Report submitted. Thanks for helping improve bus data.');
-  } catch (_) {
-    if (mounted) _info('The report could not be sent right now. Please try again when the backend is available.');
-  }
+    unawaited(_analytics('report_submitted', {'bus_id': bus['bus_id'].toString(), 'report_type': issue}));
  }
  void _info(String s){if(!mounted)return;showDialog(context:context,builder:(c)=>AlertDialog(title:const Text('Noida Bus Tracker'),content:Text(s),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('OK'))]));}
  void _openFavourites() {
@@ -1358,11 +1386,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          if (favouriteBuses.isEmpty)
+          if (favs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('No favourite buses nearby.'),
+              child: Text('No saved buses yet.'),
             ),
+          for(final id in favs.where((id)=>!favouriteBuses.any((b)=>b['bus_id'].toString()==id))) ListTile(leading:const Icon(Icons.bookmark_outline),title:Text(id),subtitle:const Text('Outside current search or GPS unavailable')),
           ...favouriteBuses.map(
             (b) => ListTile(
               leading: const Icon(Icons.directions_bus_outlined),
@@ -1499,11 +1528,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
                   throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
                 }
-                await _analytics('feedback_submitted', {'feedback_type': type, 'rating': rating});
+                unawaited(_analytics('feedback_submitted', {'feedback_type': type, 'rating': rating}));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) _info('Feedback sent. Thank you for helping improve the tracker.');
+                if (mounted) _actionFeedback('Feedback sent. Thank you for helping improve the tracker.');
               } catch (_) {
-                setDialogState(() { sending = false; status = 'Could not send feedback. Try again later.'; });
+                if(dialogContext.mounted) setDialogState(() { sending = false; status = 'Could not send feedback. Your message is retained; try again.'; });
               }
             },
             child: Text(sending ? 'Sending…' : 'Send feedback'),
@@ -1720,7 +1749,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: RefreshIndicator.noSpinner(
+    body: RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -1741,6 +1770,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ]),
             const SizedBox(height: 14),
             _header(),
+            if(followed!=null && following) ListTile(leading:const Icon(Icons.gps_fixed),title:Text('Following $followed'),subtitle:const Text('Map follows available GPS updates'),trailing:TextButton(onPressed:()=>setState((){followed=null;following=false;}),child:const Text('Stop'))),
             if (error != null) _error(),
             if (loading && buses.isEmpty)
               const Padding(padding: EdgeInsets.all(20), child: Center(child: TransitLoader(label: 'Finding live electric buses…'))),
@@ -1891,7 +1921,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')), if(placeSearchError!=null) ListTile(leading:const Icon(Icons.cloud_off_outlined),title:Text(placeSearchError!),trailing:TextButton(onPressed:()=>_search(search.text),child:const Text('Retry'))), if(placeSearchFinished && suggestions.isEmpty && !placeSearching) const ListTile(leading:Icon(Icons.search_off),title:Text('No matching place found'),subtitle:Text('Try a nearby stop, sector or a shorter name.')) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
