@@ -556,6 +556,14 @@
         }, 500);
     }
 
+    function renderReceipt(node,data) {
+        if (!/^[a-f0-9]{32}$/.test(data?.reference || "")) return;
+        const p=document.createElement("p");p.textContent="Receipt: "+data.reference;p.style.overflowWrap="anywhere";node.append(p);
+        if(data.tracking_available===true){
+            const a=document.createElement("a");a.href="reports.html";a.textContent="Track this receipt on the community page";node.append(a);
+        }else{const note=document.createElement("p");note.textContent="Online tracking is currently unavailable.";node.append(note);}
+    }
+
     function report(bus) {
         if (document.querySelector(".report-modal")) return;
         var modal = document.createElement("div");
@@ -625,18 +633,18 @@
                     if (!response.ok || !data.success) throw new Error(data.detail || "failed");
                     return data;
                 });
-            }).then(function () {
-                if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
-                    window.noidaBusAnalytics.track("report_submitted", {
+            }).then(function (data) {
+                try { window.noidaBusAnalytics?.track?.("report_submitted", {
                         bus_id: String(bus.bus_id || ""),
                         report_type: String(type.value || "")
-                    });
-                }
+                    }); } catch (_) {}
                 status.textContent = "✓ Report received. Thank you for improving the tracker.";
+                renderReceipt(status,data);
                 form.reset();
                 occupancyField.classList.add("hidden");
                 occupancy.required = false;
-                setTimeout(remove, 900);
+                form.querySelectorAll("input,select,textarea").forEach(element=>element.disabled=true);
+                if(submitBtn){submitBtn.type="button";submitBtn.textContent="Done";submitBtn.disabled=false;submitBtn.onclick=remove;submitBtn.focus();}
             }).catch(function () {
                 status.classList.add("report-status-error");
                 status.textContent = "Could not submit the report. Your selection is retained; try again.";
@@ -707,13 +715,11 @@
                     if (!response.ok || !data.success) throw new Error(data.detail || "failed");
                     return data;
                 });
-            }).then(function () {
-                if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
-                    window.noidaBusAnalytics.track("feedback_submitted", {
+            }).then(function (data) {
+                try { window.noidaBusAnalytics?.track?.("feedback_submitted", {
                         rating: String(rating.value || ""),
                         feedback_type: String(type.value || "")
-                    });
-                }
+                    }); } catch (_) {}
                 form.reset();
                 modal.querySelector(".report-modal-card").innerHTML =
                     "<div class='feedback-result' role='status' aria-live='polite'>" +
@@ -724,6 +730,7 @@
                         "<div class='feedback-result-note'>Submission confirmed by our feedback service.</div>" +
                         "<button type='button' class='feedback-result-done'>Done</button>" +
                     "</div>";
+                renderReceipt(modal.querySelector(".feedback-result-note"),data);
                 var doneButton = modal.querySelector(".feedback-result-done");
                 if (doneButton) {
                     doneButton.addEventListener("click", function () {
