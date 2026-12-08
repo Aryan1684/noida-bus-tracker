@@ -56,11 +56,11 @@ function icon(id) {
     svg.append(use);
     return svg;
 }
-function notice(text) {
+function notice(text, persistent = false) {
     clearTimeout(noticeTimer);
     $("mapNotice").textContent = text;
     $("mapNotice").hidden = false;
-    noticeTimer = setTimeout(() => {
+    if (!persistent) noticeTimer = setTimeout(() => {
         $("mapNotice").hidden = true;
     }, 6500);
 }
@@ -166,6 +166,13 @@ function accept(fix) {
         return;
     }
     e.fix = fix;
+    if (e.el && previous.time && fix.time > previous.time && stateOf(fix) !== "Last known" && !reduced.matches && !document.hidden) {
+        e.el.classList.remove("new-gps-fix");
+        void e.el.offsetWidth;
+        e.el.classList.add("new-gps-fix");
+        clearTimeout(e.pulseTimer);
+        e.pulseTimer=setTimeout(()=>e.el?.classList.remove("new-gps-fix"),650);
+    }
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
@@ -545,7 +552,7 @@ function locate() {
     locating = true;
     button.disabled = true;
     button.setAttribute("aria-busy", "true");
-    notice("Finding your location…");
+    notice("Finding your location…", true);
     function finishLocate() { locating = false; button.disabled = false; button.removeAttribute("aria-busy"); }
     try { navigator.geolocation.getCurrentPosition(
         (pos) => {
