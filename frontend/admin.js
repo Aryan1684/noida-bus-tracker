@@ -75,10 +75,9 @@ function platformTable(items) {
         ios: "iOS app",
         unknown: "Unclassified source"
     };
-    const rows = (items || []).filter(x =>
-        ["web", "installed_app", "android", "ios", "unknown"].includes(x.name) &&
-        (Number(x.events) > 0 || Number(x.visitors) > 0)
-    );
+    if (!Array.isArray(items)) { emptyState(box, "Platform data unavailable."); return; }
+    const rows = ["web", "installed_app", "android"].map(name=>items.find(x=>x.name===name)||{name,visitors:0,sessions:0,events:0,views:0,selections:0,visitor_share:0});
+    rows.push(...items.filter(x=>["ios","unknown"].includes(x.name) && (Number(x.events)>0 || Number(x.visitors)>0)));
     if (!rows.length) {
         emptyState(box, "No platform data yet. New visits will appear here.");
         return;
@@ -91,6 +90,35 @@ function platformTable(items) {
             "<div><b>" + (x.visitors || 0) + "</b><span> visitors</span><small>" +
             Math.round((Number(x.visitor_share) || 0) * 100) + "% of platform visitor counts</small></div></div>";
     });
+}
+
+function renderAudienceDownloads(data, period, mobile) {
+    const set=(id,value)=>{ document.getElementById(id).textContent=Number.isFinite(value)?value.toLocaleString("en-IN"):"—"; };
+    document.getElementById("audiencePeriod").textContent=period||"Selected period";
+    document.getElementById("downloadPeriod").textContent=period||"Selected period";
+    set("activeWebsiteUsers",data?.website_active);
+    set("activeAndroidUsers",data?.android_active);
+    set("downloadClicks",data?.apk_download_clicks);
+    set("downloadVisitors",data?.unique_download_visitors);
+    set("downloadTotal",data?.apk_download_clicks_all_time);
+    set("downloadFirstOpens",mobile?.tracked_first_opens_all_time);
+    const total=(data?.website_active||0)+(data?.android_active||0);
+    const web=total?Math.round(data.website_active/total*100):0;
+    const app=total?100-web:0;
+    document.getElementById("audienceWebBar").style.width=web+"%";
+    document.getElementById("audienceAndroidBar").style.width=app+"%";
+    document.getElementById("audienceShare").setAttribute("aria-label",total?"Website "+web+"%, Android "+app+"% of platform identifiers":"No measured activity or data unavailable");
+    document.getElementById("audienceNote").textContent=data?
+        (total?"Website "+web+"% · Android "+app+"% · ":"No active users recorded in this period. ")+"Distinct IDs with recorded activity; not people currently online. The same person may use both platforms."
+        :"Active-user breakdown unavailable; backend update or refresh required.";
+    let since="";
+    if(data?.first_download_event_at) {
+        const date=new Date(data.first_download_event_at);
+        if(!Number.isNaN(date.getTime())) since=" First recorded click: "+date.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+".";
+    }
+    document.getElementById("downloadNote").textContent=data?
+        "Counts website APK-link clicks captured by analytics, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
+        :"Download tracking data unavailable; backend update or refresh required. Earlier untracked downloads cannot be recovered.";
 }
 
 function dailyChart(items) {
@@ -163,6 +191,10 @@ function renderSelectedDemand() {
 }
 function demandMap(cells, mode = "legacy") {
     const summary = document.getElementById("heatmapSummary");
+    if (typeof L === "undefined" || !globalThis.NoidaMapProvider) {
+        if (summary) summary.textContent = "Map unavailable; usage counts are unaffected.";
+        return;
+    }
     if (!map) {
         map = L.map("map").setView([28.5355, 77.3910], 11);
         globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", {
@@ -235,6 +267,10 @@ function renderMobileInstallMap(cells) {
     const box = document.getElementById("mobileInstallMap");
     const summary = document.getElementById("mobileInstallMapSummary");
     if (!box) return;
+    if (typeof L === "undefined") {
+        if (summary) summary.textContent = "Map unavailable; installation counts are unaffected.";
+        return;
+    }
     if (!mobileInstallMapInstance) {
         mobileInstallMapInstance = L.map(box).setView([28.5355, 77.3910], 10);
         L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -518,6 +554,7 @@ async function load() {
     warningBox.hidden = true;
     fleetError.hidden = true;
     const started = Date.now();
+    let audienceRendered = false;
     refreshButton.disabled = true;
     refreshButton.textContent = "Loading…";
 
@@ -535,6 +572,9 @@ async function load() {
             if (results[0].status === "rejected") throw results[0].reason;
             const analytics = results[0].value;
             renderDailyUsers(analytics.daily_platform_usage);
+            platformTable(analytics.platforms);
+            renderAudienceDownloads(analytics.audience_downloads, analytics.period_label, results[2].status==="fulfilled"?results[2].value:null);
+            audienceRendered = true;
 
             document.getElementById("uniqueVisitors").textContent = analytics.unique_visitors ?? "0";
             document.getElementById("sessions").textContent = analytics.unique_sessions ?? "0";
@@ -641,7 +681,11 @@ async function load() {
                 document.getElementById("fleetUpdated").textContent = "Unavailable";
             }
         } catch (error) {
-            renderDailyUsers(null);
+            if (!audienceRendered) {
+                renderDailyUsers(null);
+                platformTable(null);
+                renderAudienceDownloads(null,null,null);
+            }
             errorBox.textContent = error.message || "Analytics failed to load.";
             errorBox.hidden = false;
             if (error.message === "Invalid admin token.") {

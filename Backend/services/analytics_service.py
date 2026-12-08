@@ -44,6 +44,7 @@ ALLOWED_EVENTS = {
     "report_opened",
     "report_submitted",
     "pwa_install",
+    "apk_download_clicked",
 }
 _initialized = False
 _event_queue = queue.Queue(maxsize=1000)
@@ -894,7 +895,7 @@ def _mobile_distribution(rows, field):
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
-        if str(row.get("source") or "").strip().lower() == "android" and row.get("event_name") not in {"location_demand", "search_area_demand"}
+        if str(row.get("source") or "").strip().lower() == "android" and row.get("path") in {"/mobile", "/mobile/fleet"} and row.get("event_name") not in {"location_demand", "search_area_demand"}
     ]
     first_opens = _read_mobile_install_rows()
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}
@@ -1012,6 +1013,56 @@ def _group_mobile_versions(rows):
 
 
 
+def audience_download_summary(days=30, hours=None, now=None):
+    """Count stable platform IDs and tracked APK-link clicks, without reading raw rows."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = now - (timedelta(hours=hours) if hours is not None else timedelta(days=days))
+    _init_db()
+    connection = _connect()
+    marker = "%s" if DATABASE_URL else "?"
+    time_expr = "event_time" if DATABASE_URL else "julianday(event_time)"
+    bound = marker if DATABASE_URL else f"julianday({marker})"
+    start = cutoff if DATABASE_URL else cutoff.isoformat()
+    end = now if DATABASE_URL else now.isoformat()
+    query = f"""
+        SELECT
+            count(DISTINCT CASE WHEN source IN ('web','installed_app')
+                THEN NULLIF(trim(visitor_id),'') END),
+            count(DISTINCT CASE WHEN source = 'android' AND path IN ('/mobile','/mobile/fleet')
+                THEN NULLIF(trim(visitor_id),'') END),
+            count(CASE WHEN event_name = 'apk_download_clicked' THEN 1 END),
+            count(DISTINCT CASE WHEN event_name = 'apk_download_clicked'
+                THEN NULLIF(trim(visitor_id),'') END)
+        FROM analytics_events
+        WHERE {time_expr} >= {bound} AND {time_expr} <= {bound}
+          AND event_name NOT IN ('location_demand','search_area_demand')
+    """
+    history = f"""SELECT count(*), min(event_time) FROM analytics_events
+        WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}"""
+    try:
+        if DATABASE_URL:
+            with connection.cursor() as cursor:
+                cursor.execute(query, (start, end))
+                values = cursor.fetchone()
+                cursor.execute(history, (end,))
+                total, first = cursor.fetchone()
+        else:
+            values = connection.execute(query, (start, end)).fetchone()
+            total, first = connection.execute(history, (end,)).fetchone()
+    finally:
+        connection.close()
+    return {
+        "website_active": int(values[0]),
+        "android_active": int(values[1]),
+        "apk_download_clicks": int(values[2]),
+        "unique_download_visitors": int(values[3]),
+        "apk_download_clicks_all_time": int(total),
+        "first_download_event_at": first.isoformat() if hasattr(first, "isoformat") else first,
+        "as_of": now.isoformat(),
+        "download_measurement": "tracked_link_clicks_not_completed_downloads",
+    }
+
+
 def dashboard(days=30, hours=None):
     rows = _read_rows(days=days, hours=hours)
     demand = demand_cells_by_platform(rows)
@@ -1070,6 +1121,7 @@ def dashboard(days=30, hours=None):
     for source in known_sources:
         platform_rows = [
             row for row in rows if normalized_source(row) == source
+            and (source != "android" or row.get("path") in {"/mobile", "/mobile/fleet"})
         ]
         platform_visitors = set()
         platform_sessions = set()
@@ -1208,6 +1260,7 @@ def dashboard(days=30, hours=None):
             3,
         ) if rows else 0,
         "platforms": platforms,
+        "audience_downloads": audience_download_summary(days=days, hours=hours),
         "event_breakdown": [
             {"event": name, "count": count}
             for name, count in event_counts.most_common()

@@ -7,14 +7,14 @@ const html=fs.readFileSync(new URL('../frontend/index.html',import.meta.url),'ut
 const release={version:'2.1.8',bytes:55210770,sha256:'a'.repeat(64)};
 function setup() {
   const links=[{},{}].map(()=>({removeAttribute(){},href:'',textContent:''}));
-  const statuses=[{},{}],hashes=[{},{}],calls=[];
+  const statuses=[{},{}],hashes=[{},{}],calls=[],events=[],listeners={};
   let next=release,refresh;
   vm.runInNewContext(script,{
-    document:{hidden:false,querySelectorAll:s=>s==='[data-beta-download]'?links:s==='[data-beta-sha]'?hashes:statuses,addEventListener(){}},
-    window:{addEventListener(){}},setInterval:f=>refresh=f,
+    document:{hidden:false,querySelectorAll:s=>s==='[data-beta-download]'?links:s==='[data-beta-sha]'?hashes:statuses,addEventListener:(name,fn)=>listeners[name]=fn},
+    window:{addEventListener(){},noidaBusAnalytics:{track:(name,meta)=>events.push({name,meta})}},setInterval:f=>refresh=f,
     fetch:async(url,options)=>{calls.push({url,options});if(next instanceof Error)throw next;return {ok:true,json:async()=>next};}
   });
-  return {links,statuses,hashes,calls,set:v=>next=v,refresh:()=>refresh()};
+  return {links,statuses,hashes,calls,events,click:ev=>listeners.click(ev),set:v=>next=v,refresh:()=>refresh()};
 }
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 test('both HTML download links work before JS loads',()=>{
@@ -46,3 +46,16 @@ test('stale manifest cannot downgrade active release',async()=>{
 });
 
 test("checksum displayed from manifest, not hardcoded",async()=>{const c=setup();await settle();for(const hash of c.hashes)assert.equal(hash.textContent,release.sha256);c.set(new Error("offline"));c.refresh();await settle();for(const hash of c.hashes)assert.match(hash.textContent,/Last checked/);});
+
+test("download clicks are tracked once without cancelling the direct link",async()=>{
+  const c=setup();await settle();
+  const link={closest:()=>null};
+  c.click({target:{closest:()=>link},defaultPrevented:false});
+  assert.equal(c.events.length,1);
+  assert.equal(c.events[0].name,"apk_download_clicked");
+  assert.equal(c.events[0].meta.app_version,"2.1.8");
+  c.click({target:{closest:()=>null}});
+  c.click({target:{closest:()=>link},defaultPrevented:true});
+  assert.equal(c.events.length,1);
+  assert.match(c.links[0].href,/v=2\.1\.8/);
+});
