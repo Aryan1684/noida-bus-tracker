@@ -1880,3 +1880,5 @@ body.dark .selected-bus-panel.panel-below::after{
 .interaction-feedback{padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);font-size:12px;line-height:1.4;color:var(--text)}
 .interaction-feedback[hidden]{display:none}.interaction-feedback button,[data-expand-radius],.search-empty button{border:1px solid var(--line);background:var(--surface);color:var(--text);padding:7px 10px;border-radius:8px;font:inherit;cursor:pointer}.interaction-feedback button:active,[data-expand-radius]:active{transform:scale(.98)}
 @media(prefers-reduced-motion:reduce){.interaction-feedback button:active,[data-expand-radius]:active{transform:none}}
+
+@media(prefers-reduced-motion:no-preference){body.theme-changing,body.theme-changing .bus-card,body.theme-changing .info-card{transition:background-color .18s ease,color .18s ease,border-color .18s ease}}
