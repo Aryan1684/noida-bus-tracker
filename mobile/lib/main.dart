@@ -1162,70 +1162,72 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     buses=copy;
   });
 }
+ bool placeSearching=false;
+ int _placeSearchGeneration=0;
+ String _normalizePlace(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
+   .replaceAll(RegExp(r'\b(?:chaar|char|4)\s*murti\b'),'char murti')
+   .replaceAll(RegExp(r'\b(?:ek|1)\s*murti\b'),'ek murti')
+   .replaceAll(RegExp(r'\b(?:chok|chawk)\b'),'chowk')
+   .replaceAll(RegExp(r'\bsec\s*(?=\d)'),'sector ')
+   .replaceAll(RegExp(r'\bcentre\b'),'center');
+ bool _matchesPlace(String q,String value){
+   final n=_normalizePlace(value);
+   return n.contains(q)||q.split(' ').every((w)=>n.split(' ').any((t)=>t.startsWith(w)));
+ }
+ void _cancelPlaceSearch(){
+   searchTimer?.cancel();
+   _placeSearchGeneration++;
+   placeSearching=false;
+ }
+ List<Map<String,dynamic>> _localSearchResults(String q){
+   final routes=<Map<String,dynamic>>[];
+   for(final route in routeData){
+     final id=route['id'].toString(),name=route['name'].toString();
+     final alias=id=='R1'?'Ek Murti':id=='N-R8'?'Y-R26':'';
+     if([id,name,alias].any((n)=>_matchesPlace(q,n)))routes.add({'kind':'route','route_id':id,'name':'$id · $name'});
+   }
+   routes.sort((a,b)=>(_normalizePlace(b['route_id'].toString())==q?1:0)-(_normalizePlace(a['route_id'].toString())==q?1:0));
+   final places=<Map<String,dynamic>>[];
+   for(final entry in mappedStops.entries){
+     final name=entry.key;
+     final alias=name.contains('Chaar Murti')?'char murti chowk gaur chowk 4 murti':name.contains('Ek Murti')?'ek murti chowk 1 murti':name.contains('Airport Surface')?'Jewar Airport Noida International Airport':name.contains('Botanical Garden')?'Botanical Garden Metro Station':'';
+     if(_matchesPlace(q,name)||_matchesPlace(q,alias))places.add({'kind':'stop','name':name,'latitude':entry.value.latitude,'longitude':entry.value.longitude});
+   }
+   for(final place in searchPlaces){
+     final name=place[0].toString();
+     if(_matchesPlace(q,name)&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2]});
+   }
+   return [...routes.take(places.isEmpty?7:3),...places].take(7).toList();
+ }
  void _search(String v) {
-  searchTimer?.cancel();
-
-  final query = v.trim().toLowerCase();
-
-  if (query.length < 2) {
-    setState(() => suggestions = []);
-    return;
-  }
-
-  final places = mappedStops.isNotEmpty
-      ? [for(final stop in mappedStops.entries) [stop.key,stop.value.latitude,stop.value.longitude], ...searchPlaces.where((p)=>p[0]=='Sector 90')]
-      : searchPlaces;
-  final local = places
-      .where((place) => place[0].toString().toLowerCase().contains(query))
-      .map((place) => {
-            'name': place[0].toString(),
-            'latitude': place[1],
-            'longitude': place[2],
-          })
-      .toList();
-
-  setState(() => suggestions = local);
-
-  searchTimer = Timer(const Duration(milliseconds: 400), () async {
-    try {
-      final uri = Uri.parse(
-        api +
-            '/api/search-location?q=' +
-            Uri.encodeQueryComponent(v.trim()),
-      );
-
-      final response = await http.get(uri, headers: await _appHeaders()).timeout(
-        const Duration(seconds: 7),
-      );
-
-      if (response.statusCode != 200) return;
-
-      final data = jsonDecode(response.body);
-      final remote = List<dynamic>.from(data['results'] ?? []);
-
-      if (!mounted ||
-          search.text.trim().toLowerCase() != query) {
-        return;
-      }
-
-      final names = local
-          .map((item) => item['name'].toString().toLowerCase())
-          .toSet();
-
-      final merged = <dynamic>[...local];
-
-      for (final item in remote) {
-        final name = item['name']?.toString().trim() ?? '';
-        if (name.isEmpty || names.contains(name.toLowerCase())) continue;
-        merged.add(item);
-      }
-
-      setState(() => suggestions = merged.take(6).toList());
-    } catch (_) {
-      if (mounted) setState(() => suggestions = local);
-    }
-  });
-}
+   _cancelPlaceSearch();
+   final generation=_placeSearchGeneration;
+   final query=_normalizePlace(v);
+   if(query.length<2){setState(()=>suggestions=[]);return;}
+   setState((){suggestions=_localSearchResults(query);placeSearching=true;});
+   searchTimer=Timer(const Duration(milliseconds:250),() async {
+     try{
+       final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:9));
+       if(!mounted||generation!=_placeSearchGeneration)return;
+       if(response.statusCode!=200)return;
+       final data=jsonDecode(response.body);
+       final local=_localSearchResults(query);
+       final names=local.map((item)=>_normalizePlace(item['name'].toString())).toSet();
+       final merged=<dynamic>[...local];
+       for(final item in (data['results'] as List? ?? [])){
+         final name=item['name']?.toString().trim()??'';
+         final lat=double.tryParse(item['latitude'].toString()),lon=double.tryParse(item['longitude'].toString());
+         if(name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
+         merged.add(item);
+       }
+       setState(()=>suggestions=merged.take(9).toList());
+     }catch(_){
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>suggestions=_localSearchResults(query));
+     }finally{
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>placeSearching=false);
+     }
+   });
+ }
 
  Future<void> _recordSearchArea(double lat,double lon) async {
   if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
@@ -1236,7 +1238,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       body:jsonEncode({'latitude':cell(lat),'longitude':cell(lon),'source':'android'})).timeout(const Duration(seconds:5));
   } catch (_) {}
  }
- Future<void> _pick(dynamic x)async{await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
+ Future<void> _pick(dynamic x)async{
+  _cancelPlaceSearch();
+  if(x['kind']=='route'){
+    final id=x['route_id'].toString();
+    final matches=routeData.where((r)=>r['id']==id);
+    if(matches.isEmpty)return;
+    final route=matches.first;
+    search.text=x['name'].toString();
+    FocusScope.of(context).unfocus();
+    setState((){suggestions=[];selectedRouteId=id;showRoutes=true;});
+    final points=(route['paths'] as List).expand<LatLng>((p)=>List<LatLng>.from(p as List)).toList();
+    if(points.length>1)map.fitCamera(CameraFit.bounds(bounds:LatLngBounds.fromPoints(points),padding:const EdgeInsets.all(28)));
+    unawaited(_analytics('routes_opened',{'route_id':id}));
+    return;
+  }
+  await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
  void _tap(TapPosition _,LatLng p){
   if(movePin){
     _set(p,'Selected map location',true);
@@ -1858,7 +1875,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search Sector 62, Pari Chowk, Botanical Garden…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),onTap:()=>_pick(x))) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search routes, stops or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:Icon(x['kind']=='route'?Icons.route_outlined:Icons.place_outlined),title:Text(x['name'].toString()),subtitle:x['kind']=='route'?const Text('Mapped bus route'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
