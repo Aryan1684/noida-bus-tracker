@@ -470,8 +470,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           if (!opened && dialogContext.mounted) {
                             await Clipboard.setData(ClipboardData(text: rawUrl));
                             _info('Could not open the APK link. It has been copied so you can open it in your browser.');
-                          } else if (opened && dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
+                          } else if (opened) {
+                            unawaited(_analytics('apk_download_clicked', {'app_version':latest, 'placement':'android_update'}));
+                            if(dialogContext.mounted) Navigator.pop(dialogContext);
                           }
                         } catch (_) {
                           if (dialogContext.mounted) {
@@ -708,7 +709,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       try {
         final cached=prefs.getString('routeCatalogue');
         if(cached!=null) _useCatalogue(cached);
-      } catch (_) {}
+        else _useCatalogue(await rootBundle.loadString('assets/noida-network.json'));
+      } catch (_) {try{_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));}catch(_) {}}
     }
     final response=await http.get(Uri.parse('https://noidabus.netlify.app/assets/noida-network.json'),
       headers: {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:10));
@@ -1162,70 +1164,101 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     buses=copy;
   });
 }
+ bool placeSearching=false;
+ int _placeSearchGeneration=0;
+ String _normalizePlace(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
+   .replaceAll(RegExp(r'\b(?:chaar|char|4)\s*murti\b'),'char murti')
+   .replaceAll(RegExp(r'\b(?:ek|1)\s*murti\b'),'ek murti')
+   .replaceAll(RegExp(r'\b(?:chok|chawk)\b'),'chowk')
+   .replaceAll(RegExp(r'\bsec\s*(?=\d)'),'sector ')
+   .replaceAll(RegExp(r'\bcentre\b'),'center');
+ int _editDistance(String a,String b){
+   final d=List.generate(a.length+1,(i)=>List<int>.filled(b.length+1,0));
+   for(var i=0;i<=a.length;i++)d[i][0]=i;
+   for(var j=0;j<=b.length;j++)d[0][j]=j;
+   for(var i=1;i<=a.length;i++){
+     for(var j=1;j<=b.length;j++){
+       var cost=[d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1)].reduce((x,y)=>x<y?x:y);
+       if(i>1&&j>1&&a[i-1]==b[j-2]&&a[i-2]==b[j-1]&&d[i-2][j-2]+1<cost)cost=d[i-2][j-2]+1;
+       d[i][j]=cost;
+     }
+   }
+   return d[a.length][b.length];
+ }
+ double _wordScore(String q,String word){
+   if(q==word)return 0;
+   if(RegExp(r'\d').hasMatch(q)||RegExp(r'\d').hasMatch(word))return double.infinity;
+   if(word.startsWith(q))return .1;
+   if(q.length<4||word.length<4)return double.infinity;
+   final max=q.length>=8?2:1;
+   if((q.length-word.length).abs()>max)return double.infinity;
+   final distance=_editDistance(q,word);
+   return distance<=max?distance.toDouble():double.infinity;
+ }
+ double _placeScore(String q,String value){
+   final n=_normalizePlace(value);
+   if(q.isEmpty||n.isEmpty||q.length>120)return double.infinity;
+   if(n==q)return 0;
+   final words=q.split(' '),tokens=n.split(' ');
+   if(n.startsWith(q)&&!words.any((w)=>RegExp(r'^\d+$').hasMatch(w)&&!tokens.contains(w)))return .1;
+   if(n.contains(q)&&!words.any((w)=>RegExp(r'^\d+$').hasMatch(w)&&!tokens.contains(w)))return .2;
+   double cost=0;
+   for(final word in words){
+     cost+=tokens.map((t)=>_wordScore(word,t)).reduce((x,y)=>x<y?x:y);
+   }
+   return cost<=(q.length~/4).clamp(1,3)?cost+.3:double.infinity;
+ }
+ double _bestPlaceScore(String q,List<String> names)=>names.map((n)=>_placeScore(q,n)).reduce((x,y)=>x<y?x:y);
+ void _cancelPlaceSearch(){
+   searchTimer?.cancel();
+   _placeSearchGeneration++;
+   placeSearching=false;
+ }
+ List<Map<String,dynamic>> _localSearchResults(String q){
+   final places=<Map<String,dynamic>>[];
+   for(final entry in mappedStops.entries){
+     final name=entry.key;
+     final alias=name.contains('Chaar Murti')?'char murti chowk gaur chowk 4 murti':name.contains('Ek Murti')?'ek murti chowk 1 murti':name.contains('Airport Surface')?'Jewar Airport Noida International Airport':name.contains('Botanical Garden')?'Botanical Garden Metro Station':'';
+     final score=_bestPlaceScore(q,[name,alias]);
+     if(score.isFinite)places.add({'kind':'stop','name':name,'latitude':entry.value.latitude,'longitude':entry.value.longitude,'score':score});
+   }
+   for(final place in searchPlaces){
+     final name=place[0].toString();
+     final score=_placeScore(q,name);
+     if(score.isFinite&&!places.any((p)=>_normalizePlace(p['name'].toString()).contains(_normalizePlace(name))))places.add({'kind':'place','name':name,'latitude':place[1],'longitude':place[2],'score':score});
+   }
+   places.sort((a,b)=>(a['score'] as double).compareTo(b['score'] as double));
+   return places.take(7).toList();
+ }
  void _search(String v) {
-  searchTimer?.cancel();
-
-  final query = v.trim().toLowerCase();
-
-  if (query.length < 2) {
-    setState(() => suggestions = []);
-    return;
-  }
-
-  final places = mappedStops.isNotEmpty
-      ? [for(final stop in mappedStops.entries) [stop.key,stop.value.latitude,stop.value.longitude], ...searchPlaces.where((p)=>p[0]=='Sector 90')]
-      : searchPlaces;
-  final local = places
-      .where((place) => place[0].toString().toLowerCase().contains(query))
-      .map((place) => {
-            'name': place[0].toString(),
-            'latitude': place[1],
-            'longitude': place[2],
-          })
-      .toList();
-
-  setState(() => suggestions = local);
-
-  searchTimer = Timer(const Duration(milliseconds: 400), () async {
-    try {
-      final uri = Uri.parse(
-        api +
-            '/api/search-location?q=' +
-            Uri.encodeQueryComponent(v.trim()),
-      );
-
-      final response = await http.get(uri, headers: await _appHeaders()).timeout(
-        const Duration(seconds: 7),
-      );
-
-      if (response.statusCode != 200) return;
-
-      final data = jsonDecode(response.body);
-      final remote = List<dynamic>.from(data['results'] ?? []);
-
-      if (!mounted ||
-          search.text.trim().toLowerCase() != query) {
-        return;
-      }
-
-      final names = local
-          .map((item) => item['name'].toString().toLowerCase())
-          .toSet();
-
-      final merged = <dynamic>[...local];
-
-      for (final item in remote) {
-        final name = item['name']?.toString().trim() ?? '';
-        if (name.isEmpty || names.contains(name.toLowerCase())) continue;
-        merged.add(item);
-      }
-
-      setState(() => suggestions = merged.take(6).toList());
-    } catch (_) {
-      if (mounted) setState(() => suggestions = local);
-    }
-  });
-}
+   _cancelPlaceSearch();
+   final generation=_placeSearchGeneration;
+   final query=_normalizePlace(v);
+   if(query.length<2){setState(()=>suggestions=[]);return;}
+   setState((){suggestions=_localSearchResults(query);placeSearching=true;});
+   searchTimer=Timer(const Duration(milliseconds:400),() async {
+     try{
+       final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:13));
+       if(!mounted||generation!=_placeSearchGeneration)return;
+       if(response.statusCode!=200)return;
+       final data=jsonDecode(response.body);
+       final local=_localSearchResults(query);
+       final names=local.map((item)=>_normalizePlace(item['name'].toString())).toSet();
+       final merged=<dynamic>[...local];
+       for(final item in (data['results'] as List? ?? [])){
+         final name=item['name']?.toString().trim()??'';
+         final lat=double.tryParse(item['latitude'].toString()),lon=double.tryParse(item['longitude'].toString());
+         if(item['kind']=='route'||name.isEmpty||lat==null||lon==null||!(lat>=28.10&&lat<=28.80&&lon>=77.20&&lon<=77.75)||!names.add(_normalizePlace(name)))continue;
+         merged.add(item);
+       }
+       setState(()=>suggestions=merged.take(9).toList());
+     }catch(_){
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>suggestions=_localSearchResults(query));
+     }finally{
+       if(mounted&&generation==_placeSearchGeneration)setState(()=>placeSearching=false);
+     }
+   });
+ }
 
  Future<void> _recordSearchArea(double lat,double lon) async {
   if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
@@ -1236,7 +1269,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       body:jsonEncode({'latitude':cell(lat),'longitude':cell(lon),'source':'android'})).timeout(const Duration(seconds:5));
   } catch (_) {}
  }
- Future<void> _pick(dynamic x)async{await _analytics('place_search', {'place': x['name'].toString()});final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
+ Future<void> _pick(dynamic x)async{_cancelPlaceSearch();unawaited(_analytics('place_search', {'place': x['name'].toString()}));final a=double.tryParse(x['latitude'].toString()),o=double.tryParse(x['longitude'].toString());if(a==null||o==null)return;unawaited(_recordSearchArea(a,o));search.text=x['name'].toString();FocusScope.of(context).unfocus();setState(()=>suggestions=[]);await _set(LatLng(a,o),x['name'].toString(),true);}
  void _tap(TapPosition _,LatLng p){
   if(movePin){
     _set(p,'Selected map location',true);
@@ -1858,7 +1891,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search Sector 62, Pari Chowk, Botanical Garden…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),onTap:()=>_pick(x))) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {

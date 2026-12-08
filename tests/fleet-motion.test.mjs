@@ -480,3 +480,32 @@ test("Nearby tracking takes precedence over optional app poster and download sta
     assert.match(css,/@media \(max-width: 700px\)/);
     assert.match(css,/\.beta-launch\.beta-launch-bottom/);
 });
+
+test("place search uses mapped stops and regional ranking without route suggestions",async()=>{
+    const {localSearch,mergeSearch,normalizeSearch}=await import("../frontend/place-search.mjs");
+    assert.equal(normalizeSearch("char murti chok"),"char murti chowk");
+    assert.ok(localSearch(network,"R1").every(r=>r.kind!=="route"));
+    assert.ok(localSearch(network,"Y-R26").every(r=>r.kind!=="route"));
+    assert.ok(localSearch(network,"char murti chok").some(r=>r.kind==="stop"&&r.name.includes("Chaar Murti")));
+    assert.ok(localSearch(network,"Botanical Garden").every(r=>r.kind!=="route"));
+    assert.ok(localSearch(network,"Botanical Garden").some(r=>r.kind==="stop"));
+    assert.equal(localSearch(network,"GR01").filter(r=>r.kind==="route").length,0);
+    const remote=[{name:"Char Murti, Rajasthan",latitude:25.1,longitude:76.4},{name:"Mohan Nagar, Ghaziabad",latitude:28.67,longitude:77.4},{name:"Sector 62, Noida",latitude:28.62,longitude:77.37}];
+    assert.deepEqual(mergeSearch([],remote,"sector 62").map(r=>r.name),["Sector 62, Noida","Mohan Nagar, Ghaziabad"]);
+});
+
+test("misspelled places return close matches without guessing sector or route numbers",async()=>{
+    const {localSearch,searchScore,editDistance}=await import("../frontend/place-search.mjs");
+    for(const [query,expected] of [["botenical garden","Botanical Garden"],["botnical garden","Botanical Garden"],["botanical gardn","Botanical Garden"],["parri chowk","Pari Chowk"],["surajpr","Surajpur"],["kasna vilage","Kasna Village"]]){
+        const results=localSearch(network,query);
+        assert.ok(results.some(r=>r.kind==="stop"&&r.name.includes(expected)),query);
+        assert.ok(results.every(r=>r.kind!=="route"),query);
+        assert.ok(results.some(r=>r.subtitle.includes("Closest match")),query);
+    }
+    assert.equal(editDistance("gardne","garden"),1);
+    assert.equal(searchScore("sector 6",["Sector 62"]),Infinity);
+    assert.equal(searchScore("sector 62",["Sector 52"]),Infinity);
+    assert.equal(searchScore("R9",["R1"]),Infinity);
+    assert.equal(localSearch(network,"zzzzq").length,0);
+    assert.ok(localSearch(network,"R1").every(r=>r.kind!=="route"));
+});

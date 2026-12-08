@@ -1534,100 +1534,113 @@ def get_routes():
     return {"routes": routes}
 
 
-@app.get("/api/search-location")
-def search_location(
-    q: str = Query(..., min_length=2)
-):
-    if not geocode_key(MAPTILER_API_KEY):
+def _rank_regional_places(results, query):
+    """Prefer Noida/Greater Noida, while retaining other mapped NCR corridors."""
+    def normalize(value):
+        value = re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
+        value = re.sub(r"\b(?:chaar|char|4)\s*murti\b", "char murti", value)
+        value = re.sub(r"\b(?:chok|chawk)\b", "chowk", value)
+        return re.sub(r"\bsec\s*(?=\d)", "sector ", value)
+    q = normalize(query)
+    def rank(row):
+        name = normalize(row.get("name", ""))
+        local = bool(re.search(r"\b(?:noida|gautam buddha nagar|gautam buddh nagar|dadri|jewar)\b", name))
+        nearby = "ghaziabad" in name
+        return (0 if local else 1 if nearby else 2, 0 if q in name else 1)
+    seen = set()
+    ordered = []
+    for row in sorted(results, key=rank):
         try:
-            response = requests.get(
-                "https://nominatim.openstreetmap.org/search",
-                params={
-                    "format": "jsonv2",
-                    "q": q,
-                    "countrycodes": "in",
-                    "limit": 5,
-                    "addressdetails": 1,
-                },
-                headers={
-                    "User-Agent": "NoidaBusTracker/1.0 (independent project)",
-                    "Accept": "application/json",
-                },
-                timeout=8,
-            )
+            lat, lon = float(row["latitude"]), float(row["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (28.10 <= lat <= 28.80 and 77.20 <= lon <= 77.75):
+            continue
+        key = normalize(row.get("name", ""))
+        if key and key not in seen:
+            seen.add(key)
+            ordered.append(row)
+    return ordered[:7]
+
+
+_place_search_cache = {}
+_place_search_lock = threading.Lock()
+_photon_lock = threading.Lock()
+_photon_next_request = 0.0
+
+
+def _photon_places(q):
+    """Bounded, globally throttled OSM fallback; deploy a dedicated Photon URL for scale."""
+    global _photon_next_request
+    with _photon_lock:
+        now = time.monotonic()
+        if now < _photon_next_request:
+            return None
+        _photon_next_request = now + 2.0
+    response = requests.get(os.getenv("PHOTON_SEARCH_URL", "https://photon.komoot.io/api/"),
+        params={"q": q, "limit": 10, "lang": "en", "bbox": "77.20,28.10,77.75,28.80",
+                "lat": 28.5355, "lon": 77.3910},
+        headers={"Accept": "application/json", "User-Agent": "NoidaBusTracker/1.0"}, timeout=4)
+    response.raise_for_status()
+    results = []
+    for feature in response.json().get("features", []):
+        coordinates = feature.get("geometry", {}).get("coordinates", [])
+        p = feature.get("properties", {})
+        if len(coordinates) < 2:
+            continue
+        parts = [p.get(k) for k in ("name", "street", "district", "city", "county", "state")]
+        label = ", ".join(dict.fromkeys(str(x) for x in parts if x))
+        if label:
+            results.append({"name": label, "latitude": coordinates[1], "longitude": coordinates[0]})
+    return _rank_regional_places(results, q)
+
+
+@app.get("/api/search-location")
+def search_location(q: str = Query(..., min_length=2, max_length=120)):
+    q = " ".join(q.split())
+    key = q.casefold()
+    now = time.monotonic()
+    with _place_search_lock:
+        cached = _place_search_cache.get(key)
+        if cached and now - cached[0] < 600:
+            return {**cached[1], "cached": True}
+    results = []
+    success = False
+    provider = None
+    if geocode_key(MAPTILER_API_KEY):
+        try:
+            response = geocode_get(
+                f"https://api.maptiler.com/geocoding/{requests.utils.quote(q, safe='')}.json",
+                params={"key": MAPTILER_API_KEY, "country": "IN", "language": "en",
+                        "autocomplete": "true", "limit": 10, "proximity": "77.3910,28.5355",
+                        "bbox": "77.20,28.10,77.75,28.80"}, timeout=3)
             response.raise_for_status()
-            results = []
-            for item in response.json():
-                latitude = float(item["lat"])
-                longitude = float(item["lon"])
-                if not (28.10 <= latitude <= 28.80 and 77.20 <= longitude <= 77.75):
+            for feature in response.json().get("features", []):
+                coordinates = feature.get("geometry", {}).get("coordinates", [])
+                if len(coordinates) < 2:
                     continue
-                results.append({
-                    "name": item.get("display_name", q),
-                    "latitude": latitude,
-                    "longitude": longitude,
-                })
-            return {"count": len(results), "results": results}
-        except (requests.RequestException, ValueError, KeyError, TypeError) as error:
-            raise HTTPException(status_code=502, detail=f"Location search failed: {error}")
-
-    url = f"https://api.maptiler.com/geocoding/{requests.utils.quote(q)}.json"
-
-    params = {
-        "key": MAPTILER_API_KEY,
-        "country": "IN",
-        "language": "en",
-        "autocomplete": "true",
-        "limit": 5,
-        "proximity": "77.3910,28.5355",
-        "bbox": "77.20,28.10,77.75,28.80"
-    }
-
-    try:
-        response = geocode_get(
-            url,
-            params=params,
-            timeout=8
-        )
-
-        response.raise_for_status()
-
-        data = response.json()
-
-        results = []
-
-        for feature in data.get("features", []):
-            coordinates = feature.get("geometry", {}).get("coordinates", [])
-
-            if len(coordinates) < 2:
-                continue
-
-            if not (28.10 <= coordinates[1] <= 28.80 and 77.20 <= coordinates[0] <= 77.75):
-                continue
-
-            properties = feature.get("properties", {})
-
-            name = properties.get("name", "")
-            place_formatted = properties.get("place_formatted", "")
-
-            if place_formatted and name:
-                label = f"{name}, {place_formatted}"
-            else:
-                label = name or place_formatted or feature.get("place_name", "")
-
-            results.append({
-                "name": label,
-                "latitude": coordinates[1],
-                "longitude": coordinates[0]
-            })
-
-        return {
-            "count": len(results),
-            "results": results
-        }
-
-    except requests.RequestException as error:
-        raise HTTPException(
-            status_code=502,
-            detail="MapTiler request failed"
-        )
+                p = feature.get("properties", {})
+                label = feature.get("place_name") or ", ".join(dict.fromkeys(str(x) for x in (p.get("name"), p.get("place_formatted")) if x))
+                results.append({"name": label, "latitude": coordinates[1], "longitude": coordinates[0]})
+            results = _rank_regional_places(results, q)
+            success, provider = True, "maptiler"
+        except (requests.RequestException, ValueError, TypeError, KeyError) as error:
+            # Do not log upstream URLs, API keys, or user queries.
+            print("Place search MapTiler failed:", type(error).__name__, flush=True)
+    if not results and len(q) >= 3:
+        try:
+            fallback = _photon_places(q)
+            if fallback is not None:
+                results, success, provider = fallback, True, "photon"
+        except (requests.RequestException, ValueError, TypeError, KeyError) as error:
+            print("Place search fallback failed:", type(error).__name__, flush=True)
+    if not success:
+        if cached:
+            return {**cached[1], "cached": True, "degraded": True}
+        return {"count": 0, "results": [], "degraded": True, "provider": None}
+    result = {"count": len(results), "results": results, "provider": provider, "degraded": False}
+    with _place_search_lock:
+        if len(_place_search_cache) >= 500:
+            _place_search_cache.pop(next(iter(_place_search_cache)))
+        _place_search_cache[key] = (time.monotonic(), result)
+    return result

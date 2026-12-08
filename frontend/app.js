@@ -22,7 +22,8 @@ let pinAdjustMode = false;
 let searchTimer = null;
 let searchController = null;
 let currentBuses = [];
-let routeNetwork = null, routeHelpers = null;
+let routeNetwork = null, routeHelpers = null, placeSearchHelpers = null;
+const placeSearchModule = import('./place-search.mjs?v=3').then(m=>placeSearchHelpers=m).catch(()=>null);
 let routeMode = "auto", routeLayerKey = null;
 let routeCatalogPromise = null;
 let selectedRouteColor = () => "#E85D26";
@@ -1394,6 +1395,8 @@ function initializeRouteCatalog() {
             const [motion, helpers, palette] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6")]);
             routeNetwork = await motion.loadNetwork();
             routeHelpers = helpers;
+            const placeInput=document.getElementById("placeSearch");
+            if(placeInput?.getAttribute("aria-busy")==="true" && placeInput.value.trim().length>=2){const box=document.getElementById("searchSuggestions");if(box&&!box.classList.contains("hidden"))renderPlaceSuggestions(getLocalPlaceMatches(placeInput.value),placeInput,box,"Searching places…",true);}
             selectedRouteColor = palette.selectedRouteColor;
             const select = document.getElementById("nearbyRouteSelect");
             if (select) {
@@ -1683,12 +1686,20 @@ function initializePlaceSearch() {
             return;
         }
 
-        searchTimer = setTimeout(() => searchPlaces(query), 180);
+        input.setAttribute("aria-busy","true");
+        renderPlaceSuggestions(getLocalPlaceMatches(query),input,suggestions,"Searching places…",true);
+        suggestions.classList.remove("hidden");
+        placeSearchModule.then(()=>{if(input.value.trim()===query && input.getAttribute("aria-busy")==="true") renderPlaceSuggestions(getLocalPlaceMatches(query),input,suggestions,"Searching places…",true);});
+        searchTimer = setTimeout(() => searchPlaces(query), 400);
     });
 
     const clearButton = document.getElementById("clearSearch");
     if (clearButton) {
         clearButton.addEventListener("click", () => {
+            clearTimeout(searchTimer);
+            searchController?.abort();
+            searchController=null;
+            input.setAttribute("aria-busy","false");
             input.value = "";
             suggestions.innerHTML = "";
             suggestions.classList.add("hidden");
@@ -1718,29 +1729,14 @@ const LOCAL_PLACES = [
 ];
 
 function getLocalPlaceMatches(query) {
-    const normalizedQuery = String(query || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    if (!normalizedQuery) return [];
-    const terms = normalizedQuery.split(/\s+/).filter(Boolean);
-
-    const mapped = routeHelpers?.visibleStopEntries(routeNetwork).map(([name,[longitude,latitude]])=>({name,latitude,longitude,aliases: name.includes("Chaar Murti")?["char murti","gaur chowk"]:[]})) || [];
-    const places = mapped.length ? [...mapped, ...LOCAL_PLACES.filter(p=>/Parthala Flyover|Jagat Farm Market/.test(p.name))] : LOCAL_PLACES;
-    return places.filter(place => {
-        const searchable = [place.name, ...(place.aliases || [])]
-            .join(" ")
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, " ");
-        return searchable.includes(normalizedQuery) || terms.every(term => searchable.includes(term));
-    }).sort((a, b) => {
-        const aName = String(a.name || "").toLowerCase();
-        const bName = String(b.name || "").toLowerCase();
-        const aExact = aName.includes(normalizedQuery) ? 0 : 1;
-        const bExact = bName.includes(normalizedQuery) ? 0 : 1;
-        return aExact - bExact || aName.length - bName.length;
-    }).slice(0, 5);
+    if(placeSearchHelpers) return placeSearchHelpers.localSearch(routeNetwork,query,LOCAL_PLACES);
+    const q=String(query||"").toLowerCase();
+    return LOCAL_PLACES.filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(q))).slice(0,5);
 }
 
 function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No matching place found", searching = false) {
     suggestions.innerHTML = "";
+    results = results.filter(r=>r.kind!=="route");
 
     if (!results.length) {
         const empty = document.createElement("div");
@@ -1752,7 +1748,7 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
         return;
     }
 
-    results.slice(0, 7).forEach(result => {
+    results.slice(0, 9).forEach(result => {
         const item = document.createElement("button");
         item.type = "button";
         item.className = "search-result";
@@ -1760,9 +1756,13 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
         const label = result.name || "Unnamed place";
         item.innerHTML =
             "<strong>" + escapeHtml(label.split(",")[0]) + "</strong>" +
-            "<span>" + escapeHtml(label) + "</span>";
+            "<span>" + escapeHtml(result.subtitle || (label.includes(",")?label.slice(label.indexOf(",")+1).trim():"Local place")) + "</span>";
 
         item.addEventListener("click", () => {
+            clearTimeout(searchTimer);
+            searchController?.abort();
+            searchController=null;
+            input.setAttribute("aria-busy","false");
             const lat = Number(result.latitude);
             const lon = Number(result.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
@@ -1820,6 +1820,8 @@ async function searchPlaces(query) {
 
     input.setAttribute("aria-busy", "true");
 
+    await placeSearchModule;
+    if(controller.signal.aborted || input.value.trim()!==cleanQuery) return;
     const localResults = getLocalPlaceMatches(cleanQuery);
     renderPlaceSuggestions(
         localResults,
@@ -1845,6 +1847,7 @@ async function searchPlaces(query) {
             if (response.ok) {
                 const data = await response.json();
                 externalResults = Array.isArray(data.results) ? data.results : [];
+                backendFailed = data.degraded===true;
             } else {
                 backendFailed = true;
             }
@@ -1853,64 +1856,22 @@ async function searchPlaces(query) {
             backendFailed = true;
         }
 
-        const normalizedQuery = cleanQuery.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-        const queryTokens = normalizedQuery.split(/\s+/).filter(token => token.length > 1);
-        const hasRelevantExternalResult = externalResults.some(result => {
-            const normalizedName = String(result.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ");
-            return queryTokens.length > 0 && queryTokens.every(token => normalizedName.includes(token));
-        });
-
-        if ((!externalResults.length || externalResults.length < 3 || !hasRelevantExternalResult) && !controller.signal.aborted) {
-            try {
-                const fallbackResponse = await fetch(
-                    "https://nominatim.openstreetmap.org/search?format=jsonv2&q=" +
-                    encodeURIComponent(cleanQuery) +
-                    "&countrycodes=in&limit=7&addressdetails=1",
-                    {
-                        signal: controller.signal,
-                        headers: { "Accept": "application/json" },
-                        cache: "no-store"
-                    }
-                );
-
-                if (fallbackResponse.ok) {
-                    const fallbackData = await fallbackResponse.json();
-                    externalResults = externalResults.concat(fallbackData.map(item => ({
-                        name: item.display_name,
-                        latitude: Number(item.lat),
-                        longitude: Number(item.lon)
-                    })));
-                }
-            } catch (error) {
-                if (error.name === "AbortError") throw error;
-            }
-        }
-
         if (controller.signal.aborted || input.value.trim() !== cleanQuery) return;
-
-        const seen = new Set();
-        const merged = [...localResults, ...externalResults].filter(result => {
-            const latitude = Number(result.latitude);
-            const longitude = Number(result.longitude);
-            if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return false;
-            const key = String(result.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-            if (!key || seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
+        const latestLocal = getLocalPlaceMatches(cleanQuery);
+        const merged = placeSearchHelpers ? placeSearchHelpers.mergeSearch(latestLocal,externalResults,cleanQuery) : latestLocal;
 
         renderPlaceSuggestions(
             merged,
             input,
             suggestions,
             backendFailed && !merged.length
-                ? "Search is temporarily unavailable. Please try again."
+                ? "Online place search is busy. Try again or use the map pin."
                 : "No matching place found. Try a sector, metro station, or nearby landmark.",
             false
         );
         suggestions.classList.remove("hidden");
     } catch (error) {
-        if (input.value.trim() === cleanQuery) {
+        if (searchController === controller && input.value.trim() === cleanQuery) {
             renderPlaceSuggestions(
                 localResults,
                 input,

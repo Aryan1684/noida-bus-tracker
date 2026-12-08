@@ -6,6 +6,10 @@ on:
       - "mobile/**"
       - "frontend/**"
       - ".github/workflows/mobile-build.yml"
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/release-request.json'
   workflow_dispatch:
     inputs:
       publish_release:
@@ -43,6 +47,7 @@ jobs:
           mkdir -p "$dest/assets" "$dest/vendor"
           cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json} "$dest/"
           cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
+          cp frontend/assets/noida-network.json mobile/assets/noida-network.json
           for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
           done
@@ -68,6 +73,7 @@ jobs:
         shell: bash
         env:
           MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+          REQUESTED_PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           python3 - <<'PY'
           import json, os, re
@@ -80,7 +86,12 @@ jobs:
           published = json.loads(Path("frontend/downloads/android.json").read_text())
           previous = tuple(map(int, published["version"].split(".")))
           manual = os.environ.get("MANUAL_PUBLISH") == "true"
-          eligible = manual
+          requested = os.environ.get("REQUESTED_PUBLISH") == "true"
+          if requested:
+              request = json.loads(Path("mobile/release-request.json").read_text())
+              desired = tuple(map(int, request["version"].split(".")))
+              assert desired > previous, "Requested version is already published"
+          eligible = manual or requested
           if desired <= previous and manual:
               desired = (*previous[:2], previous[2]+1)
               number += 1
@@ -116,6 +127,7 @@ jobs:
         run: |
           apk=mobile/build/app/outputs/flutter-apk/app-release.apk
           test "$(stat -c %s "$apk")" -lt 150000000
+          unzip -p "$apk" assets/flutter_assets/assets/noida-network.json | cmp - frontend/assets/noida-network.json
           cd mobile/android/app/src/main/assets/fleet
           for file in $(find . -type f); do
             unzip -p "$GITHUB_WORKSPACE/$apk" "assets/fleet/${file#./}" | cmp - "$file"
@@ -131,7 +143,7 @@ jobs:
 
       - name: Publish direct website APK and version manifest
         id: publish
-        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true'
+        if: github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
         shell: bash
         env:
           VERSION: ${{ steps.version.outputs.version }}

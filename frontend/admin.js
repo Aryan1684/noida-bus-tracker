@@ -101,6 +101,9 @@ function renderAudienceDownloads(data, period, mobile) {
     set("downloadClicks",data?.apk_download_clicks);
     set("downloadVisitors",data?.unique_download_visitors);
     set("downloadTotal",data?.apk_download_clicks_all_time);
+    set("downloadUniqueTotal",data?.unique_download_visitors_all_time);
+    const versions=document.getElementById("downloadVersions");
+    if(Array.isArray(data?.download_versions)&&data.download_versions.length){versions.innerHTML=data.download_versions.map(v=>`<div class="platform-row"><div><strong>${esc(v.version)}</strong><small>${Number(v.clicks)||0} clicks</small></div><div><b>${Number(v.unique_visitors)||0}</b><small>unique visitors</small></div></div>`).join("");}else emptyState(versions,"No recorded version-specific downloads yet.");
     set("downloadFirstOpens",mobile?.tracked_first_opens_all_time);
     const total=(data?.website_active||0)+(data?.android_active||0);
     const web=total?Math.round(data.website_active/total*100):0;
@@ -117,7 +120,7 @@ function renderAudienceDownloads(data, period, mobile) {
         if(!Number.isNaN(date.getTime())) since=" First recorded click: "+date.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+".";
     }
     document.getElementById("downloadNote").textContent=data?
-        "Counts website APK-link clicks captured by analytics, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
+        "Counts tracked website and native update APK-link clicks, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
         :"Download tracking data unavailable; backend update or refresh required. Earlier untracked downloads cannot be recovered.";
 }
 
