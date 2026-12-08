@@ -1690,7 +1690,7 @@ function initializePlaceSearch() {
         renderPlaceSuggestions(getLocalPlaceMatches(query),input,suggestions,"Searching places…",true);
         suggestions.classList.remove("hidden");
         placeSearchModule.then(()=>{if(input.value.trim()===query && input.getAttribute("aria-busy")==="true") renderPlaceSuggestions(getLocalPlaceMatches(query),input,suggestions,"Searching places…",true);});
-        searchTimer = setTimeout(() => searchPlaces(query), 220);
+        searchTimer = setTimeout(() => searchPlaces(query), 400);
     });
 
     const clearButton = document.getElementById("clearSearch");
@@ -1847,6 +1847,7 @@ async function searchPlaces(query) {
             if (response.ok) {
                 const data = await response.json();
                 externalResults = Array.isArray(data.results) ? data.results : [];
+                backendFailed = data.degraded===true;
             } else {
                 backendFailed = true;
             }
@@ -1864,7 +1865,7 @@ async function searchPlaces(query) {
             input,
             suggestions,
             backendFailed && !merged.length
-                ? "Search is temporarily unavailable. Please try again."
+                ? "Online place search is busy. Try again or use the map pin."
                 : "No matching place found. Try a sector, metro station, or nearby landmark.",
             false
         );
