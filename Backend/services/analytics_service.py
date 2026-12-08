@@ -1135,18 +1135,26 @@ def audience_download_summary(days=30, hours=None, now=None):
         WHERE {time_expr} >= {bound} AND {time_expr} <= {bound}
           AND event_name NOT IN ('location_demand','search_area_demand')
     """
-    history = f"""SELECT count(*), min(event_time) FROM analytics_events
+    history = f"""SELECT count(*), min(event_time), count(DISTINCT NULLIF(trim(visitor_id),'')) FROM analytics_events
         WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}"""
+    version_expr = "metadata->>'app_version'" if DATABASE_URL else "json_extract(metadata, '$.app_version')"
+    versions_query = f"""SELECT COALESCE(NULLIF({version_expr}, ''), 'unknown'),
+        count(*), count(DISTINCT NULLIF(trim(visitor_id),''))
+        FROM analytics_events WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}
+        GROUP BY 1 ORDER BY 2 DESC LIMIT 30"""
     try:
         if DATABASE_URL:
             with connection.cursor() as cursor:
                 cursor.execute(query, (start, end))
                 values = cursor.fetchone()
                 cursor.execute(history, (end,))
-                total, first = cursor.fetchone()
+                total, first, unique_total = cursor.fetchone()
+                cursor.execute(versions_query, (end,))
+                versions = cursor.fetchall()
         else:
             values = connection.execute(query, (start, end)).fetchone()
-            total, first = connection.execute(history, (end,)).fetchone()
+            total, first, unique_total = connection.execute(history, (end,)).fetchone()
+            versions = connection.execute(versions_query, (end,)).fetchall()
     finally:
         connection.close()
     return {
@@ -1155,6 +1163,8 @@ def audience_download_summary(days=30, hours=None, now=None):
         "apk_download_clicks": int(values[2]),
         "unique_download_visitors": int(values[3]),
         "apk_download_clicks_all_time": int(total),
+        "unique_download_visitors_all_time": int(unique_total),
+        "download_versions": [{"version": version, "clicks": int(clicks), "unique_visitors": int(unique)} for version, clicks, unique in versions],
         "first_download_event_at": first.isoformat() if hasattr(first, "isoformat") else first,
         "as_of": now.isoformat(),
         "download_measurement": "tracked_link_clicks_not_completed_downloads",
