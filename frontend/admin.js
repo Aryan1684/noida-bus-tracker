@@ -1052,3 +1052,17 @@ function renderIngestion(data) {
     const reasons = Object.entries(data.reject_reasons || {}).map(([name, count]) => ({ name, count }));
     tableRows("ingestRejectReasons", reasons, "name");
 }
+
+const feedbackReviewForm=document.getElementById("feedbackReviewForm");
+feedbackReviewForm?.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const button=feedbackReviewForm.querySelector("button"),result=document.getElementById("feedbackReviewResult");
+    const reference=document.getElementById("feedbackReviewRef").value.trim(), status=document.getElementById("feedbackReviewStage").value;
+    button.disabled=true;result.textContent="Saving review status…";
+    try{
+        const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference,status})});
+        const data=await response.json();
+        if(!response.ok)throw new Error(typeof data.detail==="string"?data.detail:"Could not update receipt");
+        result.textContent="Review status saved: "+data.status.replaceAll("_"," ");
+    }catch(error){result.textContent=error.message||"Could not save status. Retry.";}finally{button.disabled=false;}
+});
