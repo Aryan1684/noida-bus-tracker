@@ -23,7 +23,7 @@ let searchTimer = null;
 let searchController = null;
 let currentBuses = [];
 let routeNetwork = null, routeHelpers = null, placeSearchHelpers = null;
-const placeSearchModule = import('./place-search.mjs?v=2').then(m=>placeSearchHelpers=m).catch(()=>null);
+const placeSearchModule = import('./place-search.mjs?v=3').then(m=>placeSearchHelpers=m).catch(()=>null);
 let routeMode = "auto", routeLayerKey = null;
 let routeCatalogPromise = null;
 let selectedRouteColor = () => "#E85D26";
@@ -1736,6 +1736,7 @@ function getLocalPlaceMatches(query) {
 
 function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No matching place found", searching = false) {
     suggestions.innerHTML = "";
+    results = results.filter(r=>r.kind!=="route");
 
     if (!results.length) {
         const empty = document.createElement("div");
@@ -1750,11 +1751,11 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
     results.slice(0, 9).forEach(result => {
         const item = document.createElement("button");
         item.type = "button";
-        item.className = "search-result" + (result.kind==="route"?" search-route-result":"");
+        item.className = "search-result";
 
         const label = result.name || "Unnamed place";
         item.innerHTML =
-            "<strong>" + escapeHtml(result.kind==="route"?label:label.split(",")[0]) + "</strong>" +
+            "<strong>" + escapeHtml(label.split(",")[0]) + "</strong>" +
             "<span>" + escapeHtml(result.subtitle || (label.includes(",")?label.slice(label.indexOf(",")+1).trim():"Local place")) + "</span>";
 
         item.addEventListener("click", () => {
@@ -1762,17 +1763,6 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
             searchController?.abort();
             searchController=null;
             input.setAttribute("aria-busy","false");
-            if(result.kind==="route"){
-                routeMode=result.route_id;
-                const select=document.getElementById("nearbyRouteSelect");
-                if(select) select.value=routeMode;
-                highlightSelectedRoute(null);
-                if(selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24]});
-                input.value=label;
-                suggestions.classList.add("hidden");
-                window.noidaBusAnalytics?.track("routes_opened",{route_id:routeMode});
-                return;
-            }
             const lat = Number(result.latitude);
             const lon = Number(result.longitude);
             if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
