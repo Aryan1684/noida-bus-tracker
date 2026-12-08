@@ -44,6 +44,7 @@ ALLOWED_EVENTS = {
     "report_opened",
     "report_submitted",
     "pwa_install",
+    "apk_download_clicked",
 }
 _initialized = False
 _event_queue = queue.Queue(maxsize=1000)
