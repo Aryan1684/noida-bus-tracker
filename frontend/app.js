@@ -1,5 +1,6 @@
 let map;
 let locationMarker;
+let gpsAccuracyCircle;
 let userLocation = null;
 let confirmedLocation = null;
 let busMarkers = [];
@@ -435,6 +436,9 @@ function getUserLocation(buttonId = "locationBtn") {
             const lon = position.coords.longitude;
 
             setLocationMarker(lat, lon);
+            if(Number.isFinite(position.coords.accuracy) && position.coords.accuracy > 0) {
+                gpsAccuracyCircle=L.circle([lat,lon],{radius:position.coords.accuracy,interactive:false,color:'#2785c8',weight:1,fillOpacity:.08}).addTo(map);
+            }
             confirmedLocation = { lat, lon };
             selectedBusId = null;
 
@@ -511,6 +515,7 @@ function setLocationMarker(
     latitude,
     longitude
 ) {
+    if(gpsAccuracyCircle){gpsAccuracyCircle.remove();gpsAccuracyCircle=null;}
     userLocation = {
         lat: latitude,
         lon: longitude
@@ -568,6 +573,7 @@ function setLocationMarker(
         locationMarker.on(
             "dragend",
             event => {
+                if(gpsAccuracyCircle){gpsAccuracyCircle.remove();gpsAccuracyCircle=null;}
                 const position =
                     event.target.getLatLng();
 
