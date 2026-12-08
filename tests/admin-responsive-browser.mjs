@@ -13,7 +13,7 @@ try{
    if(url.pathname.startsWith("/api/")){
     const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,OPTIONS"};
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
-    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]}}:{};
+    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:{};
     return route.fulfill({json:data,headers});
    }
    return route.abort();
@@ -23,6 +23,11 @@ try{
   assert.equal(await page.locator("#historyCache").textContent(),"40.0%");
   assert.equal(await page.locator("#requestHistoryChart .metric-column").count(),24);
   assert.equal(await page.locator("#historyTable tr").count(),24);
+  await page.waitForFunction(()=>document.getElementById("activeWebsiteUsers")?.textContent==="11");
+  assert.equal(await page.locator("#activeAndroidUsers").textContent(),"5");
+  assert.equal(await page.locator("#downloadClicks").textContent(),"8");
+  assert.equal(await page.locator("#downloadTotal").textContent(),"35");
+  assert.equal(await page.locator("#platformTable .platform-row").count(),3);
   assert.ok(await page.locator(".dashboard-nav").isVisible());
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,"No horizontal page overflow at "+width);
   const size=await page.locator("#trafficRefresh").evaluate(e=>e.getBoundingClientRect().height);
