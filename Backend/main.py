@@ -1534,9 +1534,38 @@ def get_routes():
     return {"routes": routes}
 
 
+def _rank_regional_places(results, query):
+    """Prefer Noida/Greater Noida, while retaining other mapped NCR corridors."""
+    def normalize(value):
+        value = re.sub(r"[^a-z0-9]+", " ", str(value).lower()).strip()
+        value = re.sub(r"\b(?:chaar|char|4)\s*murti\b", "char murti", value)
+        value = re.sub(r"\b(?:chok|chawk)\b", "chowk", value)
+        return re.sub(r"\bsec\s*(?=\d)", "sector ", value)
+    q = normalize(query)
+    def rank(row):
+        name = normalize(row.get("name", ""))
+        local = bool(re.search(r"\b(?:noida|gautam buddha nagar|gautam buddh nagar|dadri|jewar)\b", name))
+        nearby = "ghaziabad" in name
+        return (0 if local else 1 if nearby else 2, 0 if q in name else 1)
+    seen = set()
+    ordered = []
+    for row in sorted(results, key=rank):
+        try:
+            lat, lon = float(row["latitude"]), float(row["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (28.10 <= lat <= 28.80 and 77.20 <= lon <= 77.75):
+            continue
+        key = normalize(row.get("name", ""))
+        if key and key not in seen:
+            seen.add(key)
+            ordered.append(row)
+    return ordered[:7]
+
+
 @app.get("/api/search-location")
 def search_location(
-    q: str = Query(..., min_length=2)
+    q: str = Query(..., min_length=2, max_length=120)
 ):
     if not geocode_key(MAPTILER_API_KEY):
         try:
@@ -1546,8 +1575,10 @@ def search_location(
                     "format": "jsonv2",
                     "q": q,
                     "countrycodes": "in",
-                    "limit": 5,
+                    "limit": 10,
                     "addressdetails": 1,
+                    "viewbox": "77.20,28.80,77.75,28.10",
+                    "bounded": 1,
                 },
                 headers={
                     "User-Agent": "NoidaBusTracker/1.0 (independent project)",
@@ -1567,6 +1598,7 @@ def search_location(
                     "latitude": latitude,
                     "longitude": longitude,
                 })
+            results = _rank_regional_places(results, q)
             return {"count": len(results), "results": results}
         except (requests.RequestException, ValueError, KeyError, TypeError) as error:
             raise HTTPException(status_code=502, detail=f"Location search failed: {error}")
@@ -1578,7 +1610,7 @@ def search_location(
         "country": "IN",
         "language": "en",
         "autocomplete": "true",
-        "limit": 5,
+        "limit": 10,
         "proximity": "77.3910,28.5355",
         "bbox": "77.20,28.10,77.75,28.80"
     }
@@ -1621,6 +1653,7 @@ def search_location(
                 "longitude": coordinates[0]
             })
 
+        results = _rank_regional_places(results, q)
         return {
             "count": len(results),
             "results": results
