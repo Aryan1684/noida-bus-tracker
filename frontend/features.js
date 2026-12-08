@@ -9,6 +9,7 @@
     var trail = null;
     var playbackTimer = null;
     var playbackMarker = null;
+    var playbackCleanup = null;
     var installPrompt = null;
 
     function addStyles() {
@@ -476,34 +477,53 @@
     function playback(bus) {
         var h = busHistory(bus.bus_id);
         if (h.length < 2) {
-            showFeaturePopup("Not enough history", "At least 2 recent GPS points are needed to replay movement for " + escapeHtml(String(bus.bus_id)) + ".");
+            showFeaturePopup("Not enough history", "At least 2 recent GPS points are needed to replay movement. Recorded fixes: " + h.length + ".");
             return;
         }
-        if (playbackTimer) clearInterval(playbackTimer);
-        if (playbackMarker && typeof map !== "undefined") map.removeLayer(playbackMarker);
+        if (playbackCleanup) playbackCleanup();
         var points = h.map(function (p) { return [p.latitude, p.longitude]; });
         var line = L.polyline(points, { weight: 5, color: "#0f766e" }).addTo(map);
-        map.fitBounds(line.getBounds(), { padding: [30, 30] });
+        map.fitBounds(line.getBounds(), { padding: [30, 30], animate: !matchMedia("(prefers-reduced-motion: reduce)").matches });
         playbackMarker = L.marker(points[0], {
             icon: L.divIcon({ className: "", html: "<div class='playback-marker'>▶</div>", iconSize: [36, 36], iconAnchor: [18, 18] })
         }).addTo(map);
-        var i = 0;
-        playbackTimer = setInterval(function () {
-            i++;
-            if (i >= points.length) {
-                clearInterval(playbackTimer);
-                playbackTimer = null;
-                setTimeout(function () { map.removeLayer(line); }, 1000);
-                return;
-            }
-            playbackMarker.setLatLng(points[i]);
-        }, 500);
+        var panel = document.createElement("section");
+        panel.className = "playback-controls";
+        panel.setAttribute("aria-label", "Recorded GPS playback");
+        panel.style.cssText = "position:fixed;bottom:calc(1rem + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(92vw,26rem);z-index:1500;padding:1rem;border-radius:1rem;background:Canvas;color:CanvasText;border:1px solid GrayText;box-shadow:0 4px 24px #0003";
+        panel.innerHTML = "<strong>Recorded GPS playback · " + escapeHtml(String(bus.bus_id)) + "</strong><p role='status' data-play-state>Playing recorded fixes</p><progress style='width:100%' aria-label='Playback progress'></progress><p data-play-count></p><div style='display:flex;gap:.5rem;flex-wrap:wrap'><button type='button' data-play-toggle>Pause</button><button type='button' data-play-replay>Replay</button><button type='button' data-play-exit>Exit playback</button></div>";
+        document.body.appendChild(panel);
+        var progress=panel.querySelector("progress"), state=panel.querySelector("[data-play-state]"), count=panel.querySelector("[data-play-count]"), toggle=panel.querySelector("[data-play-toggle]");
+        progress.max=points.length-1;
+        var i=0;
+        function update(){ progress.value=i;count.textContent="Fix "+(i+1)+" of "+points.length+" · Replay time "+(i*.5).toFixed(1)+" s";playbackMarker.setLatLng(points[i]); }
+        function pause(){ clearInterval(playbackTimer);playbackTimer=null;toggle.textContent="Resume";state.textContent="Paused"; }
+        function play(){
+            if(playbackTimer)return;
+            if(i>=points.length-1)i=0;
+            update();state.textContent="Playing recorded fixes";toggle.textContent="Pause";
+            playbackTimer=setInterval(function(){
+                i++;update();
+                if(i===points.length-1){pause();state.textContent="Playback complete";toggle.textContent="Replay";}
+            },500);
+        }
+        function cleanup(){clearInterval(playbackTimer);playbackTimer=null;if(playbackMarker)map.removeLayer(playbackMarker);playbackMarker=null;map.removeLayer(line);panel.remove();document.removeEventListener("keydown",onKey);playbackCleanup=null;}
+        function onKey(event){if(event.key==="Escape")cleanup();}
+        playbackCleanup=cleanup;
+        document.addEventListener("keydown",onKey);
+        toggle.onclick=function(){if(playbackTimer)pause();else play();};
+        panel.querySelector("[data-play-replay]").onclick=function(){pause();i=0;play();};
+        panel.querySelector("[data-play-exit]").onclick=cleanup;
+        play();
     }
 
     function share(bus) {
         var url = location.origin + location.pathname + "?bus=" + encodeURIComponent(bus.bus_id);
         if (navigator.share) {
-            navigator.share({ title: "Noida Bus " + bus.bus_id, text: "Track this Noida Electric Bus", url: url }).catch(function () {});
+            navigator.share({ title: "Noida Bus " + bus.bus_id, text: "Track this Noida Electric Bus", url: url }).catch(function (error) {
+                if (error && error.name === "AbortError") return;
+                showFeaturePopup("Sharing unavailable", "Copy this tracking link:<br><code>" + escapeHtml(url) + "</code>");
+            });
         } else if (navigator.clipboard) {
             navigator.clipboard.writeText(url).then(function () {
                 showFeaturePopup("Link copied", "Live tracking link for <strong>" + escapeHtml(String(bus.bus_id)) + "</strong> was copied to your clipboard.");
@@ -532,7 +552,7 @@
                     card.classList.add("shared-bus-highlight");
                 }
             }
-            if (tries > 30) clearInterval(timer);
+            if (tries > 30) { clearInterval(timer); if (!bus) showFeaturePopup("Shared bus not in this search", "Search a boarding location near the bus or open the Fleet Map and look for " + escapeHtml(busId) + "."); }
         }, 500);
     }
 
@@ -612,14 +632,15 @@
                         report_type: String(type.value || "")
                     });
                 }
-                status.textContent = "Report submitted. Thank you.";
+                status.textContent = "✓ Report received. Thank you for improving the tracker.";
                 form.reset();
                 occupancyField.classList.add("hidden");
                 occupancy.required = false;
                 setTimeout(remove, 900);
             }).catch(function () {
                 status.classList.add("report-status-error");
-                status.textContent = "Could not submit the report right now. Please try again later.";
+                status.textContent = "Could not submit the report. Your selection is retained; try again.";
+                if (submitBtn) submitBtn.textContent = "Retry report";
                 if (submitBtn) submitBtn.disabled = false;
             });
         });
