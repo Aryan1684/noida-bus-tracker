@@ -29,6 +29,7 @@
     document.addEventListener("click", event => {
         const link=event.target?.closest?.("[data-beta-download]");
         if(!link || event.defaultPrevented) return;
+        try { window.noidaBusAds?.trackDownload?.(); } catch (_) {}
         try {
             window.noidaBusAnalytics?.track?.("apk_download_clicked", {
                 app_version: lastRelease?.version || "unknown",

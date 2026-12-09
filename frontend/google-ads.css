@@ -1,0 +1,7 @@
+.ads-consent-panel[hidden],.ads-settings-link[hidden]{display:none!important}
+.ads-consent-panel{position:fixed;z-index:90;bottom:max(12px,env(safe-area-inset-bottom));right:12px;width:min(360px,calc(100vw - 24px));box-sizing:border-box;padding:14px;border:1px solid #8a94aa;border-radius:12px;background:#fff;color:#192342;box-shadow:0 6px 24px #19234230;font:14px/1.45 system-ui,sans-serif}
+.ads-consent-panel p{margin:6px 0 10px;color:#192342}.ads-consent-panel a{color:#1a4a87;text-decoration:underline}
+.ads-consent-actions{display:flex;gap:8px;flex-wrap:wrap}.ads-consent-actions button{flex:1;min-height:42px;padding:8px;border:1px solid #192342;border-radius:7px;background:#fff;color:#192342;font:600 13px system-ui;cursor:pointer}
+.ads-consent-actions button:last-child{background:#192342;color:#fff}
+.ads-settings-link{background:transparent;border:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit;padding:6px}
+.ads-consent-panel button:focus-visible,.ads-settings-link:focus-visible{outline:3px solid #3876c8;outline-offset:2px}
