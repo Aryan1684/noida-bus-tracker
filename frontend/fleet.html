@@ -19,6 +19,8 @@
   <script defer src="analytics.js?v=10"></script>
   <script type="module" src="fleet-map.mjs?v=27"></script>
 <link rel="stylesheet" href="departure.css?v=2">
+<script defer src="google-ads.js?v=1"></script>
+<link rel="stylesheet" href="google-ads.css?v=1">
 </head>
 <body class="view-fleet">
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -77,6 +79,7 @@
       <div class="legend"><span><i class="dot moving"></i>Fresh GPS</span><span><i class="dot parked"></i>Stationary</span><span><i class="dot old"></i>Last known</span></div>
     </section>
   </main>
-  <footer><span><svg><use href="#i-bolt"/></svg> Noida Electric Bus Tracker</span><span>Independent tracker <b>·</b> MARGDARSHI / UPSRTC</span><a href="data-sources.html">Data sources</a><a href="privacy.html">Privacy</a></footer>
+  <footer><span><svg><use href="#i-bolt"/></svg> Noida Electric Bus Tracker</span><span>Independent tracker <b>·</b> MARGDARSHI / UPSRTC</span><a href="data-sources.html">Data sources</a><a href="privacy.html">Privacy</a><button type="button" class="ads-settings-link" data-ads-settings hidden>Ad measurement settings</button></footer>
+<section class="ads-consent-panel" data-ads-consent hidden aria-label="Optional ad measurement"><strong>Help measure our ads</strong><p>Allow Google Ads measurement cookies and related data to measure visits and download clicks? This is optional. Tracking buses works either way. <a href="privacy.html#ads-measurement">Privacy details</a></p><div class="ads-consent-actions"><button type="button" data-ads-choice="denied">Decline</button><button type="button" data-ads-choice="granted">Allow measurement</button></div></section>
 </body>
 </html>

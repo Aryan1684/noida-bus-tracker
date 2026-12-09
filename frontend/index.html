@@ -46,9 +46,11 @@
             .finder-actions .fleet-entry { width:100%; justify-content:center; }
         }
     </style>
-    <script src="beta-download.js?v=6" defer></script>
+    <script src="beta-download.js?v=7" defer></script>
 <link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=5">
+<script defer src="google-ads.js?v=1"></script>
+<link rel="stylesheet" href="google-ads.css?v=1">
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -321,7 +323,7 @@
             <a href="admin.html">Admin</a>
             <a href="https://connectwitharyan.in" rel="noopener noreferrer">Developer</a>
         </nav>
-    </footer>
+    <button type="button" class="ads-settings-link" data-ads-settings hidden>Ad measurement settings</button></footer>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
     <script src="fleet-routes.js?v=2" defer></script>
@@ -411,5 +413,6 @@
         </div>
     </div>
 
+<section class="ads-consent-panel" data-ads-consent hidden aria-label="Optional ad measurement"><strong>Help measure our ads</strong><p>Allow Google Ads measurement cookies and related data to measure visits and download clicks? This is optional. Tracking buses works either way. <a href="privacy.html#ads-measurement">Privacy details</a></p><div class="ads-consent-actions"><button type="button" data-ads-choice="denied">Decline</button><button type="button" data-ads-choice="granted">Allow measurement</button></div></section>
 </body>
 </html>
