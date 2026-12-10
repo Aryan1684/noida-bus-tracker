@@ -110,7 +110,7 @@ jobs:
           PY
 
       - name: Build release APK (retry transient SDK failures)
-        if: github.event_name != 'pull_request' || github.head_ref != 'ux-feedback-no-apk'
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         working-directory: mobile
         shell: bash
         env:
@@ -131,7 +131,7 @@ jobs:
           done
 
       - name: Verify packaged fleet assets and APK size
-        if: github.event_name != 'pull_request' || github.head_ref != 'ux-feedback-no-apk'
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         run: |
           apk=mobile/build/app/outputs/flutter-apk/app-release.apk
           test "$(stat -c %s "$apk")" -lt 150000000
@@ -142,7 +142,7 @@ jobs:
           done
 
       - name: Upload APK workflow artifact
-        if: github.event_name != 'pull_request' || github.head_ref != 'ux-feedback-no-apk'
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         uses: actions/upload-artifact@v4
         with:
           name: noida-bus-tracker-android

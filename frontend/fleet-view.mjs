@@ -1,4 +1,5 @@
 import { drawCoach } from "./coach-model.mjs";
+import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
 import { routeColors } from "./route-colors.mjs?v=6";
@@ -50,9 +51,9 @@ function roadFeatures(network) {
     // Wide R1 base and narrower orange R2 overlay preserve both colours on shared roads.
     const ordered = mappedRoutes(network).sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
     return ordered.flatMap((route) =>
-        route.paths.map((path) => ({
+        route.paths.map((path,index) => ({
             type: "Feature",
-            properties: { id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
+            properties: { direction:index, id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
             geometry: { type: "LineString", coordinates: path },
         })),
     );
@@ -83,10 +84,29 @@ function glView(map, network, select, onDrag) {
     syncCamera();
     const roads = roadFeatures(network);
     const visible = { routes: true, stops: true };
-    let selectedRoute = null;
+    let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null, animateNextArrows=false;
+    function renderArrows(animate=false){
+        if(!directionKey||!selectedDirection)return;
+        const bounds=map.getBounds(),spacing=routeArrowSpacing(map.getZoom(),512,map.getCenter().lat);
+        const points=visibleRouteArrows(selectedDirection.path,spacing,p=>bounds.contains(p));
+        const signature=points.map(a=>a.point.join(",")).join("|");
+        if(signature===arrowSignature)return;arrowSignature=signature;
+        directionMarkers.forEach(marker=>marker.remove());
+        directionMarkers=points.map(({point,heading},i)=>new maplibregl.Marker({element:arrowElement(0,i,animate||animateNextArrows),rotation:heading,rotationAlignment:"map",pitchAlignment:"map"}).setLngLat(point).addTo(map));
+        if(points.length)animateNextArrows=false;
+    }
+    function syncDirection(){
+        const key=visible.routes?selectedDirection?.key||null:null;
+        if(key===directionKey)return;
+        directionKey=key;arrowSignature=null;animateNextArrows=Boolean(key);clearTimeout(directionTimer);
+        directionMarkers.forEach(marker=>marker.remove());directionMarkers=[];
+        if(key)renderArrows(true);
+    }
+    map.on("moveend",()=>{if(directionKey){clearTimeout(directionTimer);directionTimer=setTimeout(()=>renderArrows(false),180);}});
+    map.on("remove",()=>clearTimeout(directionTimer));
     function styleRoads() {
         if (!map.getLayer("fleet-roads")) return;
-        const filter = selectedRoute ? ["==", "id", selectedRoute] : null;
+        const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : null;
         for (const layer of ["fleet-casing", "fleet-roads"]) {
             map.setFilter(layer, filter);
             map.setLayoutProperty(layer, "visibility", visible.routes ? "visible" : "none");
@@ -194,10 +214,12 @@ function glView(map, network, select, onDrag) {
                 duration: reduced() ? 0 : 550,
             });
         },
-        layers(toggles, route) {
+        layers(toggles, route, direction=null) {
             Object.assign(visible, toggles);
             selectedRoute = route;
+            selectedDirection=direction;
             styleRoads();
+            syncDirection();
             markers.forEach((el) => {
                 el.hidden = !visible.stops;
             });
@@ -255,6 +277,7 @@ async function flatView(network, select, onDrag) {
     }
     for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
     document.getElementById("pitch").title = "Tilt electric bus models";
+    let directionalLayer=null,directionalKey=null;
     return {
         marker: (el, p, v) => marker(el, p, map, v),
         streetZoom: 19.75,
@@ -271,9 +294,11 @@ async function flatView(network, select, onDrag) {
             }),
         zoom: (delta) => map.setZoom(map.getZoom() + delta),
         pitch: enabled => { map.getContainer().classList.toggle("model-view", enabled); map.fire("coachpitch"); },
-        layers(toggles, route) {
+        layers(toggles, route, direction=null) {
+            const key=toggles.routes?direction?.key||null:null;
+            if(key!==directionalKey){directionalLayer?.remove();directionalLayer=null;directionalKey=key;if(key)directionalLayer=leafletDirectionLayer(L,direction).addTo(map);}
             lines.forEach(([id, line]) => {
-                if (toggles.routes && (!route || route === id)) roads.addLayer(line);
+                if (toggles.routes && !key && (!route || route === id)) roads.addLayer(line);
                 else roads.removeLayer(line);
             });
             if (toggles.stops) stops.addTo(map);

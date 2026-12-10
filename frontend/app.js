@@ -41,7 +41,7 @@ let searchController = null;
 let currentBuses = [];
 let routeNetwork = null, routeHelpers = null, placeSearchHelpers = null;
 const placeSearchModule = import('./place-search.mjs?v=3').then(m=>placeSearchHelpers=m).catch(()=>null);
-let routeMode = "auto", routeLayerKey = null;
+let routeMode = "auto", routeLayerKey = null, routeDirectionHelpers = null;
 let routeCatalogPromise = null;
 let selectedRouteColor = () => "#E85D26";
 let selectedRouteLayer = null;
@@ -922,6 +922,7 @@ function displayBuses(buses) {
         clearBusMarkers();
         busList.replaceChildren();
         showEmptyState();
+        highlightSelectedRoute(null);
         return;
     }
 
@@ -957,6 +958,7 @@ function displayBuses(buses) {
 function pruneExpiredBuses() {
     const visible = currentBuses.filter(bus => NoidaTrafficPolling.busVisible(bus));
     if (visible.length !== currentBuses.length) displayBuses(visible);
+    else if(routeMode==="auto"&&selectedBusId)highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
 }
 setInterval(() => { if (!document.hidden) pruneExpiredBuses(); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pruneExpiredBuses(); });
@@ -1435,7 +1437,8 @@ function initializeRouteCatalog() {
     const status = document.getElementById("nearbyRoutesStatus");
     routeCatalogPromise = (async () => {
         try {
-            const [motion, helpers, palette] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6")]);
+            const [motion, helpers, palette, directions] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6"), import("./fleet-direction.mjs?v=2")]);
+            routeDirectionHelpers = directions;
             routeNetwork = await motion.loadNetwork();
             routeHelpers = helpers;
             const placeInput=document.getElementById("placeSearch");
@@ -1449,10 +1452,13 @@ function initializeRouteCatalog() {
                 select.disabled = false;
                 select.onchange = () => {
                     routeMode = select.value;
+                    const direction=document.getElementById("nearbyRouteDirection");if(direction)direction.value="both";
                     highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
-                    if(routeMode!=="auto" && routeMode!=="none" && selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24]});
+                    if(routeMode!=="auto" && routeMode!=="none" && selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24],animate:!uxReducedMotion()});
                 };
             }
+            const direction=document.getElementById("nearbyRouteDirection");
+            if(direction)direction.onchange=()=>{highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));if(selectedRouteLayer?.getBounds().isValid())map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24],animate:!uxReducedMotion()});};
             if(status) status.textContent = "Mapped routes are estimates; live bus GPS is unchanged.";
             highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
         } catch (_) {
@@ -1531,20 +1537,39 @@ window.toggleFollowBus = toggleFollowBus;
 window.getFollowedBusId = () => followedBusId;
 
 function highlightSelectedRoute(bus) {
-    if (!map || !routeNetwork || !routeHelpers) return;
+    if (!map || !routeNetwork || !routeHelpers || !routeDirectionHelpers) return;
     const id = routeMode === "auto" ? (bus ? reportedRoute(bus) : null) : routeMode;
     const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
-    const key = routes.map(r=>r.id).join("|");
-    if(key === routeLayerKey) return;
-    routeLayerKey = key;
-    if(selectedRouteLayer) map.removeLayer(selectedRouteLayer);
-    selectedRouteLayer = null;
-    if(!routes.length) return;
-    selectedRouteLayer = L.featureGroup(routes.map(route=>L.polyline(
-        route.paths.map(path=>path.map(([lon,lat])=>[lat,lon])),
-        {color:route.color || selectedRouteColor(route.id),weight:route.id==="R1"?6:3.5,opacity:.9,lineCap:"round",lineJoin:"round",interactive:false}
-    ))).addTo(map);
-    if(!uxReducedMotion())selectedRouteLayer.eachLayer(layer=>layer.getElement?.()?.animate?.([{opacity:.25},{opacity:1}],{duration:350}));
+    const select=document.getElementById("nearbyRouteDirection"),status=document.getElementById("nearbyRoutesStatus");
+    const manual=routeMode!=="auto" && routes.length===1 && routeMode!=="all";
+    const route=routes[0];
+    let direction=null;
+    if(select){
+        const choiceKey=manual?route.id:"none";
+        if(select.dataset.route!==choiceKey){
+            select.dataset.route=choiceKey;
+            select.replaceChildren(new Option("Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
+        }
+        select.disabled=!manual;
+        if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));
+    }
+    if(routeMode==="auto"&&bus&&route){
+        const fresh=getBusFreshness(bus);
+        direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
+    }
+    const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
+    if(status&&status.textContent!==message)status.textContent=message;
+    const key=routes.map(r=>r.id).join("|")+"/"+(direction?.key||"both");
+    if(key===routeLayerKey)return;
+    routeLayerKey=key;
+    if(selectedRouteLayer)map.removeLayer(selectedRouteLayer);
+    selectedRouteLayer=null;
+    if(!routes.length)return;
+    if(direction){
+        selectedRouteLayer=routeDirectionHelpers.leafletDirectionLayer(L,direction).addTo(map);
+    }else{
+        selectedRouteLayer=L.featureGroup(routes.map(r=>L.polyline(r.paths.map(path=>path.map(([lon,lat])=>[lat,lon])),{color:r.color||selectedRouteColor(r.id),weight:r.id==="R1"?6:3.5,opacity:.9,lineCap:"round",lineJoin:"round",interactive:false}))).addTo(map);
+    }
 }
 
 function clearBusMarkers() {
