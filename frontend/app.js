@@ -1437,7 +1437,7 @@ function initializeRouteCatalog() {
     const status = document.getElementById("nearbyRoutesStatus");
     routeCatalogPromise = (async () => {
         try {
-            const [motion, helpers, palette, directions] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6"), import("./fleet-direction.mjs?v=1")]);
+            const [motion, helpers, palette, directions] = await Promise.all([import("./fleet-motion.mjs"), import("./fleet-catalogue.mjs"), import("./route-colors.mjs?v=6"), import("./fleet-direction.mjs?v=2")]);
             routeDirectionHelpers = directions;
             routeNetwork = await motion.loadNetwork();
             routeHelpers = helpers;

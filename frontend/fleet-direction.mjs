@@ -58,10 +58,21 @@ export function routeArrows(path, spacing=650, limit=48) {
         return {point:[s.a[0]+(s.b[0]-s.a[0])*t,s.a[1]+(s.b[1]-s.a[1])*t],heading:s.heading};
     });
 }
-export function arrowElement(heading,index=0) {
+// Keep arrows legible at regional zoom and visible when inspecting a road.
+// Generate bounded candidates in route order, then retain only viewport arrows.
+export function routeArrowSpacing(zoom,tilePixels,latitude) {
+    const mpp=40075017*Math.cos(latitude*Math.PI/180)/(tilePixels*2**zoom);
+    return Math.max(20,Math.min(30000,Math.abs(mpp)*44));
+}
+export function visibleRouteArrows(path,spacing,contains=()=>true,limit=48) {
+    const visible=routeArrows(path,spacing,8192).filter(a=>contains(a.point));
+    if(visible.length<=limit)return visible;
+    return Array.from({length:limit},(_,i)=>visible[Math.floor((i+.5)*visible.length/limit)]);
+}
+export function arrowElement(heading,index=0,animate=true) {
     const outer=document.createElement("span");outer.className="route-direction-arrow";outer.setAttribute("aria-hidden","true");
     const inner=document.createElement("span");inner.className="route-direction-glyph";inner.style.transform="rotate("+heading+"deg)";
-    inner.style.animationDelay=(index%8)*85+"ms";inner.textContent="▲";outer.append(inner);return outer;
+    inner.style.animationDelay=(index%8)*85+"ms";if(!animate)inner.style.animation="none";inner.textContent="▲";outer.append(inner);return outer;
 }
 export function leafletDirectionLayer(L, direction) {
     const path=direction.path.map(([lon,lat])=>[lat,lon]);
@@ -69,8 +80,19 @@ export function leafletDirectionLayer(L, direction) {
         L.polyline(path,{color:"#fff",weight:9,opacity:.88,interactive:false}),
         L.polyline(path,{color:direction.color,weight:5,opacity:1,interactive:false})
     ]);
-    routeArrows(direction.path).forEach(({point,heading},i)=>{
-        group.addLayer(L.marker([point[1],point[0]],{icon:L.divIcon({className:"route-direction-icon",html:arrowElement(heading,i),iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false,zIndexOffset:-100}));
-    });
+    const arrows=L.layerGroup().addTo(group);
+    let map=null,timer=null,first=true,signature=null;
+    function render(){
+        if(!map)return;
+        const bounds=map.getBounds().pad(.15),spacing=routeArrowSpacing(map.getZoom(),256,map.getCenter().lat);
+        const points=visibleRouteArrows(direction.path,spacing,p=>bounds.contains([p[1],p[0]]));
+        const next=points.map(a=>a.point.join(",")).join("|");
+        if(next===signature)return;signature=next;arrows.clearLayers();
+        points.forEach(({point,heading},i)=>arrows.addLayer(L.marker([point[1],point[0]],{icon:L.divIcon({className:"route-direction-icon",html:arrowElement(heading,i,first),iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false,zIndexOffset:-100})));
+        first=false;
+    }
+    function schedule(){clearTimeout(timer);timer=setTimeout(render,180);}
+    group.on("add",event=>{map=event.target._map;signature=null;first=true;render();map?.on("moveend zoomend",schedule);});
+    group.on("remove",()=>{clearTimeout(timer);map?.off("moveend zoomend",schedule);map=null;});
     return group;
 }

@@ -12,8 +12,8 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=12";
-import { busDirection, directionOption } from "./fleet-direction.mjs?v=1";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=13";
+import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
@@ -740,6 +740,6 @@ async function init() {
     reduced.addEventListener("change", () => {
         if (reduced.matches) for (const e of fleet.values()) if (e.leg) settle(e);
     });
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=64").catch(() => {});
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js?v=65").catch(() => {});
 }
 init();

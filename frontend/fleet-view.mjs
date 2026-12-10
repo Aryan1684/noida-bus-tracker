@@ -1,5 +1,5 @@
 import { drawCoach } from "./coach-model.mjs";
-import { routeArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=1";
+import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "zDrcI9pwHS3FLOHuWQm3";
 import { routeColors } from "./route-colors.mjs?v=6";
@@ -84,14 +84,25 @@ function glView(map, network, select, onDrag) {
     syncCamera();
     const roads = roadFeatures(network);
     const visible = { routes: true, stops: true };
-    let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null;
+    let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null;
+    function renderArrows(animate=false){
+        if(!directionKey||!selectedDirection)return;
+        const bounds=map.getBounds(),spacing=routeArrowSpacing(map.getZoom(),512,map.getCenter().lat);
+        const points=visibleRouteArrows(selectedDirection.path,spacing,p=>bounds.contains(p));
+        const signature=points.map(a=>a.point.join(",")).join("|");
+        if(signature===arrowSignature)return;arrowSignature=signature;
+        directionMarkers.forEach(marker=>marker.remove());
+        directionMarkers=points.map(({point,heading},i)=>new maplibregl.Marker({element:arrowElement(0,i,animate),rotation:heading,rotationAlignment:"map",pitchAlignment:"map"}).setLngLat(point).addTo(map));
+    }
     function syncDirection(){
         const key=visible.routes?selectedDirection?.key||null:null;
         if(key===directionKey)return;
-        directionKey=key;
+        directionKey=key;arrowSignature=null;clearTimeout(directionTimer);
         directionMarkers.forEach(marker=>marker.remove());directionMarkers=[];
-        if(key)directionMarkers=routeArrows(selectedDirection.path).map(({point,heading},i)=>new maplibregl.Marker({element:arrowElement(0,i),rotation:heading,rotationAlignment:"map",pitchAlignment:"map"}).setLngLat(point).addTo(map));
+        if(key)renderArrows(true);
     }
+    map.on("moveend",()=>{if(directionKey){clearTimeout(directionTimer);directionTimer=setTimeout(()=>renderArrows(false),180);}});
+    map.on("remove",()=>clearTimeout(directionTimer));
     function styleRoads() {
         if (!map.getLayer("fleet-roads")) return;
         const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : null;
