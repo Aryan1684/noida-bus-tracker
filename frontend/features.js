@@ -706,6 +706,7 @@
         form.addEventListener("submit", function (event) {
             event.preventDefault();
             if (!form.reportValidity()) return;
+            if (!message.value.trim()) {status.textContent="Please enter your feedback.";message.focus();return;}
             var payload = {
                 rating: rating.value,
                 feedback_type: type.value,
@@ -722,17 +723,20 @@
                 body: JSON.stringify(payload)
             }).then(function (response) {
                 return response.json().then(function (data) {
-                    if (!response.ok || !data.success) throw new Error(data.detail || "failed");
+                    if (!response.ok || data.success !== true) {
+                        const error=new Error("Submission not confirmed");error.status=response.status;throw error;
+                    }
                     return data;
-                });
+                },function(){const error=new Error("Invalid response");error.status=response.status;throw error;});
             }).then(function (receipt) {
                 const reference = typeof receipt.reference === "string" && /^[a-f0-9]{32}$/.test(receipt.reference) ? receipt.reference : null;
-                if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
-                    window.noidaBusAnalytics.track("feedback_submitted", {
+                // Analytics must never turn confirmed feedback into a failure.
+                try {
+                    Promise.resolve(window.noidaBusAnalytics?.track?.("feedback_submitted", {
                         rating: String(rating.value || ""),
                         feedback_type: String(type.value || "")
-                    });
-                }
+                    })).catch(()=>{});
+                } catch (_) {}
                 form.reset();
                 modal.querySelector(".report-modal-card").innerHTML =
                     "<div class='feedback-result' role='status' aria-live='polite'>" +
@@ -751,9 +755,12 @@
                     });
                     doneButton.focus();
                 }
-            }).catch(function () {
+            }).catch(function (error) {
                 status.classList.add("report-status-error");
-                status.textContent = "Your feedback could not be submitted. Please check your connection and try again.";
+                status.textContent = error.status===422 ? "Please check your rating, category and message." :
+                    error.status===429 ? "Feedback service is busy. Please try again in a moment." :
+                    error.status>=500 ? "Feedback service temporarily unavailable. Your message is retained below; try again later." :
+                    "Submission could not be confirmed. Your message is retained below. Check your connection before retrying.";
                 if (submitButton) {
                     submitButton.disabled = false;
                     submitButton.textContent = "Try again";
@@ -807,7 +814,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=65").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=66").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;

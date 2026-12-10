@@ -213,7 +213,7 @@ class ReportSubmission(BaseModel):
     time: str | None = Field(default=None, max_length=80)
 
 
-def submit_web3forms(access_key: str | None, payload: dict):
+def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     if not access_key:
         raise HTTPException(status_code=500, detail="Web3Forms is not configured")
 
@@ -222,14 +222,16 @@ def submit_web3forms(access_key: str | None, payload: dict):
             WEB3FORMS_API,
             json={"access_key": access_key, **payload},
             headers={"Accept": "application/json"},
-            timeout=10
+            timeout=timeout
         )
         data = response.json()
-    except (requests.RequestException, ValueError):
-        raise HTTPException(status_code=502, detail="Unable to reach Web3Forms")
+    except (requests.RequestException, ValueError) as error:
+        print("Web3Forms transport failure: " + type(error).__name__, flush=True)
+        raise HTTPException(status_code=502, detail="Email delivery service unavailable")
 
-    if not response.ok or not data.get("success"):
-        raise HTTPException(status_code=502, detail=data.get("message", "Web3Forms submission failed"))
+    if not response.ok or not isinstance(data, dict) or data.get("success") is not True:
+        print("Web3Forms rejected submission: HTTP " + str(response.status_code), flush=True)
+        raise HTTPException(status_code=502, detail="Email delivery service rejected the submission")
 
     return {"success": True}
 
@@ -780,23 +782,62 @@ def admin_health(x_admin_token: str | None = Header(default=None)):
 
 @app.post("/api/feedback")
 def submit_feedback(payload: FeedbackSubmission):
+    message = payload.message.strip()
+    if not message or not payload.feedback_type.strip() or not payload.rating.strip():
+        raise HTTPException(status_code=422, detail="Please provide a rating, category and message")
     reference = feedback_receipts.new_reference()
-    result = submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
-        "subject": "Noida Bus Tracker - Feedback",
-        "reference": reference,
-        "from_name": "Noida Bus Tracker",
-        "rating": payload.rating,
-        "feedback_type": payload.feedback_type,
-        "message": payload.message,
-        "time": payload.time or ""
-    })
-    # A tracking database failure must not misrepresent confirmed email delivery.
+    stored = False
+    try:
+        stored = feedback_receipts.save_submission(reference, payload.rating, payload.feedback_type, message)
+    except Exception as error:
+        print("Feedback inbox storage unavailable: " + type(error).__name__, flush=True)
+    # Existing email delivery remains available, but is not a prerequisite
+    # for success once the complete message has been committed to the inbox.
+    try:
+        submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
+            "subject": "Noida Bus Tracker - Feedback",
+            "reference": reference,
+            "from_name": "Noida Bus Tracker",
+            "rating": payload.rating,
+            "feedback_type": payload.feedback_type,
+            "message": message,
+            "time": payload.time or ""
+        }, timeout=5 if stored else 10)
+    except HTTPException:
+        if not stored:
+            raise HTTPException(status_code=503, detail="Feedback service temporarily unavailable. Your feedback was not confirmed.")
+        return {"success": True, "reference": reference}
+    if stored:
+        try:
+            feedback_receipts.mark_email_delivered(reference)
+        except Exception as error:
+            print("Feedback email status update unavailable: " + type(error).__name__, flush=True)
+        return {"success": True, "reference": reference}
+    # Email succeeded, so do not ask for duplicate submissions.
     try:
         if feedback_receipts.save_received(reference):
-            result["reference"] = reference
-    except Exception as error:
-        print("Feedback receipt storage unavailable: " + type(error).__name__, flush=True)
-    return result
+            return {"success": True, "reference": reference}
+    except Exception:
+        pass
+    return {"success": True}
+
+
+@app.get("/api/admin/feedback-inbox")
+def admin_feedback_inbox(limit: int = Query(default=30, ge=1, le=50),
+                         before_time: int | None = Query(default=None, ge=0),
+                         before_reference: str | None = Query(default=None, max_length=32),
+                         x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    if (before_time is None) != (before_reference is None):
+        raise HTTPException(status_code=422, detail="Invalid page cursor")
+    if before_reference is not None:
+        _feedback_reference(before_reference)
+    try:
+        items = feedback_receipts.list_inbox(limit, (before_time,before_reference) if before_time is not None else None)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Feedback inbox temporarily unavailable")
+    return JSONResponse({"items":items}, headers={"Cache-Control":"no-store"})
 
 
 def _feedback_reference(reference):
