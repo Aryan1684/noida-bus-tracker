@@ -990,12 +990,25 @@ def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None):
     return sorted(result, key=lambda g: (-g["count"], -g["active_users"], g["name"].casefold()))
 
 
+def _installation_evidence(first_opens, activity):
+    """Count recorded native installation IDs, not physical devices or downloads."""
+    first_ids = {str(r["visitor_id"]).strip() for r in first_opens if r.get("visitor_id") and str(r["visitor_id"]).strip()}
+    native_ids = {str(v).strip() for v, _ in activity if v and str(v).strip()}
+    modeled_ids = {str(r["visitor_id"]).strip() for r in first_opens
+                   if r.get("visitor_id") and str(r["visitor_id"]).strip()
+                   and str((r.get("metadata") or {}).get("device_model") or "").strip()}
+    return {"observed_installations_all_time": len(first_ids | native_ids),
+            "model_reported_installations_all_time": len(modeled_ids)}
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
         if str(row.get("source") or "").strip().lower() == "android" and row.get("path") in {"/mobile", "/mobile/fleet"} and row.get("event_name") not in {"location_demand", "search_area_demand"}
     ]
     first_opens = _read_mobile_install_rows()
+    native_activity = _read_native_model_activity()
+    installation_evidence = _installation_evidence(first_opens, native_activity)
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}
     active_install_ids = {row["visitor_id"] for row in activity_rows if row["visitor_id"]}
     active_sessions = {row["session_id"] for row in activity_rows if row["session_id"]}
@@ -1064,6 +1077,7 @@ def mobile_dashboard(days=30, hours=None):
         "window_hours": hours,
         "window_days": days if hours is None else None,
         "tracked_first_opens_all_time": len(install_ids),
+        **installation_evidence,
         "tracked_first_opens_in_window": len(period_install_ids),
         "active_installations": len(active_install_ids),
         "active_sessions": len(active_sessions),
@@ -1077,7 +1091,7 @@ def mobile_dashboard(days=30, hours=None):
         "daily": _traffic_series(activity_rows, days=days, hours=hours),
         "brands": _mobile_distribution(device_rows, "device_brand"),
         "manufacturers": _mobile_distribution(device_rows, "device_manufacturer"),
-        "models": _phone_model_stats(first_opens, _read_native_model_activity(), days=days, hours=hours),
+        "models": _phone_model_stats(first_opens, native_activity, days=days, hours=hours),
         "android_versions": _mobile_distribution(device_rows, "android_version"),
         "app_versions": [
             {"name": name, "count": len(visitors)}
@@ -1168,6 +1182,34 @@ def audience_download_summary(days=30, hours=None, now=None):
         "first_download_event_at": first.isoformat() if hasattr(first, "isoformat") else first,
         "as_of": now.isoformat(),
         "download_measurement": "tracked_link_clicks_not_completed_downloads",
+    }
+
+
+def _platform_event_activity(rows, limit=200):
+    """Independent recent limits prevent a busy platform starving another."""
+    counts = {key: Counter() for key in ("web", "android", "installed_app", "other")}
+    recent = {key: [] for key in counts}
+    for row in reversed(rows):
+        source = str(row.get("source") or "").strip().lower()
+        key = source if source in counts else "other"
+        counts[key][row["event_name"]] += 1
+        if len(recent[key]) >= limit:
+            continue
+        metadata = row.get("metadata") or {}
+        recent[key].append({
+            "event": row["event_name"], "time": row["event_time"],
+            "source": source or "unknown", "device": row.get("device_type"),
+            "path": row.get("path"), "app_version": row.get("app_version"),
+            "bus_id": str(metadata.get("bus_id", ""))[:80],
+            "place": str(metadata.get("place", ""))[:120],
+        })
+    return {
+        "recent_events_by_platform": recent,
+        "event_breakdown_by_platform": {
+            key: [{"event": name, "count": count} for name, count in counter.most_common()]
+            for key, counter in counts.items()
+        },
+        "recent_events_per_platform_limit": limit,
     }
 
 
@@ -1404,6 +1446,7 @@ def dashboard(days=30, hours=None):
         "demand_cells_by_platform": demand,
         "search_cells_by_platform": search_demand,
         "recent_events": recent,
+        **_platform_event_activity(rows),
     }
 
 
