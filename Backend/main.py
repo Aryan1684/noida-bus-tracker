@@ -857,6 +857,7 @@ def feedback_status(reference: str = Query(max_length=32)):
 class FeedbackStatusUpdate(BaseModel):
     reference: str = Field(max_length=32)
     status: str = Field(max_length=24)
+    rejection_reason: str | None = Field(default=None, max_length=500)
 
 
 @app.post("/api/admin/feedback-status")
@@ -864,10 +865,12 @@ def admin_feedback_status(payload: FeedbackStatusUpdate, x_admin_token: str | No
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     _feedback_reference(payload.reference)
-    if payload.status not in feedback_receipts.STATUSES:
-        raise HTTPException(status_code=422, detail="Invalid status")
     try:
-        result = feedback_receipts.update_receipt(payload.reference, payload.status)
+        reason = feedback_receipts.validate_status(payload.status, payload.rejection_reason)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    try:
+        result = feedback_receipts.update_receipt(payload.reference, payload.status, reason)
     except Exception:
         raise HTTPException(status_code=503, detail="Feedback tracking temporarily unavailable")
     if result is None:
