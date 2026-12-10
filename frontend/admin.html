@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=10">
+<link rel="stylesheet" href="admin.css?v=11">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -28,7 +28,7 @@
 </section>
 
 <section id="dash" hidden>
-  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
@@ -42,6 +42,10 @@
     <div class="cards traffic-metrics"><div><span>Saved total requests</span><b id="historyTotal">—</b></div><div><span>Today · IST</span><b id="historyToday">—</b></div><div><span>Saved rejections</span><b id="historyRejected">—</b></div><div><span>Saved cache hit rate</span><b id="historyCache">—</b></div><div><span>Current process uptime</span><b id="historyUptime">—</b></div><div><span>Recorded process starts</span><b id="historyStarts">—</b></div></div>
     <div class="history-chart-grid"><article class="chart-card"><h3>Admitted &amp; rejected requests</h3><div class="chart-legend"><span class="legend-admitted">Admitted</span><span class="legend-rejected">Rejected</span></div><div id="requestHistoryChart"></div></article><article class="chart-card"><h3>Cache efficiency</h3><div class="chart-legend"><span class="legend-cache">Hit rate (%)</span></div><div id="cacheHistoryChart"></div></article><article class="chart-card"><h3>Requests by API category</h3><div id="groupHistoryChart" class="table"></div></article><article class="chart-card"><h3>Server process starts</h3><p id="lastRestart">—</p><div id="restartHistory" class="restart-history"></div></article></div>
     <details><summary>View exact historical values</summary><div class="history-scroll" role="region" aria-label="Saved traffic values" tabindex="0"><table class="daily-users-table"><thead><tr><th>Period (IST)</th><th>Admitted</th><th>Rejected</th><th>Hits</th><th>Misses</th></tr></thead><tbody id="historyTable"></tbody></table></div></details>
+  </section>
+  <section class="panel" aria-labelledby="feedbackStatusHeading">
+    <h2 id="feedbackStatusHeading">Community feedback status</h2><p>Use the reference from the feedback email. Only update status after an actual review or release decision.</p>
+    <form id="feedbackStatusForm"><label>Reference <input id="feedbackRef" required pattern="[a-f0-9]{32}" maxlength="32" autocomplete="off"></label><label>Status <select id="feedbackStage"><option value="received">Received</option><option value="under_review">Under review</option><option value="planned">Improvement planned</option><option value="released">Released</option></select></label><button type="submit">Save status</button></form><p id="feedbackStatusResult" role="status"></p>
   </section>
   <section class="panel" aria-labelledby="androidPolicyHeading">
     <h2 id="androidPolicyHeading">Android update notices</h2>
@@ -127,13 +131,16 @@
   </section>
 
   <section id="downloadSection" class="panel" aria-labelledby="downloadTitle">
-    <div class="panel-head"><div><span class="eyebrow">ANDROID ACQUISITION</span><h2 id="downloadTitle">APK downloads</h2></div><span id="downloadPeriod" class="badge">Selected period</span></div>
+    <div class="panel-head"><div><span class="eyebrow">ANDROID ACQUISITION</span><h2 id="downloadTitle">Downloads &amp; observed installations</h2></div><span id="downloadPeriod" class="badge">Selected period</span></div>
     <div class="cards download-cards">
       <div><span>Download clicks · selected period</span><b id="downloadClicks">—</b><small>Every tracked APK-link click</small></div>
       <div><span>Unique download visitors</span><b id="downloadVisitors">—</b><small>Distinct visitor IDs in the period</small></div>
       <div><span>Unique download visitors · all time</span><b id="downloadUniqueTotal">—</b><small>One count per stored visitor or installation ID</small></div>
       <div><span>Total tracked download clicks</span><b id="downloadTotal">—</b><small>All recorded history</small></div>
-      <div><span>First app opens · all time</span><b id="downloadFirstOpens">—</b><small>Observed installation instances</small></div>
+      <div><span>Observed Android installations · all time</span><b id="downloadObservedInstalls">—</b><small>Distinct native installation IDs seen; not verified download completions</small></div>
+       <div><span>Installations with reported phone model</span><b id="downloadModelInstalls">—</b><small>Distinct observed installations reporting a device model</small></div>
+       <div><span>Distinct reported phone models</span><b id="downloadModelTypes">—</b><small>Model types, not number of phones</small></div>
+       <div><span>First app opens · all time</span><b id="downloadFirstOpens">—</b><small>Distinct first-open installation IDs</small></div>
     </div>
     <h3>Downloads by APK version</h3><div id="downloadVersions" class="table"></div><p id="downloadNote" role="status">Download clicks are not confirmed completed downloads or installs.</p>
   </section>
@@ -205,7 +212,7 @@
       <div id="hourlyChart" class="hour-chart"></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><div><span class="eyebrow">EVENTS</span><h2>What people do</h2></div></div>
+      <div class="panel-head"><div><span class="eyebrow">EVENTS</span><h2>What people do · all sources</h2></div></div>
       <div id="eventTable" class="table"></div>
     </section>
   </section>
@@ -239,9 +246,15 @@
     <p id="heatmapSummary" class="muted">Waiting for location-sharing data…</p>
   </section>
 
-  <section class="panel">
-    <div class="panel-head"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>Latest events</h2></div><label>Tracker page <select id="activityPage"><option value="">All pages</option><option value="/nearby.html">Nearby Buses</option><option value="/fleet.html">Fleet Map</option></select></label></div>
-    <div id="recentTable" class="table recent"></div>
+  <section class="panel" id="activitySection">
+    <div class="panel-head"><div><span class="eyebrow">PLATFORM ACTIVITY</span><h2>Latest events by platform</h2></div><label>Rows per platform <select id="activityLimit"><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="200" selected>200</option></select></label></div>
+    <p id="activityStatus" role="status">Loading separate activity streams…</p>
+    <div class="cols activity-streams">
+      <section><h3>Website · browser</h3><div id="webEventBreakdown" class="table"></div><h4>Latest website events</h4><div id="recentWeb" class="table recent activity-scroll"></div></section>
+      <section><h3>Android app · native &amp; embedded</h3><div id="androidEventBreakdown" class="table"></div><h4>Latest Android events</h4><div id="recentAndroid" class="table recent activity-scroll"></div></section>
+      <section><h3>Installed web app (PWA)</h3><div id="pwaEventBreakdown" class="table"></div><h4>Latest PWA events</h4><div id="recentPwa" class="table recent activity-scroll"></div></section>
+      <section id="otherActivitySection" hidden><h3>Other / unknown sources</h3><div id="otherEventBreakdown" class="table"></div><h4>Latest other events</h4><div id="recentOther" class="table recent activity-scroll"></div></section>
+    </div>
   </section>
 
   <section id="fleetSection">
@@ -302,6 +315,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=32"></script>
+<script src="admin.js?v=34"></script>
 </body>
 </html>

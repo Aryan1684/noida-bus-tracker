@@ -104,7 +104,13 @@ function renderAudienceDownloads(data, period, mobile) {
     set("downloadUniqueTotal",data?.unique_download_visitors_all_time);
     const versions=document.getElementById("downloadVersions");
     if(Array.isArray(data?.download_versions)&&data.download_versions.length){versions.innerHTML=data.download_versions.map(v=>`<div class="platform-row"><div><strong>${esc(v.version)}</strong><small>${Number(v.clicks)||0} clicks</small></div><div><b>${Number(v.unique_visitors)||0}</b><small>unique visitors</small></div></div>`).join("");}else emptyState(versions,"No recorded version-specific downloads yet.");
+    const models = Array.isArray(mobile?.models) ? mobile.models : null;
+    const known = models?.filter(m => Array.isArray(m.codes) && m.codes.some(code => String(code).trim()));
+    const modelInstalls = known ? known.reduce((sum,m)=>sum+(Number(m.count)||0),0) : undefined;
     set("downloadFirstOpens",mobile?.tracked_first_opens_all_time);
+    set("downloadObservedInstalls",mobile?.observed_installations_all_time ?? mobile?.tracked_first_opens_all_time ?? modelInstalls);
+    set("downloadModelInstalls",mobile?.model_reported_installations_all_time ?? modelInstalls);
+    set("downloadModelTypes",known?.length);
     const total=(data?.website_active||0)+(data?.android_active||0);
     const web=total?Math.round(data.website_active/total*100):0;
     const app=total?100-web:0;
@@ -120,7 +126,7 @@ function renderAudienceDownloads(data, period, mobile) {
         if(!Number.isNaN(date.getTime())) since=" First recorded click: "+date.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})+".";
     }
     document.getElementById("downloadNote").textContent=data?
-        "Counts tracked website and native update APK-link clicks, not completed downloads. Direct URLs, earlier untracked downloads and failed downloads are not distinguishable. "+(since||"No download clicks recorded yet.")
+        "Counts tracked website and native update APK-link clicks, not completed downloads. Observed installation IDs show app usage, not unique physical phones; reinstalling or clearing data can create another ID. Direct URLs and earlier untracked downloads cannot be recovered. "+(since||"No download clicks recorded yet.")
         :"Download tracking data unavailable; backend update or refresh required. Earlier untracked downloads cannot be recovered.";
 }
 
@@ -513,25 +519,46 @@ function fleet(data) {
         .map(([depot, count]) => depot + " · " + count).join("  /  ");
 }
 
-function recentTable(items) {
-    const picker = document.getElementById("activityPage");
-    const allItems = items || [];
-    picker.onchange = () => recentTable(allItems);
-    items = allItems.filter(item => !picker.value || item.path === picker.value);
-    const box = document.getElementById("recentTable");
-    box.innerHTML = "";
-    if (!items || !items.length) {
-        emptyState(box);
-        return;
+function renderPlatformActivity(analytics) {
+    const streams = ["web","android","installed_app","other"];
+    const ids = [["webEventBreakdown","recentWeb"],["androidEventBreakdown","recentAndroid"],["pwaEventBreakdown","recentPwa"],["otherEventBreakdown","recentOther"]];
+    const picker = document.getElementById("activityLimit");
+    const status = document.getElementById("activityStatus");
+    const groups = Object.fromEntries(streams.map(key=>[key,[]]));
+    const full = analytics?.recent_events_by_platform;
+    if (full) {
+        streams.forEach(key => {groups[key] = Array.isArray(full[key]) ? full[key] : [];});
+    } else {
+        for (const row of analytics?.recent_events || []) {
+            const source = String(row.source || "").toLowerCase();
+            groups[streams.includes(source)?source:"other"].push(row);
+        }
     }
-    items.forEach(x => {
-        const time = x.time ? new Date(x.time).toLocaleString() : "—";
-        const view = {"/fleet.html": "Fleet Map", "/nearby.html": "Nearby Buses"}[x.path];
-        const subject = [view, x.bus_id || x.place].filter(Boolean).join(" · ") || x.path || "—";
-        box.innerHTML +=
-            "<div class='recent-row'><span>" + esc(time) + "</span><strong>" + esc(x.event) + "</strong><span>" +
-            esc(x.source) + "</span><span>" + esc(x.device) + "</span><span>" + esc(subject) + "</span></div>";
-    });
+    const breakdown = analytics?.event_breakdown_by_platform;
+    function paint() {
+        const limit = Number(picker.value) || 200;
+        streams.forEach((key,i) => {
+            const [countsId, listId] = ids[i];
+            const box = document.getElementById(listId);
+            const counts = breakdown?.[key];
+            if (Array.isArray(counts)) tableRows(countsId, counts, "event");
+            else emptyState(document.getElementById(countsId), "Full-period counts unavailable.");
+            const shown = groups[key].slice(0,limit);
+            if (!shown.length) {emptyState(box,"No recorded events in this stream."); return;}
+            box.innerHTML = shown.map(x => {
+                const time = x.time ? new Date(x.time).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "—";
+                const view = {"/fleet.html":"Fleet Map","/nearby.html":"Nearby Buses","/mobile":"Native app","/mobile/fleet":"Native Fleet Map"}[x.path] || x.path;
+                const subject = [view,x.bus_id || x.place].filter(Boolean).join(" · ") || "—";
+                return '<div class="activity-event"><div><strong>'+esc(x.event)+'</strong><small>'+esc(subject)+'</small></div><div><span>'+esc(time)+'</span><small>'+esc([x.device,x.app_version].filter(Boolean).join(" · ") || "—")+'</small></div></div>';
+            }).join("");
+        });
+        document.getElementById("otherActivitySection").hidden = !groups.other.length && !breakdown?.other?.length;
+        status.textContent = !analytics ? "Activity unavailable. Refresh to retry." : full ?
+            "Latest records per platform · IST · Counts for "+(analytics.period_label || "selected period")+". Showing up to "+limit+" records per stream." :
+            "Older backend: displaying the available mixed-event sample split by source. Full-period counts and extended history require the backend update.";
+    }
+    picker.onchange = paint;
+    paint();
 }
 
 function renderDailyUsers(data) {
@@ -579,21 +606,22 @@ async function load() {
     refreshButton.textContent = "Loading…";
     let syncSummary=document.getElementById('ux-admin-sync');
     if(!syncSummary){syncSummary=document.createElement('p');syncSummary.id='ux-admin-sync';syncSummary.setAttribute('role','status');refreshButton.insertAdjacentElement('afterend',syncSummary);}
-    syncSummary.textContent='Checking usage, fleet, mobile, model and ingestion services…';
+    const names=['Usage','Fleet','Mobile','Model','Ingestion'], states=names.map(()=> 'loading');
+    const paintSync=()=>{syncSummary.textContent=names.map((n,i)=>n+': '+states[i]).join(' · ');};
+    paintSync();
+    const observe=(promise,i)=>promise.then(value=>{states[i]='synced '+new Date().toLocaleTimeString();paintSync();return value;},error=>{states[i]='unavailable';paintSync();throw error;});
 
     (async () => {
         try {
             const days = document.getElementById("days").value;
             const results = await Promise.allSettled([
-                request("/api/admin/analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/fleet"),
-                request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/forecast-model"),
-                request("/api/admin/ingestion")
+                observe(request("/api/admin/analytics?period=" + encodeURIComponent(days)),0),
+                observe(request("/api/admin/fleet"),1),
+                observe(request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),2),
+                observe(request("/api/admin/forecast-model"),3),
+                observe(request("/api/admin/ingestion"),4)
             ]);
 
-            const names=['Usage','Fleet','Mobile','Model','Ingestion'];
-            syncSummary.textContent=results.map((r,i)=>names[i]+': '+(r.status==='fulfilled'?'synced '+new Date().toLocaleTimeString():'unavailable')).join(' · ');
             if (results[0].status === "rejected") throw results[0].reason;
             const analytics = results[0].value;
             renderDailyUsers(analytics.daily_platform_usage);
@@ -662,7 +690,7 @@ async function load() {
             tableRows("sharedBusTable", analytics.top_shared_buses, "bus_id");
             tableRows("searchTable", analytics.top_searches, "name");
             tableRows("referrerTable", analytics.referrers, "name");
-            recentTable(analytics.recent_events);
+            renderPlatformActivity(analytics);
             demandData = analytics.demand_cells_by_platform || {};
             searchDemandData = analytics.search_cells_by_platform || {};
             legacyDemandData = analytics.location_cells || [];
@@ -711,6 +739,7 @@ async function load() {
                 renderDailyUsers(null);
                 platformTable(null);
                 renderAudienceDownloads(null,null,null);
+                renderPlatformActivity(null);
             }
             errorBox.textContent = error.message || "Analytics failed to load.";
             errorBox.hidden = false;
@@ -1034,3 +1063,9 @@ function renderIngestion(data) {
     const reasons = Object.entries(data.reject_reasons || {}).map(([name, count]) => ({ name, count }));
     tableRows("ingestRejectReasons", reasons, "name");
 }
+
+const feedbackForm=document.getElementById("feedbackStatusForm");
+if(feedbackForm)feedbackForm.onsubmit=async event=>{
+ event.preventDefault();const button=feedbackForm.querySelector("button"), status=document.getElementById("feedbackStatusResult");button.disabled=true;status.textContent="Saving feedback status…";
+ try{const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference:document.getElementById("feedbackRef").value.trim(),status:document.getElementById("feedbackStage").value})});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==="string"?data.detail:"Unable to save");status.textContent="Saved: "+data.status.replaceAll("_"," ");}catch(error){status.textContent=error.message||"Unable to save";}finally{button.disabled=false;}
+};

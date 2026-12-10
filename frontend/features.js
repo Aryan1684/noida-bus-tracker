@@ -725,7 +725,8 @@
                     if (!response.ok || !data.success) throw new Error(data.detail || "failed");
                     return data;
                 });
-            }).then(function () {
+            }).then(function (receipt) {
+                const reference = typeof receipt.reference === "string" && /^[a-f0-9]{32}$/.test(receipt.reference) ? receipt.reference : null;
                 if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
                     window.noidaBusAnalytics.track("feedback_submitted", {
                         rating: String(rating.value || ""),
@@ -739,7 +740,7 @@
                         "<p class='eyebrow'>FEEDBACK RECEIVED</p>" +
                         "<h3>Thanks for helping us improve</h3>" +
                         "<p>Your feedback was submitted successfully. We appreciate you taking the time to share it.</p>" +
-                        "<div class='feedback-result-note'>Submission confirmed by our feedback service.</div>" +
+                        "<div class='feedback-result-note'>Submission confirmed by our feedback service."+(reference?"<br>Reference: <code>"+reference+"</code><br><a href='community.html#"+reference+"'>Track your feedback</a>":"<br>Reference tracking is currently unavailable.")+"</div>" +
                         "<button type='button' class='feedback-result-done'>Done</button>" +
                     "</div>";
                 var doneButton = modal.querySelector(".feedback-result-done");
