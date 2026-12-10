@@ -84,7 +84,7 @@ class TrafficGate:
         if method == "POST":
             if path.startswith("/api/analytics/"):
                 return "analytics"
-            if path in ("/api/feedback", "/api/report"):
+            if path in ("/api/feedback", "/api/feedback/v2", "/api/report"):
                 return "submission"
         return None
 

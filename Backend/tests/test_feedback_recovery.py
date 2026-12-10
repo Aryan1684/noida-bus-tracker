@@ -45,10 +45,10 @@ class FeedbackRecoveryTests(unittest.TestCase):
     @patch("services.feedback_email._config",return_value=("test-key","sender@example.test","admin@example.test"))
     @patch("services.feedback_email.requests.post")
     def test_fallback_requires_provider_acceptance(self,post,config):
-        response=Mock(ok=True);response.json.return_value={"id":"provider-test-id"};post.return_value=response
+        response=Mock(ok=True);response.json.return_value={"messageId":"provider-test-id"};post.return_value=response
         self.assertTrue(feedback_email.send_admin_feedback("ref","5","bug","test"))
-        self.assertEqual(post.call_args.kwargs["json"]["to"],["admin@example.test"])
-        self.assertIn("ref",post.call_args.kwargs["json"]["text"])
+        self.assertEqual(post.call_args.kwargs["json"]["to"],[{"email":"admin@example.test"}])
+        self.assertIn("ref",post.call_args.kwargs["json"]["textContent"])
         response.json.return_value={}
         self.assertFalse(feedback_email.send_admin_feedback("ref","5","bug","test"))
     @patch("services.feedback_email._config",return_value=("","",""))
@@ -56,3 +56,31 @@ class FeedbackRecoveryTests(unittest.TestCase):
     def test_unconfigured_fallback_does_not_send(self,post,config):
         self.assertFalse(feedback_email.send_admin_feedback("ref","5","bug","test"))
         post.assert_not_called()
+
+    @patch("main.feedback_email.send_acknowledgement",return_value="unavailable")
+    @patch("main.feedback_receipts.save_received",return_value=True)
+    @patch("main.submit_web3forms",return_value={"success":True})
+    def test_contact_feedback_survives_ack_failure(self,primary,receipt,ack):
+        payload=main.ContactFeedbackSubmission(rating="5",feedback_type="feature",message="Test",email="user@example.com")
+        result=main.submit_contact_feedback(payload)
+        self.assertTrue(result["success"])
+        self.assertEqual(result["acknowledgement"],"unavailable")
+        self.assertEqual(primary.call_args.args[1]["email"],"user@example.com")
+        ack.assert_called_once_with("user@example.com",result["reference"],True)
+
+    def test_email_required_and_valid(self):
+        from pydantic import ValidationError
+        for args in ({},{"email":"not-an-email"}):
+            with self.assertRaises(ValidationError):
+                main.ContactFeedbackSubmission(rating="5",feedback_type="feature",message="Test",**args)
+
+    def test_acknowledgement_rate_limit(self):
+        now=[0]
+        gate=feedback_email.AcknowledgementGate(clock=lambda:now[0])
+        self.assertTrue(gate.claim("user@example.com"))
+        self.assertFalse(gate.claim("USER@example.com"))
+        for i in range(19):
+            self.assertTrue(gate.claim(f"user{i}@example.com"))
+        self.assertFalse(gate.claim("next@example.com"))
+        now[0]=3600
+        self.assertTrue(gate.claim("user@example.com"))
