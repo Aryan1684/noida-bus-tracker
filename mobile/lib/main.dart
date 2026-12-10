@@ -1543,8 +1543,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Future<void> _feedback() async {
   unawaited(_analytics('feedback_opened'));
   final messageController = TextEditingController();
-  String rating = '5';
-  String type = 'general';
+  final emailController = TextEditingController();
+  String rating = '';
+  String type = '';
   String status = '';
   bool sending = false;
 
@@ -1552,15 +1553,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
-        title: const Text('Feedback & suggestions'),
+        title: const Text('Help us improve'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DropdownButtonFormField<String>(
-                initialValue: rating,
-                decoration: const InputDecoration(labelText: 'Rating'),
+                initialValue: rating.isEmpty ? null : rating,
+                decoration: const InputDecoration(labelText: 'Rating *'),
                 items: const [
                   DropdownMenuItem(value: '5', child: Text('5 · Excellent')),
                   DropdownMenuItem(value: '4', child: Text('4 · Good')),
@@ -1572,9 +1573,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
-                initialValue: type,
-                decoration: const InputDecoration(labelText: 'Category'),
+                initialValue: type.isEmpty ? null : type,
+                decoration: const InputDecoration(labelText: 'Category *'),
                 items: const [
+                  DropdownMenuItem(value: 'feature', child: Text('Feature suggestion')),
+                  DropdownMenuItem(value: 'design', child: Text('Design and usability')),
                   DropdownMenuItem(value: 'general', child: Text('General')),
                   DropdownMenuItem(value: 'location', child: Text('Location / map')),
                   DropdownMenuItem(value: 'bus-data', child: Text('Bus data / accuracy')),
@@ -1586,16 +1589,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 10),
               TextField(
+                controller: emailController,
+                enabled: !sending,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                maxLength: 254,
+                decoration: const InputDecoration(labelText: 'Email address *', hintText: 'you@example.com', helperText: 'For feedback-related replies only.', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                enabled: !sending,
                 controller: messageController,
                 maxLength: 1500,
                 minLines: 3,
                 maxLines: 6,
                 decoration: const InputDecoration(
-                  labelText: 'Your feedback',
+                  labelText: 'Your feedback *',
                   hintText: 'What should we improve?',
                   border: OutlineInputBorder(),
                 ),
               ),
+              const Text('We use your email for acknowledgement and follow-up, not marketing.', style: TextStyle(fontSize: 12)),
               if (status.isNotEmpty) Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(status, style: TextStyle(color: status.startsWith('Sent') ? Colors.green : Colors.red, fontSize: 12)),
@@ -1611,6 +1625,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           FilledButton(
             onPressed: sending ? null : () async {
               final message = messageController.text.trim();
+              final email = emailController.text.trim();
+              if (rating.isEmpty || type.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                setDialogState(() => status = 'Choose a rating and category and enter a valid email.');
+                return;
+              }
               if (message.isEmpty) {
                 setDialogState(() => status = 'Enter a suggestion before sending.');
                 return;
@@ -1618,15 +1637,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               setDialogState(() { sending = true; status = 'Sending…'; });
               try {
                 final response = await http.post(
-                  Uri.parse(api + '/api/feedback'),
+                  Uri.parse(api + '/api/feedback/v2'),
                   headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
                   body: jsonEncode({
                     'rating': rating,
+                    'email': email,
                     'feedback_type': type,
                     'message': message,
                     'time': DateTime.now().toIso8601String(),
                   }),
-                ).timeout(const Duration(seconds: 12));
+                ).timeout(const Duration(seconds: 30));
                 final data = jsonDecode(response.body);
                 if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
                   throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
@@ -1636,9 +1656,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (mounted) {
                   unawaited(_tactile());
                   final reference=data['reference']?.toString();
+                  final ack=data['acknowledgement']=='accepted'?'Confirmation email accepted for delivery.':'Confirmation email not confirmed; do not submit again.';
                   if(reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference)){
-                    _info('Feedback received. Your private reference: $reference\nTrack it in What’s New & Community.');
-                  }else{_toast('✓ Feedback sent. Reference tracking unavailable.');}
+                    _info('Feedback received. Your private reference: $reference\nTrack it in What’s New & Community.\n$ack');
+                  }else{_toast('✓ Feedback sent. $ack');}
                 }
               } catch (_) {
                 if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
@@ -1652,6 +1673,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 
   messageController.dispose();
+  emailController.dispose();
  }
 
  void _settings() {

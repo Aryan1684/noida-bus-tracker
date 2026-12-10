@@ -44,8 +44,7 @@
     <details><summary>View exact historical values</summary><div class="history-scroll" role="region" aria-label="Saved traffic values" tabindex="0"><table class="daily-users-table"><thead><tr><th>Period (IST)</th><th>Admitted</th><th>Rejected</th><th>Hits</th><th>Misses</th></tr></thead><tbody id="historyTable"></tbody></table></div></details>
   </section>
   <section class="panel" aria-labelledby="feedbackStatusHeading">
-    <h2 id="feedbackStatusHeading">Community feedback inbox</h2><p>Feedback saved here remains available even if email delivery fails. Only update status after an actual review or release decision.</p>
-    <button type="button" id="feedbackInboxRefresh">Load feedback inbox</button><p id="feedbackInboxStatus" role="status"></p><div id="feedbackInboxItems"></div><button type="button" id="feedbackInboxMore" hidden>Load older feedback</button>
+    <h2 id="feedbackStatusHeading">Community feedback status</h2><p>Use the reference from your feedback email. Feedback is delivered by email only. Update the status after an actual review or release decision.</p>
     <form id="feedbackStatusForm"><label>Reference <input id="feedbackRef" required pattern="[a-f0-9]{32}" maxlength="32" autocomplete="off"></label><label>Status <select id="feedbackStage"><option value="received">Received</option><option value="under_review">Under review</option><option value="planned">Improvement planned</option><option value="released">Released</option></select></label><button type="submit">Save status</button></form><p id="feedbackStatusResult" role="status"></p>
   </section>
   <section class="panel" aria-labelledby="androidPolicyHeading">
@@ -316,6 +315,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=36"></script>
+<script src="admin.js?v=37"></script>
 </body>
 </html>

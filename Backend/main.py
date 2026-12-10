@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts
+from services import feedback_receipts, feedback_email
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -19,7 +19,7 @@ load_dotenv()
 
 from fastapi import FastAPI, Query, HTTPException, Header, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
@@ -204,6 +204,10 @@ class FeedbackSubmission(BaseModel):
     time: str | None = Field(default=None, max_length=80)
 
 
+class ContactFeedbackSubmission(FeedbackSubmission):
+    email: EmailStr = Field(max_length=254)
+
+
 class ReportSubmission(BaseModel):
     bus_id: str = Field(max_length=80)
     report_type: str = Field(max_length=50)
@@ -291,13 +295,13 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
     if (getattr(request, "method", "GET") != "OPTIONS"
             and path.startswith("/api/") and not path.startswith("/api/admin/")
-            and path not in {"/api/android-version", "/api/health", "/api/livez", "/api/feedback"}
+            and path not in {"/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
             and _unsupported_android_request(request)):
         # Legacy clients already understand the maintenance response envelope.
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/feedback-status", "/api/android-version",
+        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings()
@@ -755,7 +759,8 @@ def _health_details():
         "ml_database_cutover": DATABASE_CONFIG["cutover"],
         "ml_migration_state": migration["state"],
         "database_health": storage,
-        "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY),
+        "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY) or feedback_email.configured(),
+        "feedback_email_fallback_configured": feedback_email.configured(),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
         "live_gps_collector_running": collector_healthy,
@@ -782,17 +787,24 @@ def admin_health(x_admin_token: str | None = Header(default=None)):
 
 @app.post("/api/feedback")
 def submit_feedback(payload: FeedbackSubmission):
+    # Compatibility for already-published Android clients.
+    return _deliver_feedback(payload)
+
+
+@app.post("/api/feedback/v2")
+def submit_contact_feedback(payload: ContactFeedbackSubmission):
+    if payload.rating not in {"1","2","3","4","5"} or payload.feedback_type not in {"general","feature","bus-data","location","performance","design","bug","other"}:
+        raise HTTPException(status_code=422, detail="Choose a valid rating and category")
+    return _deliver_feedback(payload, str(payload.email))
+
+
+def _deliver_feedback(payload: FeedbackSubmission, email=None):
     message = payload.message.strip()
     if not message or not payload.feedback_type.strip() or not payload.rating.strip():
         raise HTTPException(status_code=422, detail="Please provide a rating, category and message")
     reference = feedback_receipts.new_reference()
-    stored = False
-    try:
-        stored = feedback_receipts.save_submission(reference, payload.rating, payload.feedback_type, message)
-    except Exception as error:
-        print("Feedback inbox storage unavailable: " + type(error).__name__, flush=True)
-    # Existing email delivery remains available, but is not a prerequisite
-    # for success once the complete message has been committed to the inbox.
+    # Email is the sole submission channel. Persist only a status receipt,
+    # and only after an email provider confirms acceptance.
     try:
         submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
             "subject": "Noida Bus Tracker - Feedback",
@@ -801,43 +813,27 @@ def submit_feedback(payload: FeedbackSubmission):
             "rating": payload.rating,
             "feedback_type": payload.feedback_type,
             "message": message,
-            "time": payload.time or ""
-        }, timeout=5 if stored else 10)
+            "time": payload.time or "",
+            **({"email":email} if email else {})
+        }, timeout=4 if feedback_email.configured() else 10)
     except HTTPException:
-        if not stored:
-            raise HTTPException(status_code=503, detail="Feedback service temporarily unavailable. Your feedback was not confirmed.")
-        return {"success": True, "reference": reference}
-    if stored:
-        try:
-            feedback_receipts.mark_email_delivered(reference)
-        except Exception as error:
-            print("Feedback email status update unavailable: " + type(error).__name__, flush=True)
-        return {"success": True, "reference": reference}
-    # Email succeeded, so do not ask for duplicate submissions.
+        args = (reference, payload.rating, payload.feedback_type, message, payload.time)
+        delivered = feedback_email.send_admin_feedback(*args, reply_to=email) if email else feedback_email.send_admin_feedback(*args)
+        if not delivered:
+            raise HTTPException(status_code=503, detail="Feedback email service temporarily unavailable. Your feedback was not confirmed.")
+    result = {"success": True}
     try:
         if feedback_receipts.save_received(reference):
-            return {"success": True, "reference": reference}
-    except Exception:
-        pass
-    return {"success": True}
-
-
-@app.get("/api/admin/feedback-inbox")
-def admin_feedback_inbox(limit: int = Query(default=30, ge=1, le=50),
-                         before_time: int | None = Query(default=None, ge=0),
-                         before_reference: str | None = Query(default=None, max_length=32),
-                         x_admin_token: str | None = Header(default=None)):
-    if not verify_admin_token(x_admin_token):
-        raise HTTPException(status_code=401, detail="Invalid admin token")
-    if (before_time is None) != (before_reference is None):
-        raise HTTPException(status_code=422, detail="Invalid page cursor")
-    if before_reference is not None:
-        _feedback_reference(before_reference)
-    try:
-        items = feedback_receipts.list_inbox(limit, (before_time,before_reference) if before_time is not None else None)
-    except Exception:
-        raise HTTPException(status_code=503, detail="Feedback inbox temporarily unavailable")
-    return JSONResponse({"items":items}, headers={"Cache-Control":"no-store"})
+            result["reference"] = reference
+    except Exception as error:
+        print("Feedback receipt storage unavailable: " + type(error).__name__, flush=True)
+    if email:
+        try:
+            result["acknowledgement"] = feedback_email.send_acknowledgement(email, reference, "reference" in result)
+        except Exception as error:
+            print("Feedback acknowledgement unavailable: " + type(error).__name__, flush=True)
+            result["acknowledgement"] = "unavailable"
+    return result
 
 
 def _feedback_reference(reference):

@@ -40,7 +40,7 @@
             ".fav-save-form{display:flex;gap:8px;margin-top:10px}.fav-save-form input{margin-top:0;flex:1}.fav-save-form button{padding:9px 12px;border:0;border-radius:9px;background:var(--primary);color:var(--primaryText);font-size:11px;font-weight:800}" +
             "@media(max-width:700px){#advancedFeatures{margin:10px 0 0;padding:10px;border-radius:14px}.feature-toolbar{grid-template-columns:1fr 1fr;gap:7px}.feature-toolbar button,.feature-actions button{min-height:44px;font-size:9px;padding:8px 6px}.feature-summary{grid-template-columns:1fr 1fr;gap:7px}.feature-summary div{min-height:58px;padding:9px 8px}.feature-actions{grid-template-columns:repeat(3,1fr);gap:7px}.feature-actions button{font-size:9px}.report-modal{padding:10px}.report-modal-card{max-height:calc(100dvh - 20px);border-radius:16px;padding:16px}.report-field select,.report-field textarea{font-size:12px;min-height:44px}.report-form-actions{position:sticky;bottom:0;padding-top:10px;background:var(--surface)}}" +
             ".report-modal{position:fixed;inset:0;z-index:7000;background:rgba(11,13,16,.55);display:grid;place-items:center;padding:18px}.report-modal-card{width:min(520px,100%);max-height:min(700px,calc(100vh - 36px));overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 28px 70px rgba(0,0,0,.24)}.report-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.report-modal-head h3{font-size:18px}.report-close{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);font-size:18px}.report-field{display:grid;gap:5px;margin-top:13px}.report-field label,.report-consent{font-size:9px;font-weight:800;color:var(--text)}.report-field select,.report-field textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--text);padding:10px;font-size:10px;outline:0}.report-field textarea{min-height:90px;resize:vertical}.report-help{font-size:8px;color:var(--muted);line-height:1.5}.report-consent{display:flex;align-items:flex-start;gap:8px;margin-top:13px;line-height:1.5}.report-consent input{margin-top:1px;accent-color:var(--accent);width:14px;height:14px}.report-form-actions{display:flex;gap:7px;margin-top:15px}.report-form-actions button{flex:1;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:10px;font-weight:900;background:var(--surface);color:var(--text)}.report-form-actions button[type=\"submit\"]{background:var(--primary);border-color:var(--primary);color:var(--primaryText)}.report-status{margin-top:10px;font-size:10px;color:var(--muted);line-height:1.5}.report-status-error{color:#b42318;font-weight:700}.report-form-actions button:disabled{opacity:.62;cursor:wait}.footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 11px;margin-top:8px}.footer-links a{color:inherit;text-decoration:none}.footer-links a:hover{text-decoration:underline}" +
-            ".feedback-result{text-align:center;padding:10px 2px 2px}.feedback-result-mark{width:58px;height:58px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#e8f5eb;color:#176b37}.feedback-result-mark svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.feedback-result .eyebrow{margin:0 0 8px}.feedback-result h3{font-size:22px;line-height:1.25;margin:0 0 10px;color:var(--text)}.feedback-result>p:not(.eyebrow){font-size:13px;line-height:1.6;color:var(--muted);margin:0 auto 16px;max-width:360px}.feedback-result-note{padding:10px 12px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px}.feedback-result-done{width:100%;min-height:44px;border:0;border-radius:11px;background:var(--primary);color:var(--primaryText);font-size:13px;font-weight:800;cursor:pointer}";
+            ".feedback-modal .report-modal-card{max-height:calc(100dvh - 32px);padding:24px}.feedback-modal .report-modal-head h3{font-size:24px}.feedback-intro,.feedback-privacy{font-size:13px;line-height:1.5;color:var(--muted);margin:10px 0}.feedback-modal .report-field label,.feedback-stars legend{font-size:14px;font-weight:700}.feedback-modal .report-field input,.feedback-modal .report-field select,.feedback-modal .report-field textarea{width:100%;box-sizing:border-box;min-height:44px;padding:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;font-size:16px}.feedback-modal .report-field :focus-visible,.feedback-stars input:focus-visible+span{outline:2px solid var(--accent);outline-offset:3px}.feedback-modal .report-help{font-size:12px}.feedback-stars{border:0;padding:0;margin:18px 0 6px}.feedback-star-row{display:flex;justify-content:center;gap:8px;margin:8px 0}.feedback-star-row label{position:relative;cursor:pointer}.feedback-star-row input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.feedback-star-row span{display:grid;place-items:center;width:44px;height:44px;font-size:32px;color:var(--muted);border-radius:8px;border:1px solid var(--line)}.feedback-star-row label.active span{color:#b77908;background:#fff5d6;border-color:#b77908}.feedback-rating-label{text-align:center;font-size:12px;color:var(--muted)}.feedback-modal .report-form-actions button{font-size:14px;min-height:44px}.feedback-modal .report-status{font-size:13px}.feedback-modal .feedback-privacy a{color:inherit;text-decoration:underline}@media(max-width:400px){.feedback-modal .report-modal-card{padding:16px}.feedback-star-row{gap:5px}.feedback-star-row span{width:40px;height:40px}}.feedback-result{text-align:center;padding:10px 2px 2px}.feedback-result-mark{width:58px;height:58px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#e8f5eb;color:#176b37}.feedback-result-mark svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.feedback-result .eyebrow{margin:0 0 8px}.feedback-result h3{font-size:22px;line-height:1.25;margin:0 0 10px;color:var(--text)}.feedback-result>p:not(.eyebrow){font-size:13px;line-height:1.6;color:var(--muted);margin:0 auto 16px;max-width:360px}.feedback-result-note{padding:10px 12px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px}.feedback-result-done{width:100%;min-height:44px;border:0;border-radius:11px;background:var(--primary);color:var(--primaryText);font-size:13px;font-weight:800;cursor:pointer}";
         document.head.appendChild(s);
     }
 
@@ -668,20 +668,25 @@
     function openFeedback() {
         if (document.querySelector(".report-modal")) return;
         var modal = document.createElement("div");
-        modal.className = "report-modal";
+        modal.className = "report-modal feedback-modal";
         modal.setAttribute("role", "dialog");
         modal.setAttribute("aria-modal", "true");
         modal.setAttribute("aria-labelledby", "feedbackTitle");
         modal.innerHTML =
             "<div class='report-modal-card'>" +
                 "<div class='report-modal-head'>" +
-                    "<div><p class='eyebrow'>SITE FEEDBACK</p><h3 id='feedbackTitle'>Send feedback</h3></div>" +
+                    "<div><p class='eyebrow'>COMMUNITY FEEDBACK</p><h3 id='feedbackTitle'>Help us improve</h3></div>" +
                     "<button type='button' class='report-close' aria-label='Close feedback'>×</button>" +
                 "</div>" +
                 "<form class='feedback-form'>" +
-                    "<div class='report-field'><label for='feedbackRating'>How would you rate the tracker?</label><select id='feedbackRating' required><option value=''>Choose a rating</option><option value='5'>5 · Excellent</option><option value='4'>4 · Good</option><option value='3'>3 · Okay</option><option value='2'>2 · Poor</option><option value='1'>1 · Very poor</option></select></div>" +
-                    "<div class='report-field'><label for='feedbackType'>What is your feedback about?</label><select id='feedbackType' required><option value=''>Choose a category</option><option value='general'>General</option><option value='bus-data'>Bus data / accuracy</option><option value='location'>Location / map</option><option value='performance'>Speed / performance</option><option value='design'>Design / usability</option><option value='bug'>Bug or problem</option><option value='other'>Other</option></select></div>" +
-                    "<div class='report-field'><label for='feedbackMessage'>Message <span class='report-help'>Do not include personal information such as your phone number or address.</span></label><textarea id='feedbackMessage' maxlength='1000' required placeholder='What should we improve?'></textarea></div>" +
+                    "<p class='feedback-intro'>Your experience helps us improve everyday journeys.</p>" +
+                    "<fieldset class='feedback-stars'><legend>How was your experience? *</legend><div class='feedback-star-row'>" +
+                    [1,2,3,4,5].map(n=>"<label><input type='radio' name='feedbackRating' value='"+n+"' required aria-label='"+n+" out of 5'><span aria-hidden='true'>★</span></label>").join("") +
+                    "</div><p class='feedback-rating-label' aria-live='polite'>Select a rating</p></fieldset>" +
+                    "<div class='report-field'><label for='feedbackEmail'>Your email address *</label><input id='feedbackEmail' type='email' required maxlength='254' autocomplete='email' placeholder='you@example.com'><span class='report-help'>For confirmation and feedback-related replies only.</span></div>" +
+                    "<div class='report-field'><label for='feedbackType'>What is your feedback about?</label><select id='feedbackType' required><option value=''>Choose a category</option><option value='feature'>Feature suggestion</option><option value='general'>General</option><option value='bus-data'>Bus data / accuracy</option><option value='location'>Location / map</option><option value='performance'>Speed / performance</option><option value='design'>Design / usability</option><option value='bug'>Bug or problem</option><option value='other'>Other</option></select></div>" +
+                    "<div class='report-field'><label for='feedbackMessage'>Message <span class='report-help'>Do not include personal information such as your phone number or address.</span></label><textarea id='feedbackMessage' maxlength='1000' required placeholder='Tell us what would improve your commute...'></textarea></div>" +
+                    "<p class='feedback-privacy'>Your email is shared with our email providers for feedback-related communication, not marketing. <a href='privacy.html' target='_blank' rel='noopener'>Privacy notice</a>.</p>" +
                     "<div class='report-form-actions'><button type='button' class='report-cancel'>Cancel</button><button type='submit'>Send feedback</button></div>" +
                     "<div class='report-status' aria-live='polite'></div>" +
                 "</form>" +
@@ -691,10 +696,18 @@
         var cancel = modal.querySelector(".report-cancel");
         var form = modal.querySelector(".feedback-form");
         var status = modal.querySelector(".report-status");
-        var rating = modal.querySelector("#feedbackRating");
+        var stars = Array.from(modal.querySelectorAll("input[name='feedbackRating']"));
+        var email = modal.querySelector("#feedbackEmail");
+        var ratingLabel = modal.querySelector(".feedback-rating-label");
+        var busy = false;
+        stars.forEach(star=>star.addEventListener("change",()=>{
+            const value=Number(star.value);
+            stars.forEach(input=>input.parentElement.classList.toggle("active",Number(input.value)<=value));
+            ratingLabel.textContent=["","Very poor","Poor","Average","Good","Excellent"][value];
+        }));
         var type = modal.querySelector("#feedbackType");
         var message = modal.querySelector("#feedbackMessage");
-        function remove() { modal.remove(); }
+        function remove() { if(busy)return;document.removeEventListener('keydown',onKey);modal.remove(); }
         close.addEventListener("click", remove);
         cancel.addEventListener("click", remove);
         modal.addEventListener("click", function (event) { if (event.target === modal) remove(); });
@@ -705,19 +718,22 @@
         document.addEventListener("keydown", onKey);
         form.addEventListener("submit", function (event) {
             event.preventDefault();
-            if (!form.reportValidity()) return;
+            if (busy || !form.reportValidity()) return;
             if (!message.value.trim()) {status.textContent="Please enter your feedback.";message.focus();return;}
             var payload = {
-                rating: rating.value,
+                rating: stars.find(star=>star.checked)?.value || '',
+                email: email.value.trim(),
                 feedback_type: type.value,
                 message: message.value.trim(),
                 time: new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
             };
             var submitButton = form.querySelector("button[type='submit']");
-            if (submitButton) submitButton.disabled = true;
+            busy=true;
+            if (submitButton) {submitButton.disabled = true;submitButton.textContent='Sending…';}
+            close.disabled=cancel.disabled=true;
             status.classList.remove("report-status-error");
             status.textContent = "Sending feedback...";
-            fetch(API + "/api/feedback", {
+            fetch(API + "/api/feedback/v2", {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Accept": "application/json" },
                 body: JSON.stringify(payload)
@@ -733,10 +749,11 @@
                 // Analytics must never turn confirmed feedback into a failure.
                 try {
                     Promise.resolve(window.noidaBusAnalytics?.track?.("feedback_submitted", {
-                        rating: String(rating.value || ""),
+                        rating: payload.rating,
                         feedback_type: String(type.value || "")
                     })).catch(()=>{});
                 } catch (_) {}
+                busy=false;
                 form.reset();
                 modal.querySelector(".report-modal-card").innerHTML =
                     "<div class='feedback-result' role='status' aria-live='polite'>" +
@@ -745,6 +762,7 @@
                         "<h3>Thanks for helping us improve</h3>" +
                         "<p>Your feedback was submitted successfully. We appreciate you taking the time to share it.</p>" +
                         "<div class='feedback-result-note'>Submission confirmed by our feedback service."+(reference?"<br>Reference: <code>"+reference+"</code><br><a href='community.html#"+reference+"'>Track your feedback</a>":"<br>Reference tracking is currently unavailable.")+"</div>" +
+                        "<p>"+(receipt.acknowledgement==="accepted"?"A confirmation email has been accepted for delivery.":"Your feedback is received; a confirmation email could not be confirmed. No need to submit again.")+"</p>" +
                         "<button type='button' class='feedback-result-done'>Done</button>" +
                     "</div>";
                 var doneButton = modal.querySelector(".feedback-result-done");
@@ -756,8 +774,9 @@
                     doneButton.focus();
                 }
             }).catch(function (error) {
+                busy=false;close.disabled=cancel.disabled=false;
                 status.classList.add("report-status-error");
-                status.textContent = error.status===422 ? "Please check your rating, category and message." :
+                status.textContent = error.status===422 ? "Please check your email, rating, category and message." :
                     error.status===429 ? "Feedback service is busy. Please try again in a moment." :
                     error.status>=500 ? "Feedback service temporarily unavailable. Your message is retained below; try again later." :
                     "Submission could not be confirmed. Your message is retained below. Check your connection before retrying.";
@@ -767,7 +786,7 @@
                 }
             });
         });
-        rating.focus();
+        stars[0]?.focus();
     }
 
     function enableAlert() {
@@ -814,7 +833,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=66").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=67").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;
