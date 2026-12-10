@@ -1068,8 +1068,15 @@ function renderIngestion(data) {
 }
 
 const feedbackForm=document.getElementById("feedbackStatusForm");
-if(feedbackForm)feedbackForm.onsubmit=async event=>{
- event.preventDefault();const button=feedbackForm.querySelector("button"), status=document.getElementById("feedbackStatusResult");button.disabled=true;status.textContent="Saving feedback status…";
- try{const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference:document.getElementById("feedbackRef").value.trim(),status:document.getElementById("feedbackStage").value})});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==="string"?data.detail:"Unable to save");status.textContent="Saved: "+data.status.replaceAll("_"," ");}catch(error){status.textContent=error.message||"Unable to save";}finally{button.disabled=false;}
-};
+if(feedbackForm){
+ const stage=document.getElementById("feedbackStage"), reason=document.getElementById("feedbackRejectionReason"), fields=document.getElementById("feedbackRejectionFields");
+ function syncRejectionFields(){const rejected=stage.value==="rejected";fields.hidden=!rejected;reason.disabled=!rejected;reason.required=rejected;reason.setCustomValidity("");}
+ stage.addEventListener("change",syncRejectionFields);reason.addEventListener("input",()=>reason.setCustomValidity(""));syncRejectionFields();
+ feedbackForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(stage.value==="rejected"&&!reason.value.trim()){reason.setCustomValidity("Enter a rejection reason.");reason.reportValidity();return;}
+ const button=feedbackForm.querySelector("button"), status=document.getElementById("feedbackStatusResult");button.disabled=true;status.textContent="Saving feedback status…";
+ try{const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference:document.getElementById("feedbackRef").value.trim(),status:stage.value,rejection_reason:stage.value==="rejected"?reason.value.trim():null})});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==="string"?data.detail:"Unable to save");status.textContent="Saved: "+data.status.replaceAll("_"," ")+(data.status==="rejected"?" — the reason is visible on the tracking link.":"");}catch(error){status.textContent=error.message||"Unable to save";}finally{button.disabled=false;}
+ };
+}
 
