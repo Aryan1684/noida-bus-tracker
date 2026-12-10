@@ -443,10 +443,9 @@ function select(kind, id) {
     $("detail").querySelector(".back")?.focus({ preventScroll: true });
 }
 async function readFleet(path) {
-    const response = await fetch(TRACKER_API + path, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(18000),
-    });
+    const response = window.NoidaApiConfig.readFleet
+        ? await window.NoidaApiConfig.readFleet(TRACKER_API + path, {cache:"no-store"}, 18000)
+        : await fetch(TRACKER_API + path, {cache:"no-store",signal:AbortSignal.timeout(18000)});
     if (!response.ok) {
         const body = await response.json().catch(() => null);
         if (body?.maintenance === true) return body;
@@ -479,8 +478,8 @@ async function refresh(enrichmentOnly = false) {
             location.replace("./maintenance.html");
             return;
         }
-        feedState = "online";
-        fleetFailure = null;
+        feedState = body.standby ? "offline" : "online";
+        fleetFailure = body.standby ? {message:"Backup service · Showing last known bus positions, not live GPS."} : null;
         lastRead = Date.now();
         const seen = new Set();
         for (const raw of body.buses) {

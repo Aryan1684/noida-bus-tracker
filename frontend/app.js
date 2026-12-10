@@ -647,6 +647,7 @@ async function refreshBuses() {
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
+    if (window.NoidaApiConfig.readFleet) return window.NoidaApiConfig.readFleet(resource, options, timeoutMs);
     // Keep the deadline active while the caller reads the response body.
     if (typeof AbortSignal.timeout === "function") {
         return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
@@ -785,7 +786,9 @@ async function loadNearbyBuses(
 
         updateLastRefreshed();
 
-        if (data.fallback) {
+        if (data.standby) {
+            updateLocationMessage("Backup service · Showing last known positions, not live GPS (" + data.count + " buses).");
+        } else if (data.fallback) {
             updateLocationMessage("Showing " + data.count + " nearby buses using the direct GPS feed.");
         } else if (data.count === 0 && data.total_buses === 0) {
             updateLocationMessage("No local electric buses are currently present in the live feed. The feed may be temporarily empty.");
