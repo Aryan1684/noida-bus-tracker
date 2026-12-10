@@ -1072,3 +1072,30 @@ if(feedbackForm)feedbackForm.onsubmit=async event=>{
  event.preventDefault();const button=feedbackForm.querySelector("button"), status=document.getElementById("feedbackStatusResult");button.disabled=true;status.textContent="Saving feedback status…";
  try{const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference:document.getElementById("feedbackRef").value.trim(),status:document.getElementById("feedbackStage").value})});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==="string"?data.detail:"Unable to save");status.textContent="Saved: "+data.status.replaceAll("_"," ");}catch(error){status.textContent=error.message||"Unable to save";}finally{button.disabled=false;}
 };
+
+const inboxRefresh=document.getElementById("feedbackInboxRefresh");
+const inboxMore=document.getElementById("feedbackInboxMore");
+let inboxCursor=null;
+async function loadFeedbackInbox(append=false){
+ const status=document.getElementById("feedbackInboxStatus"), items=document.getElementById("feedbackInboxItems");
+ if(!inboxRefresh||!inboxMore||inboxRefresh.disabled)return;
+ inboxRefresh.disabled=inboxMore.disabled=true;status.textContent="Loading feedback…";
+ try{
+   const query=new URLSearchParams({limit:"30"});
+   if(append&&inboxCursor){query.set("before_time",inboxCursor.created_at);query.set("before_reference",inboxCursor.reference);}
+   const data=await request("/api/admin/feedback-inbox?"+query);
+   if(!Array.isArray(data.items))throw Error("Invalid inbox response");
+   if(!append)items.replaceChildren();
+   for(const entry of data.items){
+     const box=document.createElement("article");box.className="chart-card";
+     const heading=document.createElement("h3");heading.textContent=entry.feedback_type+" · Rating "+entry.rating;
+     const meta=document.createElement("p");meta.textContent=new Date(entry.created_at*1000).toLocaleString("en-IN")+" · "+entry.status.replaceAll("_"," ")+" · Email "+(entry.email_status==="delivered"?"confirmed":"not confirmed");
+     const message=document.createElement("p");message.style.whiteSpace="pre-wrap";message.style.overflowWrap="anywhere";message.textContent=entry.message;
+     const ref=document.createElement("button");ref.type="button";ref.textContent="Review "+entry.reference.slice(0,8);ref.onclick=()=>{document.getElementById("feedbackRef").value=entry.reference;document.getElementById("feedbackStage").value=entry.status;document.getElementById("feedbackRef").focus();};
+     box.append(heading,meta,message,ref);items.append(box);
+   }
+   inboxCursor=data.items.at(-1)||null;inboxMore.hidden=data.items.length<30;status.textContent=items.children.length?items.children.length+" feedback messages loaded.":"No feedback in the new inbox yet.";
+ }catch(error){status.textContent=error.message||"Could not load feedback.";}finally{inboxRefresh.disabled=inboxMore.disabled=false;}
+}
+if(inboxRefresh)inboxRefresh.onclick=()=>loadFeedbackInbox(false);
+if(inboxMore)inboxMore.onclick=()=>loadFeedbackInbox(true);
