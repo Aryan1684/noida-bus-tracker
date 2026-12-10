@@ -880,16 +880,30 @@ def admin_feedback_status(payload: FeedbackStatusUpdate, x_admin_token: str | No
 
 @app.post("/api/report")
 def submit_report(payload: ReportSubmission):
-    return submit_web3forms(WEB3FORMS_REPORT_KEY, {
+    if not payload.bus_id.strip() or not payload.report_type.strip():
+        raise HTTPException(status_code=422, detail="Bus ID and issue are required")
+    if payload.consent.strip().lower() not in {"accepted", "yes", "true"}:
+        raise HTTPException(status_code=422, detail="Report consent is required")
+    report = {
         "subject": "Noida Bus Tracker - Bus Report",
         "from_name": "Noida Bus Tracker",
-        "bus_id": payload.bus_id,
-        "report_type": payload.report_type,
+        "bus_id": payload.bus_id.strip(),
+        "report_type": payload.report_type.strip(),
         "value": payload.value or "",
         "note": payload.note or "",
         "consent": payload.consent,
         "time": payload.time or ""
-    })
+    }
+    try:
+        return submit_web3forms(WEB3FORMS_REPORT_KEY, report,
+                               timeout=4 if feedback_email.configured() else 10)
+    except HTTPException:
+        # Anonymous reports use the same configured admin recipient as feedback.
+        # Do not send a user acknowledgement or create a tracking receipt.
+        if feedback_email.send_admin_report(report["bus_id"], report["report_type"],
+                                            report["value"], report["note"], report["time"]):
+            return {"success": True}
+        raise HTTPException(status_code=503, detail="Bus report email service temporarily unavailable. Report submission was not confirmed.")
 
 
 class AnalyticsEvent(BaseModel):
