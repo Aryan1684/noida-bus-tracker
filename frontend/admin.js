@@ -577,6 +577,9 @@ async function load() {
     let audienceRendered = false;
     refreshButton.disabled = true;
     refreshButton.textContent = "Loading…";
+    let syncSummary=document.getElementById('ux-admin-sync');
+    if(!syncSummary){syncSummary=document.createElement('p');syncSummary.id='ux-admin-sync';syncSummary.setAttribute('role','status');refreshButton.insertAdjacentElement('afterend',syncSummary);}
+    syncSummary.textContent='Checking usage, fleet, mobile, model and ingestion services…';
 
     (async () => {
         try {
@@ -589,6 +592,8 @@ async function load() {
                 request("/api/admin/ingestion")
             ]);
 
+            const names=['Usage','Fleet','Mobile','Model','Ingestion'];
+            syncSummary.textContent=results.map((r,i)=>names[i]+': '+(r.status==='fulfilled'?'synced '+new Date().toLocaleTimeString():'unavailable')).join(' · ');
             if (results[0].status === "rejected") throw results[0].reason;
             const analytics = results[0].value;
             renderDailyUsers(analytics.daily_platform_usage);
@@ -751,6 +756,7 @@ async function sendAndroidNotice(clear) {
     const status = document.getElementById("androidNoticeStatus");
     const version = clear ? null : currentAndroidPolicy?.website_version;
     if (!clear && (!version || !currentAndroidPolicy?.release_ready)) return;
+    if (!clear && !window.confirm("Preview optional announcement for v"+version+":\n\n"+(document.getElementById("androidNoticeMessage").value.trim()||"(Default notice)")+"\n\nPublish this announcement?")) return;
     const buttons = [document.getElementById("androidSendNotice"),document.getElementById("androidClearNotice")];
     buttons.forEach(b=>b.disabled=true);
     try {

@@ -74,6 +74,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
  bool shareGpsArea = false;
+ bool interactionHaptics=false, alertSound=false, alertVibration=true;
+ String routeSource='Loading route catalogue…';
+ Future<void> _tactile({bool error=false}) async {
+   if(!interactionHaptics||!mounted||MediaQuery.of(context).disableAnimations)return;
+   try{if(error){await HapticFeedback.mediumImpact();}else{await HapticFeedback.selectionClick();}}catch(_){}
+ }
  static const _gpsAreaPreference = 'consented_broad_gps_area_v2';
  Future<void> _setGpsAreaSharing(bool enabled) async {
    if (!mounted) return;
@@ -132,6 +138,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     favs = (prefs.getStringList('favs') ?? []).toSet();
     dontShowNotice = prefs.getBool('dont_show_notice') ?? false;
     nearbyAlerts = prefs.getBool('nearby_alerts') ?? false;
+    interactionHaptics=prefs.getBool('interaction_haptics')??false;
+    alertSound=prefs.getBool('nearby_alert_sound')??false;
+    alertVibration=prefs.getBool('nearby_alert_vibration')??true;
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
   });
 
@@ -474,6 +483,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           } else if (opened) {
                             unawaited(_analytics('apk_download_clicked', {'app_version':latest, 'placement':'android_update'}));
                             if(dialogContext.mounted) Navigator.pop(dialogContext);
+                            if(mounted)_toast('Download requested. Open the APK from your browser downloads and follow the installation prompts.');
                           }
                         } catch (_) {
                           if (dialogContext.mounted) {
@@ -556,6 +566,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final enabled = await _checkMaintenanceStatus();
 
   if (wasEnabled && !enabled && mounted) {
+    _toast('Maintenance ended. Reconnecting to GPS…');
     await _load(auto: true);
   }
 }
@@ -709,17 +720,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(routeData.isEmpty) {
       try {
         final cached=prefs.getString('routeCatalogue');
-        if(cached!=null) _useCatalogue(cached);
-        else _useCatalogue(await rootBundle.loadString('assets/noida-network.json'));
+        if(cached!=null){_useCatalogue(cached);routeSource='Saved route catalogue · checking for updates';}
+        else {_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));routeSource='Bundled route catalogue · checking for updates';}
       } catch (_) {try{_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));}catch(_) {}}
     }
     final response=await http.get(Uri.parse('https://noidabus.netlify.app/assets/noida-network.json'),
       headers: {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:10));
-    if(response.statusCode!=200) return;
+    if(response.statusCode!=200){if(mounted)setState(()=>routeSource=routeData.isEmpty?'Route service unavailable':'Showing saved routes · online check unavailable');return;}
     final source=utf8.decode(response.bodyBytes);
     _useCatalogue(source);
     await prefs.setString('routeCatalogue',source);
-  } catch (_) {}
+    if(mounted)setState(()=>routeSource='Route catalogue checked online');
+  } catch (_) {if(mounted)setState(()=>routeSource=routeData.isEmpty?'Route service unavailable':'Showing saved routes · offline');}
  }
 
  Future<void> _openFleet() async {
@@ -735,7 +747,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
 
  Future<void> _openRoutes() async {
-  if (routeData.isEmpty) await _loadRoutes();
+  if (routeData.isEmpty) {_toast('Loading routes and stops…');await _loadRoutes();}
   else unawaited(_loadRoutes());
   if (!mounted) return;
   unawaited(_analytics('routes_opened'));
@@ -759,6 +771,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Text('Choose a route or tap a stop to centre the map and find nearby buses.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
                   ),
+                  Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text(routeSource)),
                   ...routeData.map((route) {
                     final locations = <String>{...List<String>.from(route['stops']), for(final d in route['directions'] as List? ?? []) ...List<String>.from(d['stops'])}.where(mappedStops.containsKey).toList();
                     final paths = (route['paths'] as List).cast<List<LatLng>>();
@@ -779,6 +792,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           onPressed: () {
                             Navigator.pop(sheetContext);
                             setState(() { selectedRouteId = route['id']; showRoutes = true; });
+                            unawaited(_tactile());
                             map.fitCamera(CameraFit.coordinates(
                               coordinates: paths.expand((path) => path).toList(),
                               padding: const EdgeInsets.all(30),
@@ -1031,7 +1045,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       error = null;
     });
 
-    if(_manualRefresh)_toast('GPS refreshed · ${next.length} nearby buses.');
+    if(_manualRefresh){_toast('GPS refreshed · ${next.length} nearby buses.');unawaited(_tactile());}
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
     if (!enrichmentOnly) _checkNearbyAlert(next);
 
@@ -1085,7 +1099,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   alertHistory[id] = now;
-  HapticFeedback.heavyImpact();
+  if(alertVibration && !MediaQuery.of(context).disableAnimations)unawaited(HapticFeedback.lightImpact());
+  if(alertSound)unawaited(SystemSound.play(SystemSoundType.alert));
 
   final distanceText = nearestDistance < .1
       ? (nearestDistance * 1000).round().toString() + ' m'
@@ -1359,6 +1374,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      final prefs=await SharedPreferences.getInstance();
      if(!await prefs.setStringList('favs',next.toList()))throw StateError('Save failed');
      unawaited(_analytics(existed?'favorite_removed':'favorite_added',{'bus_id':id}));
+     unawaited(_tactile());
      _toast(existed?'Favourite removed':'Favourite saved',action:SnackBarAction(label:'Undo',onPressed:(){if(mounted && favs.contains(id)!=existed)unawaited(_fav(id));}));
    }catch(_){
      if(mounted)setState(()=>favs=previous);
@@ -1414,8 +1430,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
            try{
              await _submitBusReport(b,issue!);
              if(dialogContext.mounted)update((){sending=false;sent=true;});
+             unawaited(_tactile());
            }catch(_){
              if(dialogContext.mounted)update((){sending=false;failed=true;});
+             unawaited(_tactile(error:true));
            }
          },child:Text(sending?'Sending…':failed?'Retry':'Submit report'))
        ]
@@ -1612,7 +1630,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 }
                 unawaited(_analytics('feedback_submitted', {'feedback_type': type, 'rating': rating}));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) _toast('✓ Feedback sent. Thank you for helping improve the tracker.');
+                if (mounted) {_toast('✓ Feedback sent. Thank you for helping improve the tracker.');unawaited(_tactile());}
               } catch (_) {
                 if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
               }
@@ -1633,6 +1651,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
   var areaEnabled = shareGpsArea;
+  var hapticsEnabled=interactionHaptics, soundEnabled=alertSound, vibrationEnabled=alertVibration;
 
   showModalBottomSheet<void>(
     context: context,
@@ -1683,6 +1702,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         Icon(Icons.circle,color:item.value,size:20),const SizedBox(width:12),Text(item.key)]))],
                     onChanged:(value){if(value!=null){setSheetState(()=>palette=value);widget.choose(value);}},
                   )),
+                SwitchListTile(title:const Text('Interaction haptics'),subtitle:const Text('Optional tactile feedback for manual actions'),value:hapticsEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('interaction_haptics',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>interactionHaptics=value);
+                    if(sheetContext.mounted)setSheetState(()=>hapticsEnabled=value);
+                    _toast('Interaction feedback preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
+                SwitchListTile(title:const Text('Nearby alert sound'),value:soundEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_sound',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>alertSound=value);
+                    if(sheetContext.mounted)setSheetState(()=>soundEnabled=value);
+                    _toast('Alert sound preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
+                SwitchListTile(title:const Text('Nearby alert vibration'),value:vibrationEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_vibration',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>alertVibration=value);
+                    if(sheetContext.mounted)setSheetState(()=>vibrationEnabled=value);
+                    _toast('Alert vibration preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
                 SwitchListTile(
                   value: alertsEnabled,
                   secondary: const Icon(Icons.notifications_active_outlined),

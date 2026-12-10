@@ -31,6 +31,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Check UX JavaScript syntax
+        run: |
+          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js; do
+            if [ -f "$file" ]; then node --check "$file"; fi
+          done
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:

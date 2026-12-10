@@ -649,11 +649,12 @@
                         report_type: String(type.value || "")
                     });
                 }
-                status.textContent = "Report submitted. Thank you.";
+                status.textContent = "✓ Report submitted. Thank you for improving the tracker.";
                 form.reset();
                 occupancyField.classList.add("hidden");
                 occupancy.required = false;
-                setTimeout(remove, 900);
+                if(submitBtn) submitBtn.hidden=true;
+                cancel.textContent="Done";
             }).catch(function () {
                 status.classList.add("report-status-error");
                 status.textContent = "Could not submit the report right now. Please try again later.";
