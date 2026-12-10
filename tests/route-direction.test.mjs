@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {directionOption,busDirection,routeArrows} from "../frontend/fleet-direction.mjs";
+import {directionOption,busDirection,routeArrows,directionIsFresh} from "../frontend/fleet-direction.mjs";
 const network=JSON.parse(fs.readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url),"utf8"));
 const evidence={fresh:true,moving:true,confidence:"Low",pathId:"N-R01-KASNA-RETURN"};
 test("all mapped two-direction corridors keep independent exact geometry",()=>{
@@ -28,3 +28,5 @@ test("arrow orientation follows real path, duplicates skipped, spacing bounded",
  assert.equal(routeArrows([[77,28],[78,28]],1,7).length,7);
  assert.equal(routeArrows([[77,28],[77.0001,28]]).length,1);
 });
+
+test("direction expires at two minutes independently of the one-hour visibility cutoff",()=>{const fix=1700000000000,deadline=fix+3600000;assert.equal(directionIsFresh(deadline,fix+119999),true);assert.equal(directionIsFresh(deadline,fix+120000),false);assert.equal(directionIsFresh(Infinity,fix),false);});

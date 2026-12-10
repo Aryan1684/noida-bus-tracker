@@ -958,6 +958,7 @@ function displayBuses(buses) {
 function pruneExpiredBuses() {
     const visible = currentBuses.filter(bus => NoidaTrafficPolling.busVisible(bus));
     if (visible.length !== currentBuses.length) displayBuses(visible);
+    else if(routeMode==="auto"&&selectedBusId)highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
 }
 setInterval(() => { if (!document.hidden) pruneExpiredBuses(); }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pruneExpiredBuses(); });
@@ -1453,7 +1454,7 @@ function initializeRouteCatalog() {
                     routeMode = select.value;
                     const direction=document.getElementById("nearbyRouteDirection");if(direction)direction.value="both";
                     highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
-                    if(routeMode!=="auto" && routeMode!=="none" && selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24]});
+                    if(routeMode!=="auto" && routeMode!=="none" && selectedRouteLayer?.getBounds().isValid()) map.fitBounds(selectedRouteLayer.getBounds(),{padding:[24,24],animate:!uxReducedMotion()});
                 };
             }
             const direction=document.getElementById("nearbyRouteDirection");
@@ -1554,7 +1555,7 @@ function highlightSelectedRoute(bus) {
     }
     if(routeMode==="auto"&&bus&&route){
         const fresh=getBusFreshness(bus);
-        direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
+        direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
     }
     const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
     if(status&&status.textContent!==message)status.textContent=message;

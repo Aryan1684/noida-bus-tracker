@@ -22,6 +22,11 @@ export function directionOption(network, routeId, index) {
     if (!route || !Number.isInteger(index) || index<0 || route.paths.length!==route.directions?.length || !route.directions[index] || route.paths[index]?.length<2) return null;
     return {routeId:route.id,index,path:route.paths[index],label:route.directions[index].label,status:route.directions[index].status || "",color:route.color || "#087c79",key:route.id+":"+index};
 }
+// The visibility deadline is one hour after the fix; direction evidence expires
+// after two minutes. This remains stable across UI re-renders and API backoff.
+export function directionIsFresh(visibilityDeadline, now=Date.now()) {
+    return Number.isFinite(visibilityDeadline) && now < visibilityDeadline - 3480000;
+}
 export function busDirection(network, routeId, evidence) {
     const pair = pairs[evidence?.pathId];
     const confidence = String(evidence?.confidence || "").toLowerCase();
