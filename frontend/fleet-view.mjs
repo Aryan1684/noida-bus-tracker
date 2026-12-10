@@ -84,7 +84,7 @@ function glView(map, network, select, onDrag) {
     syncCamera();
     const roads = roadFeatures(network);
     const visible = { routes: true, stops: true };
-    let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null;
+    let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null, animateNextArrows=false;
     function renderArrows(animate=false){
         if(!directionKey||!selectedDirection)return;
         const bounds=map.getBounds(),spacing=routeArrowSpacing(map.getZoom(),512,map.getCenter().lat);
@@ -92,12 +92,13 @@ function glView(map, network, select, onDrag) {
         const signature=points.map(a=>a.point.join(",")).join("|");
         if(signature===arrowSignature)return;arrowSignature=signature;
         directionMarkers.forEach(marker=>marker.remove());
-        directionMarkers=points.map(({point,heading},i)=>new maplibregl.Marker({element:arrowElement(0,i,animate),rotation:heading,rotationAlignment:"map",pitchAlignment:"map"}).setLngLat(point).addTo(map));
+        directionMarkers=points.map(({point,heading},i)=>new maplibregl.Marker({element:arrowElement(0,i,animate||animateNextArrows),rotation:heading,rotationAlignment:"map",pitchAlignment:"map"}).setLngLat(point).addTo(map));
+        if(points.length)animateNextArrows=false;
     }
     function syncDirection(){
         const key=visible.routes?selectedDirection?.key||null:null;
         if(key===directionKey)return;
-        directionKey=key;arrowSignature=null;clearTimeout(directionTimer);
+        directionKey=key;arrowSignature=null;animateNextArrows=Boolean(key);clearTimeout(directionTimer);
         directionMarkers.forEach(marker=>marker.remove());directionMarkers=[];
         if(key)renderArrows(true);
     }

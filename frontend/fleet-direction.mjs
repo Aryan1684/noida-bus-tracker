@@ -80,7 +80,7 @@ export function leafletDirectionLayer(L, direction) {
         L.polyline(path,{color:"#fff",weight:9,opacity:.88,interactive:false}),
         L.polyline(path,{color:direction.color,weight:5,opacity:1,interactive:false})
     ]);
-    const arrows=L.layerGroup().addTo(group);
+    const arrows=L.featureGroup().addTo(group);
     let map=null,timer=null,first=true,signature=null;
     function render(){
         if(!map)return;
@@ -89,7 +89,7 @@ export function leafletDirectionLayer(L, direction) {
         const next=points.map(a=>a.point.join(",")).join("|");
         if(next===signature)return;signature=next;arrows.clearLayers();
         points.forEach(({point,heading},i)=>arrows.addLayer(L.marker([point[1],point[0]],{icon:L.divIcon({className:"route-direction-icon",html:arrowElement(heading,i,first),iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false,zIndexOffset:-100})));
-        first=false;
+        if(points.length)first=false;
     }
     function schedule(){clearTimeout(timer);timer=setTimeout(render,180);}
     group.on("add",event=>{map=event.target._map;signature=null;first=true;render();map?.on("moveend zoomend",schedule);});
