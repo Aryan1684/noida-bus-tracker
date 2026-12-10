@@ -14,6 +14,7 @@ _thread = None
 _training_thread = None
 _history_thread = None
 _processing_thread = None
+_standby_thread = None
 _snapshot_ready = threading.Event()
 _snapshot_lock = threading.Lock()
 _latest_capture = None
@@ -106,7 +107,7 @@ def _run_forecast_training():
 
 
 def start_collector(enrich=None):
-    global _thread, _training_thread, _processing_thread, _history_thread
+    global _thread, _training_thread, _processing_thread, _history_thread, _standby_thread
 
     _stop_event.clear()
     _training_stop_event.clear()
@@ -126,6 +127,12 @@ def start_collector(enrich=None):
     if not (_history_thread and _history_thread.is_alive()):
         _history_thread = threading.Thread(target=_run_history_sync, name="gps-history-sync", daemon=True)
         _history_thread.start()
+
+    if not (_standby_thread and _standby_thread.is_alive()):
+        from services.standby_snapshot import run_publisher, enabled
+        if enabled():
+            _standby_thread = threading.Thread(target=run_publisher, args=(_stop_event,), name="standby-snapshot", daemon=True)
+            _standby_thread.start()
 
     if not (_training_thread and _training_thread.is_alive()):
         _training_thread = threading.Thread(
