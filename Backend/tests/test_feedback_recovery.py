@@ -84,3 +84,16 @@ class FeedbackRecoveryTests(unittest.TestCase):
         self.assertFalse(gate.claim("next@example.com"))
         now[0]=3600
         self.assertTrue(gate.claim("user@example.com"))
+
+    def test_recipient_cooldown_is_thirty_minutes(self):
+        now=[0]
+        gate=feedback_email.AcknowledgementGate(clock=lambda:now[0])
+        self.assertTrue(gate.claim("user@example.com"))
+        now[0]=1799
+        self.assertFalse(gate.claim("USER@example.com"))
+        now[0]=1800
+        self.assertTrue(gate.claim("user@example.com"))
+        now[0]=3600
+        self.assertTrue(gate.claim("user@example.com"))
+        now[0]=3601
+        self.assertFalse(gate.claim("user@example.com"))

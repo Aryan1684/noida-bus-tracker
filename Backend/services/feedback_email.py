@@ -42,24 +42,27 @@ def send_admin_feedback(reference, rating, category, message, submitted_at=None,
     return _send(key,sender,recipient,"Noida Bus Tracker - Feedback",body,reply_to)
 
 # Per-process anti-abuse limit: one acknowledgement per normalized recipient
-# per hour and at most 20 attempts/hour. No address retained in raw form.
+# per 30 minutes and at most 20 attempts per rolling hour.
+# No address retained in raw form.
 class AcknowledgementGate:
     def __init__(self, clock=time.monotonic):
         self.clock=clock
         self.lock=threading.Lock()
         self.attempts=deque()
-        self.recipients=set()
+        self.recipients={}
     def claim(self,email):
         digest=hashlib.sha256(email.casefold().encode()).digest()
         with self.lock:
             now=self.clock()
             while self.attempts and now-self.attempts[0][0]>=3600:
-                _,old=self.attempts.popleft()
-                self.recipients.discard(old)
-            if digest in self.recipients or len(self.attempts)>=20:
+                when,old=self.attempts.popleft()
+                if self.recipients.get(old)==when:
+                    self.recipients.pop(old,None)
+            previous=self.recipients.get(digest)
+            if (previous is not None and now-previous<1800) or len(self.attempts)>=20:
                 return False
             self.attempts.append((now,digest))
-            self.recipients.add(digest)
+            self.recipients[digest]=now
             return True
 
 _ack_gate=AcknowledgementGate()
