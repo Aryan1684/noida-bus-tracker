@@ -1,4 +1,5 @@
 import 'route_catalogue.dart';
+import 'feedback_rating.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
 import 'speed_history_chart.dart';
@@ -1559,17 +1560,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DropdownButtonFormField<String>(
-                initialValue: rating.isEmpty ? null : rating,
-                decoration: const InputDecoration(labelText: 'Rating *'),
-                items: const [
-                  DropdownMenuItem(value: '5', child: Text('5 · Excellent')),
-                  DropdownMenuItem(value: '4', child: Text('4 · Good')),
-                  DropdownMenuItem(value: '3', child: Text('3 · Okay')),
-                  DropdownMenuItem(value: '2', child: Text('2 · Poor')),
-                  DropdownMenuItem(value: '1', child: Text('1 · Very poor')),
-                ],
-                onChanged: sending ? null : (value) { if (value != null) setDialogState(() => rating = value); },
+              FeedbackRating(
+                rating: int.tryParse(rating) ?? 0,
+                onChanged: sending ? null : (value) => setDialogState(() => rating = value.toString()),
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
