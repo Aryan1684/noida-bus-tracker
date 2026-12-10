@@ -473,37 +473,74 @@
         map.fitBounds(trail.getBounds(), { padding: [30, 30] });
     }
 
+    var closePlayback = null;
     function playback(bus) {
         var h = busHistory(bus.bus_id);
         if (h.length < 2) {
-            showFeaturePopup("Not enough history", "At least 2 recent GPS points are needed to replay movement for " + escapeHtml(String(bus.bus_id)) + ".");
+            showFeaturePopup("Not enough history", "Playback requires at least two recorded GPS fixes. Currently available: " + h.length + ".");
             return;
         }
-        if (playbackTimer) clearInterval(playbackTimer);
-        if (playbackMarker && typeof map !== "undefined") map.removeLayer(playbackMarker);
+        if (closePlayback) closePlayback();
         var points = h.map(function (p) { return [p.latitude, p.longitude]; });
         var line = L.polyline(points, { weight: 5, color: "#0f766e" }).addTo(map);
-        map.fitBounds(line.getBounds(), { padding: [30, 30] });
+        var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        map.fitBounds(line.getBounds(), { padding: [30, 30], animate: !reduced });
         playbackMarker = L.marker(points[0], {
             icon: L.divIcon({ className: "", html: "<div class='playback-marker'>▶</div>", iconSize: [36, 36], iconAnchor: [18, 18] })
         }).addTo(map);
+        var panel = document.createElement("section");
+        panel.setAttribute("aria-label", "Recorded bus playback");
+        panel.style.cssText = "padding:12px;border:1px solid currentColor;border-radius:12px;margin:8px 0";
+        panel.innerHTML = "<strong>Recorded GPS playback (not live)</strong><p role='status'></p><input type='range' min='0' value='0' aria-label='Recorded GPS fix'><div><button type='button'>Pause</button> <button type='button'>Replay</button> <button type='button'>Exit</button></div>";
+        map.getContainer().insertAdjacentElement("afterend", panel);
+        var status = panel.querySelector("p"), slider = panel.querySelector("input"), buttons = panel.querySelectorAll("button");
         var i = 0;
-        playbackTimer = setInterval(function () {
-            i++;
-            if (i >= points.length) {
-                clearInterval(playbackTimer);
-                playbackTimer = null;
-                setTimeout(function () { map.removeLayer(line); }, 1000);
-                return;
-            }
+        slider.max = points.length - 1;
+        function pause() {
+            clearInterval(playbackTimer);
+            playbackTimer = null;
+            buttons[0].textContent = i === points.length - 1 ? "Play again" : "Resume";
+        }
+        function render() {
             playbackMarker.setLatLng(points[i]);
-        }, 500);
+            slider.value = i;
+            status.textContent = "Recorded fix " + (i + 1) + " of " + points.length + (i === points.length - 1 ? " · Playback complete" : "");
+        }
+        function play() {
+            if (playbackTimer) return;
+            if (i === points.length - 1) i = 0;
+            render();
+            buttons[0].textContent = "Pause";
+            playbackTimer = setInterval(function () {
+                if (document.hidden) { pause(); return; }
+                i++;
+                render();
+                if (i === points.length - 1) pause();
+            }, 500);
+        }
+        closePlayback = function () {
+            pause();
+            map.removeLayer(line);
+            map.removeLayer(playbackMarker);
+            playbackMarker = null;
+            panel.remove();
+            closePlayback = null;
+        };
+        buttons[0].onclick = function () { if (playbackTimer) pause(); else play(); };
+        buttons[1].onclick = function () { pause(); i = 0; play(); };
+        buttons[2].onclick = closePlayback;
+        slider.oninput = function () { pause(); i = Number(slider.value); render(); };
+        render();
+        if (reduced) pause(); else play();
     }
 
     function share(bus) {
-        var url = location.origin + location.pathname + "?bus=" + encodeURIComponent(bus.bus_id);
+        var url = location.origin + "/fleet.html?bus=" + encodeURIComponent(bus.bus_id);
         if (navigator.share) {
-            navigator.share({ title: "Noida Bus " + bus.bus_id, text: "Track this Noida Electric Bus", url: url }).catch(function () {});
+            navigator.share({ title: "Noida Bus " + bus.bus_id, text: "Track this Noida Electric Bus", url: url }).catch(function (error) {
+                if (error && error.name === "AbortError") return;
+                showFeaturePopup("Could not share", "Copy this tracking link instead:<br><code>" + escapeHtml(url) + "</code>");
+            });
         } else if (navigator.clipboard) {
             navigator.clipboard.writeText(url).then(function () {
                 showFeaturePopup("Link copied", "Live tracking link for <strong>" + escapeHtml(String(bus.bus_id)) + "</strong> was copied to your clipboard.");

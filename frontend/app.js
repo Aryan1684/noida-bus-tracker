@@ -47,7 +47,9 @@ function getBusFreshness(bus) {
     const ageLabel = hasAge
         ? ageSeconds < 60
             ? "Updated " + Math.round(ageSeconds) + "s ago"
-            : "Updated " + Math.round(ageSeconds / 60) + "m ago"
+            : ageSeconds < 3600 ? "Updated " + Math.floor(ageSeconds / 60) + "m ago"
+            : ageSeconds < 86400 ? "Updated " + Math.floor(ageSeconds / 3600) + "h ago"
+            : "Updated " + Math.floor(ageSeconds / 86400) + "d ago"
         : "GPS timestamp unavailable";
     const sourceLabel = stale
         ? "Last known location"
@@ -641,9 +643,11 @@ async function refreshBuses() {
         return;
     }
 
-    await loadNearbyBuses(
-        confirmedLocation
-    );
+    const previousSuccess = lastNearbySuccess;
+    await loadNearbyBuses(confirmedLocation);
+    if (lastNearbySuccess && lastNearbySuccess !== previousSuccess && !lastNearbyFailure) {
+        updateLocationMessage("GPS refreshed · " + currentBuses.length + " nearby buses.");
+    }
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
