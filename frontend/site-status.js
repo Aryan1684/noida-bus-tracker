@@ -7,13 +7,16 @@ const trackerReady = (function () {
         if (checking) return true;
         checking = true;
         try {
-            const response = await fetch(TRACKER_API + "/api/maintenance", {
+            const response = await fetch(TRACKER_API + "/api/web-status", {
                 cache: "no-store",
                 signal: AbortSignal.timeout(8000),
             });
-            if (response.ok && (await response.json()).enabled) {
-                location.replace("./maintenance.html");
-                return false;
+            if (response.ok) {
+                const status = await response.json();
+                if (status.enabled) {
+                    location.replace(status.kind === "sleep" ? "./sleep.html" : "./maintenance.html");
+                    return false;
+                }
             }
         } catch (_) {
             // The public map can still show routes during a feed outage.
