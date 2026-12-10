@@ -41,6 +41,17 @@ def send_admin_feedback(reference, rating, category, message, submitted_at=None,
             + (f"Reply to: {reply_to}\n" if reply_to else "") + f"\n{message}")
     return _send(key,sender,recipient,"Noida Bus Tracker - Feedback",body,reply_to)
 
+def send_admin_report(bus_id, report_type, value="", note="", submitted_at=""):
+    key, sender, recipient = _config()
+    if not all((key, sender, recipient)):
+        print("Bus report admin email fallback not configured", flush=True)
+        return False
+    body = (f"Bus ID: {bus_id}\nIssue: {report_type}\n"
+            f"Details: {value or 'Not specified'}\n"
+            f"Time: {submitted_at or 'Not specified'}\n"
+            f"Additional note: {note or 'None'}")
+    return _send(key, sender, recipient, "Noida Bus Tracker - Bus Report", body)
+
 # Per-process anti-abuse limit: one acknowledgement per normalized recipient
 # per 30 minutes and at most 20 attempts per rolling hour.
 # No address retained in raw form.
