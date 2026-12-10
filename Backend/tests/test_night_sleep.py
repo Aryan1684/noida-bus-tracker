@@ -46,3 +46,20 @@ class WebOnlySleepTests(unittest.TestCase):
             response=asyncio.run(main.enforce_maintenance_and_disable_caching(request,downstream))
             self.assertEqual(response.status_code,200)
             get.assert_called_with(raw=True)
+
+    def test_fleet_gate_and_cors_only_during_sleep(self):
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        import main
+        def cached(raw=False):
+            return {"enabled":False} if raw else {"enabled":True,"kind":"sleep","expires_at":123}
+        with patch.object(main,"_unsupported_android_request",return_value=False), patch.object(main,"get_cached_maintenance_settings",side_effect=cached), patch.object(main,"get_processed_buses",return_value=[]):
+            client=TestClient(main.app)
+            response=client.get("/api/buses",headers={"Origin":"https://noidabus.netlify.app"})
+            self.assertEqual(response.status_code,503)
+            self.assertEqual(response.headers["access-control-allow-origin"],"https://noidabus.netlify.app")
+            self.assertEqual(response.json()["kind"],"sleep")
+            self.assertTrue(response.json()["maintenance"])
+            self.assertFalse(client.get("/api/maintenance").json()["enabled"])
+        with patch.object(main,"get_cached_maintenance_settings",return_value={"enabled":False}), patch.object(main,"get_processed_buses",return_value=[]), patch.object(main,"get_direct_snapshot_status",return_value={"state":"ok"}):
+            self.assertEqual(main.get_buses()["buses"],[])

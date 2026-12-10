@@ -1309,6 +1309,15 @@ def _assemble_processed_buses():
 
 @app.get("/api/buses")
 def get_buses():
+    # The existing packaged Fleet Map understands this envelope. Keep this
+    # inside the endpoint so CORS applies to the cross-origin WebView fetch.
+    sleep = get_cached_maintenance_settings()
+    if sleep.get("enabled") and sleep.get("kind") == "sleep":
+        return JSONResponse(status_code=503, content={
+            "maintenance": True, "kind": "sleep",
+            "message": "Fleet Map is taking a nightly nap. Nearby Buses is still available in the Android app.",
+            "expires_at": sleep.get("expires_at"),
+        }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
     now = time.time()
     buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
 

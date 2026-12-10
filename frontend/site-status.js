@@ -14,7 +14,8 @@ const trackerReady = (function () {
             if (response.ok) {
                 const status = await response.json();
                 if (status.enabled) {
-                    location.replace(status.kind === "sleep" ? "./sleep.html" : "./maintenance.html");
+                    const suffix = /\/fleet\.html$/.test(location.pathname) ? "?view=fleet" : "";
+                    location.replace((status.kind === "sleep" ? "./sleep.html" : "./maintenance.html") + suffix);
                     return false;
                 }
             }

@@ -40,3 +40,6 @@
   Cache-Control: no-cache, must-revalidate
 /sleep.js
   Cache-Control: no-cache, must-revalidate
+
+/maintenance.html
+  Cache-Control: no-cache, must-revalidate
