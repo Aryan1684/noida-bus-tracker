@@ -1626,7 +1626,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             onPressed: sending ? null : () async {
               final message = messageController.text.trim();
               final email = emailController.text.trim();
-              if (rating.isEmpty || type.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+
+              if (rating.isEmpty || type.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+                setDialogState(() => status = 'Choose a rating and category and enter a valid email.');
+                return;
+              }
               if (message.isEmpty) {
                 setDialogState(() => status = 'Enter a suggestion before sending.');
                 return;
@@ -1671,52 +1674,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
   messageController.dispose();
   emailController.dispose();
- }
-).hasMatch(email)) {
-                setDialogState(() => status = 'Choose a rating and category and enter a valid email.');
-                return;
-              }
-              if (message.isEmpty) {
-                setDialogState(() => status = 'Enter a suggestion before sending.');
-                return;
-              }
-              setDialogState(() { sending = true; status = 'Sending…'; });
-              try {
-                final response = await http.post(
-                  Uri.parse(api + '/api/feedback'),
-                  headers: await _appHeaders({'Content-Type': 'application/json', 'Accept': 'application/json'}),
-                  body: jsonEncode({
-                    'rating': rating,
-                    'feedback_type': type,
-                    'message': message,
-                    'time': DateTime.now().toIso8601String(),
-                  }),
-                ).timeout(const Duration(seconds: 12));
-                final data = jsonDecode(response.body);
-                if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
-                  throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
-                }
-                unawaited(_analytics('feedback_submitted', {'feedback_type': type, 'rating': rating}));
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) {
-                  unawaited(_tactile());
-                  final reference=data['reference']?.toString();
-                  if(reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference)){
-                    _info('Feedback received. Your private reference: $reference\nTrack it in What’s New & Community.');
-                  }else{_toast('✓ Feedback sent. Reference tracking unavailable.');}
-                }
-              } catch (_) {
-                if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
-              }
-            },
-            child: Text(sending ? 'Sending…' : 'Send feedback'),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  messageController.dispose();
  }
 
  void _settings() {
