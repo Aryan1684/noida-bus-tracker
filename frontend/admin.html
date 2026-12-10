@@ -28,7 +28,7 @@
 </section>
 
 <section id="dash" hidden>
-  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#androidPolicyHeading">Updates</a></nav>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#nightSleepPanel">Sleep mode</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
@@ -80,6 +80,15 @@
     <p id="maintenanceStatus" role="status" aria-live="polite"></p>
   </section>
 
+  <section class="panel maintenance-panel" id="nightSleepPanel">
+    <div class="panel-head"><div><span class="eyebrow">NIGHT SHIFT · IST</span><h2>Night Sleep Mode</h2></div><span id="nightSleepState" class="badge">Checking…</span></div>
+    <p>Pause live tracking every night. Feedback and admin stay available.</p>
+    <label><input type="checkbox" id="nightSleepEnabled" checked> Enable automatic sleep</label>
+    <div class="maintenance-duration"><label>Sleep at <input id="nightSleepStart" type="time" value="00:30"></label><label>Wake at <input id="nightSleepEnd" type="time" value="04:45"></label></div>
+    <label for="nightSleepLines">Rotating messages (one per line)</label><textarea id="nightSleepLines" rows="7"></textarea>
+    <div class="maintenance-actions"><button id="nightSleepSave" type="button" disabled>Save schedule</button><button id="nightSleepWake" type="button" disabled class="secondary">Wake now</button><button id="nightSleepAuto" type="button" disabled class="secondary">Resume automatic</button></div>
+    <p id="nightSleepStatus" role="status" aria-live="polite"></p>
+  </section>
   <div class="toolbar panel">
     <div><strong>Reporting window</strong><select id="days"><option value="12h">Last 12 hours</option><option value="24h" selected>Last 24 hours</option><option value="36h">Last 36 hours</option><option value="48h">Last 48 hours</option><option value="7d">Last 7 days</option><option value="15d">Last 15 days</option><option value="30d">Last 30 days</option><option value="180d">Last 180 days</option><option value="365d">Last 365 days</option></select></div>
     <button id="refresh">Refresh data</button>
@@ -315,6 +324,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=38"></script>
+<script src="admin.js?v=39"></script>
 </body>
 </html>

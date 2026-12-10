@@ -17,6 +17,15 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
 .status{display:inline-flex;align-items:center;gap:8px;margin:26px 0 0;padding:9px 13px;border:1px solid var(--line);border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#52645f}.dot{width:7px;height:7px;background:#d19a39;border-radius:50%;box-shadow:0 0 0 4px #d19a391c}
 .countdown{margin:27px 0 0;padding:18px 12px 14px;background:#f2faf6;border:1px solid #dcefe6;border-radius:18px}.countdown-label{font-size:10px;font-weight:800;letter-spacing:.14em;color:#5c7770}.timer{display:flex;align-items:center;justify-content:center;gap:clamp(8px,3vw,18px);margin:14px 0 8px;font-variant-numeric:tabular-nums}.timer span{display:flex;flex-direction:column;gap:4px;min-width:52px}.timer b{font-size:clamp(27px,7vw,40px);letter-spacing:-.04em;color:var(--teal)}.timer small{font-size:9px;font-weight:800;letter-spacing:.1em;color:#7c918b}.timer i{font-style:normal;font-size:26px;color:#b0c9c0;align-self:flex-start;margin-top:2px}.countdown #countdownNote{font-size:12px;margin-top:10px}.visual{animation:float 3s ease-in-out infinite}.visual svg{animation:spin 18s linear infinite}@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}@keyframes spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;scroll-behavior:auto!important}}footer{margin-top:34px;padding-top:22px;border-top:1px solid var(--line);font-size:12px;color:#84918d}.feedback-note{margin:20px auto 0;padding:16px;border:1px solid var(--line);border-radius:16px;background:#fff}.feedback-note strong{display:block;font-size:15px;margin-bottom:6px}.feedback-note p{font-size:13px;line-height:1.6}.feedback-button,.feedback-submit{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:14px;padding:0 18px;border:0;border-radius:12px;background:var(--teal);color:#fff;font:700 14px inherit;text-decoration:none;cursor:pointer}.feedback-form{display:none;margin-top:16px;text-align:left}.feedback-form.open{display:block}.feedback-form label{display:block;margin:12px 0 6px;font-size:12px;font-weight:700;color:#405750}.feedback-form select,.feedback-form textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;color:var(--ink);background:#fff}.feedback-form textarea{min-height:100px;resize:vertical}.feedback-form .help{font-size:11px;margin-top:9px}.feedback-status{font-size:12px;margin-top:10px}.feedback-submit:disabled{opacity:.6;cursor:wait}.feedback-button:focus-visible,.feedback-submit:focus-visible{outline:3px solid #8ed7c6;outline-offset:3px}
 @media(max-width:420px){body{padding:14px}main{border-radius:22px}.brand{margin-bottom:30px}}
+body.night{color-scheme:dark;--ink:#fff0d5;--muted:#b7c3dd;--teal:#f0d49e;--line:#38445d;background:radial-gradient(ellipse at top,#233557,#080d1e 70%);color:var(--ink)}
+.night main,.night .feedback-note{background:#111a30;color:var(--ink)}.night .countdown,.night .feedback-form select,.night .feedback-form textarea{background:#1b2943;color:var(--ink);border-color:var(--line)}.night .status,.night .feedback-form label,.night .countdown-label,.night .timer small{color:#b7c3dd}.night .feedback-button,.night .feedback-submit{color:#121b2d}.night .visual{display:none}
+#nightScene[hidden]{display:none}#nightScene{height:190px;position:relative;overflow:hidden;border-radius:20px;margin:-14px 0 24px;background:linear-gradient(#0b1229,#283653)}
+#nightScene:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,#e5a578);opacity:calc(var(--dawn,0)*.35);pointer-events:none}
+.stars{position:absolute;inset:0;background-image:radial-gradient(circle,#d6d9f0 1px,transparent 1.5px),radial-gradient(circle,#fff 1px,transparent 1.5px);background-size:37px 41px,53px 67px;opacity:.55}
+#nightMoon{position:absolute;width:40px;height:40px;border-radius:50%;box-shadow:-10px 8px 0 #ffe4a3,-14px 10px 20px #ffe4a344;transform:translate(-50%,-50%);transition:left 1s linear,top 1s linear}
+.skyline{position:absolute;inset:49% 0 0;background:#0c1629;clip-path:polygon(0 35%,7% 35%,7% 8%,14% 8%,14% 38%,21% 38%,21% 20%,29% 20%,29% 45%,36% 45%,36% 0,44% 0,44% 43%,52% 43%,52% 15%,60% 15%,60% 44%,68% 44%,68% 5%,76% 5%,76% 34%,85% 34%,85% 16%,93% 16%,93% 40%,100% 40%,100% 100%,0 100%)}
+.sleepbus{position:absolute;width:130px;bottom:8px;left:50%;transform:translateX(-50%)}.sleepbus span{position:absolute;right:-18px;top:-12px;color:#b7c3dd;animation:float 3s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#nightMoon{transition:none}.sleepbus span{animation:none}}
 </style>
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -24,7 +33,7 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
 <main>
   <div class="brand"><img width="40" height="40" src="assets/noida-bus-tracker-mark.svg" alt=""><span>Noida Bus Tracker</span></div>
   <div class="visual" aria-hidden="true"><svg width="60" height="60" viewBox="0 0 60 60" fill="none"><path d="M30 7v5M30 48v5M7 30h5M48 30h5M13.7 13.7l3.6 3.6m25.4 25.4 3.6 3.6m0-32.6-3.6 3.6M17.3 42.7l-3.6 3.6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="30" cy="30" r="16" stroke="currentColor" stroke-width="2.5"/><path d="M30 20v11l7 4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-  <h1>We’ll be back soon.</h1>
+  <div id="nightScene" hidden aria-hidden="true"><div class="stars"></div><div id="nightMoon"></div><div class="skyline"></div><div class="sleepbus"><svg viewBox="0 0 160 80"><rect x="8" y="13" width="144" height="52" rx="13" fill="#76a98f"/><rect x="15" y="20" width="128" height="25" rx="6" fill="#20364b"/><path d="M42 20v25m30-25v25m30-25v25" stroke="#76a98f" stroke-width="4"/><path d="M115 31q5 7 10 0" fill="none" stroke="#f8dfa5" stroke-width="2"/><circle cx="39" cy="65" r="10" fill="#101726" stroke="#71809b" stroke-width="3"/><circle cx="123" cy="65" r="10" fill="#101726" stroke="#71809b" stroke-width="3"/></svg><span>Zzz</span></div></div><h1>We’ll be back soon.</h1>
   <p id="message">We are making a few improvements. Please check back shortly.</p>
   <div class="countdown" aria-live="polite"><span class="countdown-label">EXPECTED RETURN IN</span><div class="timer" id="countdown"><span><b id="hours">00</b><small>HOURS</small></span><i>:</i><span><b id="minutes">00</b><small>MINUTES</small></span><i>:</i><span><b id="seconds">00</b><small>SECONDS</small></span></div><p id="countdownNote">We’ll automatically restore service when the timer ends.</p></div><div class="status"><span class="dot"></span> Temporary service pause</div>
   <section class="feedback-note" aria-labelledby="feedbackHeading">
@@ -43,15 +52,14 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
       <p class="feedback-status" id="feedbackStatus" aria-live="polite"></p>
     </form>
   </section>
-  <footer>Thank you for your patience.<br>Noida · Greater Noida</footer>
+  <footer><a href="downloads/noida-bus-tracker.apk" style="color:inherit">Download Android app</a><br>Thank you for your patience.<br>Noida · Greater Noida</footer>
 </main>
 <script src="api-config.js?v=1"></script>
 <script>
 (function(){
   var endpoint=window.NoidaApiConfig.baseUrl + "/api/maintenance";
-  var feedbackEndpoint="https://api.web3forms.com/submit";
-  var feedbackAccessKey="9f660460-b738-4ab4-88ae-2f986f049c5d";
-  var endAt=null;
+  var feedbackEndpoint=window.NoidaApiConfig.baseUrl+"/api/feedback";
+  var endAt=null,startAt=null,sleeping=false,lines=[],slot=-1,offset=Math.floor(Math.random()*1000);
   var timer=document.getElementById("countdown");
   var note=document.getElementById("countdownNote");
   var statusCheckInFlight=false;
@@ -64,6 +72,12 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
     window.location.replace("./");
   }
   function tick(){
+    if(sleeping && startAt && endAt){
+      var p=Math.max(0,Math.min(1,(Date.now()-startAt)/(endAt-startAt)));
+      var moon=document.getElementById("nightMoon");moon.style.left=(10+80*p)+"%";moon.style.top=(58-43*Math.sin(Math.PI*p))+"%";
+      document.getElementById("nightScene").style.setProperty("--dawn",Math.max(0,(p-.8)*5));
+      var next=Math.floor(Date.now()/30000);if(lines.length&&next!==slot){slot=next;document.querySelector("h1").textContent=lines[(slot+offset)%lines.length];}
+    }
     if(!endAt){timer.hidden=true;note.textContent="Our team is working to bring the tracker back as soon as possible.";return}
     timer.hidden=false;
     var total=Math.max(0,Math.floor((endAt-Date.now())/1000));
@@ -85,7 +99,12 @@ h1{font-size:clamp(30px,6vw,42px);line-height:1.1;letter-spacing:-.045em;margin:
       return response.json();
     }).then(function(state){
       if(!state.enabled){returnToTracker();return}
-      document.getElementById("message").textContent=state.message||"We are making a few improvements. Please check back shortly.";
+      sleeping=state.kind==="sleep";document.body.classList.toggle("night",sleeping);document.getElementById("nightScene").hidden=!sleeping;
+      startAt=Number(state.sleep_start_at)||null;lines=Array.isArray(state.sleep_lines)?state.sleep_lines:[];
+      if(!sleeping){slot=-1;document.querySelector("h1").textContent="We’ll be back soon.";}
+      document.querySelector(".status").lastChild.textContent=sleeping?" Scheduled nightly nap":" Temporary service pause";
+      document.getElementById("feedbackHeading").textContent=sleeping?"Can’t sleep either? Feedback never sleeps.":"We’re working on your feedback.";
+      document.getElementById("message").textContent=sleeping?"Our wheels are resting. We’ll be back before the city gets moving.":state.message||"We are making a few improvements. Please check back shortly.";
       endAt=state.expires_at==null?null:Number(state.expires_at);
       if(!Number.isFinite(endAt))endAt=null;
       timer.hidden=!endAt;

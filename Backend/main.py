@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts, feedback_email
+from services import feedback_receipts, feedback_email, night_sleep
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -326,8 +326,8 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 
 @app.on_event("startup")
 def startup_live_gps_collector():
-    start_collector(enrich=_enrich_nearby_buses_with_history)
     start_maintenance_status_refresh()
+    start_collector(enrich=_enrich_nearby_buses_with_history, paused=lambda: get_cached_maintenance_settings().get("kind") == "sleep")
     start_database_health()
     traffic_history.start()
 
@@ -391,6 +391,7 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_target_version VARCHAR(32)")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_version VARCHAR(32)")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_message TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS night_sleep_config TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -414,6 +415,8 @@ def _ensure_maintenance_table(connection):
         for name in ("android_target_version", "android_notice_version", "android_notice_message"):
             if name not in columns:
                 connection.execute(f"ALTER TABLE maintenance_settings ADD COLUMN {name} TEXT")
+        if "night_sleep_config" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN night_sleep_config TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -437,7 +440,7 @@ def _maintenance_row():
     try:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -466,12 +469,13 @@ def _maintenance_row():
             "android_target_version": row[6],
             "android_notice_version": row[7],
             "android_notice_message": row[8],
+            "night_sleep_config": night_sleep.config(json.loads(row[9]) if row[9] else None),
         }
     finally:
         connection.close()
 
 
-def get_cached_maintenance_settings():
+def get_cached_maintenance_settings(raw=False):
     with _maintenance_cache_lock:
         state = dict(_maintenance_cache)
     expires_at = state.get("expires_at")
@@ -479,6 +483,10 @@ def get_cached_maintenance_settings():
         state["enabled"] = False
         with _maintenance_cache_lock:
             _maintenance_cache["enabled"] = False
+    if not raw and not state.get("enabled") and "night_sleep_config" in state:
+        sleep = night_sleep.effective(state["night_sleep_config"])
+        if sleep["active"]:
+            state.update(enabled=True, kind="sleep", message=sleep["message"] + " Live tracking is taking its scheduled nightly nap.", expires_at=sleep["end_at"], sleep_start_at=sleep["start_at"], sleep_lines=sleep["lines"])
     return state
 
 
@@ -577,7 +585,7 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 @app.get("/api/maintenance")
 def public_maintenance_status():
     settings = read_maintenance_settings()
-    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at")}
+    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at","kind","sleep_start_at","sleep_lines")}
 
 
 class AndroidMinimum(BaseModel):
@@ -718,7 +726,7 @@ def set_android_legacy_notice(payload: AndroidNotice, x_admin_token: str | None 
 def admin_maintenance_status(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
-    return read_maintenance_settings()
+    return get_cached_maintenance_settings(raw=True)
 
 
 @app.post("/api/admin/maintenance")
@@ -726,6 +734,55 @@ def admin_update_maintenance(payload: MaintenanceUpdate, x_admin_token: str | No
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return write_maintenance_settings(payload.enabled, payload.message, payload.duration_minutes)
+
+class NightSleepUpdate(BaseModel):
+    enabled: bool | None = None
+    start: str | None = Field(None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    end: str | None = Field(None, pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+    lines: list[str] | None = Field(None, min_length=1, max_length=30)
+    action: str | None = Field(None, pattern=r"^(wake|auto)$")
+
+
+@app.get("/api/admin/night-sleep")
+def admin_night_sleep(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    cfg = night_sleep.config(get_cached_maintenance_settings(raw=True).get("night_sleep_config"))
+    return {"config": cfg, **night_sleep.effective(cfg)}
+
+
+@app.post("/api/admin/night-sleep")
+def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    init_analytics_db()
+    connection = analytics_connect()
+    try:
+        _ensure_maintenance_schema_once(connection)
+        marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+        with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+            cursor.execute("SELECT night_sleep_config FROM maintenance_settings WHERE id=1" + (" FOR UPDATE" if ANALYTICS_DATABASE_URL else ""))
+            row = cursor.fetchone()
+            cfg = night_sleep.config(json.loads(row[0]) if row and row[0] else None)
+            for key in ("enabled", "start", "end", "lines"):
+                value = getattr(payload, key)
+                if value is not None:
+                    cfg[key] = value
+            cfg["lines"] = [line.strip()[:200] for line in cfg["lines"] if line.strip()]
+            if not cfg["lines"] or cfg["start"] == cfg["end"]:
+                raise HTTPException(status_code=422, detail="Enter different times and at least one message")
+            if payload.action == "wake":
+                window = night_sleep.effective(cfg)
+                cfg["wake_until"] = window["end_at"] if window["in_window"] else 0
+            elif payload.action == "auto":
+                cfg["wake_until"] = 0
+            cursor.execute(f"UPDATE maintenance_settings SET night_sleep_config={marker} WHERE id=1", (json.dumps(cfg),))
+        connection.commit()
+    finally:
+        connection.close()
+    refresh_maintenance_cache()
+    return {"config": cfg, **night_sleep.effective(cfg)}
+
 
 @app.get("/api/livez")
 async def api_livez():

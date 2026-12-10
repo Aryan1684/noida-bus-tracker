@@ -17,11 +17,15 @@ _processing_thread = None
 _snapshot_ready = threading.Event()
 _snapshot_lock = threading.Lock()
 _latest_capture = None
+_paused = lambda: False
 
 
 def _run(enrich=None):
     global _latest_capture
     while not _stop_event.is_set():
+        if _paused():
+            _stop_event.wait(5)
+            continue
         started = time.monotonic()
         try:
             captured = capture_live_snapshot()
@@ -35,12 +39,15 @@ def _run(enrich=None):
 
 def _run_processing(enrich):
     while not _stop_event.is_set():
+        if _paused():
+            _stop_event.wait(5)
+            continue
         if not _snapshot_ready.wait(timeout=1):
             continue
         with _snapshot_lock:
             captured = _latest_capture
             _snapshot_ready.clear()
-        if captured is None:
+        if captured is None or _paused():
             continue
         try:
             refresh_noida_electric_buses(enrich=enrich, captured=captured)
@@ -53,6 +60,9 @@ def _run_history_sync():
     committed = set()
     last_hydrated = 0.0
     while not _stop_event.is_set():
+        if _paused():
+            _stop_event.wait(5)
+            continue
         try:
             # Rehydrate periodically, including after a database outage or worker restart.
             if time.monotonic() - last_hydrated >= 120 or last_hydrated == 0:
@@ -83,6 +93,9 @@ def _run_history_sync():
 def _run_forecast_training():
     print("Forecast model trainer thread started", flush=True)
     while not _training_stop_event.is_set():
+        if _paused():
+            _training_stop_event.wait(5)
+            continue
         try:
             from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model
             _load_model()
@@ -105,8 +118,9 @@ def _run_forecast_training():
         _training_stop_event.wait(FORECAST_TRAIN_CHECK_SECONDS)
 
 
-def start_collector(enrich=None):
-    global _thread, _training_thread, _processing_thread, _history_thread
+def start_collector(enrich=None, paused=None):
+    global _thread, _training_thread, _processing_thread, _history_thread, _paused
+    _paused = paused or (lambda: False)
 
     _stop_event.clear()
     _training_stop_event.clear()
