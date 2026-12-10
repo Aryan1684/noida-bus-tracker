@@ -446,7 +446,9 @@ async function trainForecastModelNow() {
     const note = document.getElementById("forecastTrainingStatus");
     button.disabled = true;
     button.textContent = "Training…";
-    note.textContent = "Building training samples and validating against the motion baseline…";
+    note.textContent = "Starting training request…";
+    let reading=false, trainingActive=true;
+    const progressTimer=setInterval(async()=>{if(reading)return;reading=true;try{const data=await request("/api/admin/forecast-model/progress");if(trainingActive&&data.running)note.textContent="Training: "+data.phase.replaceAll("_"," ")+" (current server process)";}catch(_){}finally{reading=false;}},2500);
     try {
         const response = await fetch(API + "/api/admin/forecast-model/train", {
             method: "POST",
@@ -461,6 +463,7 @@ async function trainForecastModelNow() {
         note.textContent = error.message;
         button.disabled = false;
     } finally {
+        trainingActive=false;clearInterval(progressTimer);
         button.textContent = "Train / retrain model";
     }
 }

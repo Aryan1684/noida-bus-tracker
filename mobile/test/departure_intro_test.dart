@@ -19,6 +19,17 @@ void main() {
     expect(find.text('Noida Bus Tracker'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('waits for real preferences readiness after animation', (tester) async {
+    Widget app(bool ready)=>MaterialApp(home:DepartureIntro(ready:ready,child:const Scaffold(body:Text('Nearby buses'))));
+    await tester.pumpWidget(app(false));
+    await tester.pump(const Duration(seconds:4));
+    expect(find.text('Nearby buses'),findsNothing);
+    expect(find.text('Restoring preferences…'),findsOneWidget);
+    await tester.pumpWidget(app(true));
+    await tester.pumpAndSettle();
+    expect(find.text('Nearby buses'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('reduced motion opens the dashboard immediately', (tester) async {
     await tester.pumpWidget(opening(reduced: true));
     expect(find.text('Nearby buses'), findsOneWidget);

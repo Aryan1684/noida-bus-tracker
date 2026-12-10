@@ -28,3 +28,26 @@ class AnalyticsBurstTests(unittest.TestCase):
         self.assertEqual(write.call_count, 2)
         conn.rollback.assert_called_once()
         conn.close.assert_called_once()
+
+
+class PlatformActivityTests(unittest.TestCase):
+    def test_independent_limits_and_counts(self):
+        rows = [{"source": s, "event_name": "page_view", "event_time": i}
+                for i,s in enumerate(["android","web","web","web","installed_app","unknown"])]
+        result = analytics._platform_event_activity(rows, limit=2)
+        recent = result["recent_events_by_platform"]
+        self.assertEqual([r["time"] for r in recent["web"]], [3,2])
+        self.assertEqual(len(recent["android"]), 1)
+        self.assertEqual(len(recent["installed_app"]), 1)
+        self.assertEqual(len(recent["other"]), 1)
+        self.assertEqual(result["event_breakdown_by_platform"]["web"][0]["count"],3)
+
+    def test_native_installation_evidence_deduplicates_ids_and_model_types(self):
+        first = [{"visitor_id":"a","metadata":{"device_model":"M1"}},
+                 {"visitor_id":"a","metadata":{"device_model":"M1"}},
+                 {"visitor_id":"b","metadata":{"device_model":"M1"}},
+                 {"visitor_id":"c","metadata":{}},
+                 {"visitor_id":"","metadata":{"device_model":"M2"}}]
+        result = analytics._installation_evidence(first,[("a",None),("d",None),("d",None),("",None)])
+        self.assertEqual(result["observed_installations_all_time"],4)
+        self.assertEqual(result["model_reported_installations_all_time"],2)

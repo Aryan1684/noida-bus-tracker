@@ -30,7 +30,7 @@ from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
+from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
@@ -1061,6 +1061,13 @@ def admin_forecast_model(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return forecast_model_status()
+
+
+@app.get("/api/admin/forecast-model/progress")
+def admin_training_progress(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return training_progress()
 
 
 @app.post("/api/admin/forecast-model/train")
