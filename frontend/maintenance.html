@@ -58,8 +58,7 @@ body.night{color-scheme:dark;--ink:#fff0d5;--muted:#b7c3dd;--teal:#f0d49e;--line
 <script>
 (function(){
   var endpoint=window.NoidaApiConfig.baseUrl + "/api/maintenance";
-  var feedbackEndpoint="https://api.web3forms.com/submit";
-  var feedbackAccessKey="9f660460-b738-4ab4-88ae-2f986f049c5d";
+  var feedbackEndpoint=window.NoidaApiConfig.baseUrl+"/api/feedback";
   var endAt=null,startAt=null,sleeping=false,lines=[],slot=-1,offset=Math.floor(Math.random()*1000);
   var timer=document.getElementById("countdown");
   var note=document.getElementById("countdownNote");
