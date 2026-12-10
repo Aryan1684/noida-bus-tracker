@@ -71,13 +71,12 @@ def send_acknowledgement(email,reference,trackable):
     if not _ack_gate.claim(email):
         return "limited"
     # Fixed template only; never relay user-supplied message to arbitrary addresses.
-    body=("Thank you for sharing your feedback with Noida Bus Tracker. "
-          "We have received your suggestion and will review it. "
-          "We may contact you if we need more information. "
-          "This does not promise that a suggestion will be implemented.\n\n")
+    body=("Thank you for taking the time to share your feedback on Noida Bus Tracker.\n\n"
+          "I've received your feedback and will review it as I continue improving this independent project. "
+          "I may get in touch if I need more information.\n\n")
     if trackable:
         body+="Feedback reference: "+reference+"\nTrack its status: https://noidabus.netlify.app/community.html#"+reference+"\n\n"
     else:
         body+="Reference tracking is temporarily unavailable.\n\n"
-    body+="If you did not submit feedback, you can ignore this email.\nNoida Bus Tracker team"
-    return "accepted" if _send(key,sender,email,"We received your feedback | Noida Bus Tracker",body,admin,timeout=5) else "unavailable"
+    body+="If you did not submit feedback, you can ignore this email.\nBest regards,\nCreator of Noida Bus Tracker"
+    return "accepted" if _send(key,sender,email,"Your feedback has been received | Noida Bus Tracker",body,admin,timeout=5) else "unavailable"
