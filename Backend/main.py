@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts
+from services import feedback_receipts, feedback_email
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -755,7 +755,8 @@ def _health_details():
         "ml_database_cutover": DATABASE_CONFIG["cutover"],
         "ml_migration_state": migration["state"],
         "database_health": storage,
-        "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY),
+        "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY) or feedback_email.configured(),
+        "feedback_email_fallback_configured": feedback_email.configured(),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
         "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
         "live_gps_collector_running": collector_healthy,
@@ -786,13 +787,8 @@ def submit_feedback(payload: FeedbackSubmission):
     if not message or not payload.feedback_type.strip() or not payload.rating.strip():
         raise HTTPException(status_code=422, detail="Please provide a rating, category and message")
     reference = feedback_receipts.new_reference()
-    stored = False
-    try:
-        stored = feedback_receipts.save_submission(reference, payload.rating, payload.feedback_type, message)
-    except Exception as error:
-        print("Feedback inbox storage unavailable: " + type(error).__name__, flush=True)
-    # Existing email delivery remains available, but is not a prerequisite
-    # for success once the complete message has been committed to the inbox.
+    # Email is the sole submission channel. Persist only a status receipt,
+    # and only after an email provider confirms acceptance.
     try:
         submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
             "subject": "Noida Bus Tracker - Feedback",
@@ -802,42 +798,16 @@ def submit_feedback(payload: FeedbackSubmission):
             "feedback_type": payload.feedback_type,
             "message": message,
             "time": payload.time or ""
-        }, timeout=5 if stored else 10)
+        }, timeout=5 if feedback_email.configured() else 10)
     except HTTPException:
-        if not stored:
-            raise HTTPException(status_code=503, detail="Feedback service temporarily unavailable. Your feedback was not confirmed.")
-        return {"success": True, "reference": reference}
-    if stored:
-        try:
-            feedback_receipts.mark_email_delivered(reference)
-        except Exception as error:
-            print("Feedback email status update unavailable: " + type(error).__name__, flush=True)
-        return {"success": True, "reference": reference}
-    # Email succeeded, so do not ask for duplicate submissions.
+        if not feedback_email.send_admin_feedback(reference, payload.rating, payload.feedback_type, message, payload.time):
+            raise HTTPException(status_code=503, detail="Feedback email service temporarily unavailable. Your feedback was not confirmed.")
     try:
         if feedback_receipts.save_received(reference):
             return {"success": True, "reference": reference}
-    except Exception:
-        pass
+    except Exception as error:
+        print("Feedback receipt storage unavailable: " + type(error).__name__, flush=True)
     return {"success": True}
-
-
-@app.get("/api/admin/feedback-inbox")
-def admin_feedback_inbox(limit: int = Query(default=30, ge=1, le=50),
-                         before_time: int | None = Query(default=None, ge=0),
-                         before_reference: str | None = Query(default=None, max_length=32),
-                         x_admin_token: str | None = Header(default=None)):
-    if not verify_admin_token(x_admin_token):
-        raise HTTPException(status_code=401, detail="Invalid admin token")
-    if (before_time is None) != (before_reference is None):
-        raise HTTPException(status_code=422, detail="Invalid page cursor")
-    if before_reference is not None:
-        _feedback_reference(before_reference)
-    try:
-        items = feedback_receipts.list_inbox(limit, (before_time,before_reference) if before_time is not None else None)
-    except Exception:
-        raise HTTPException(status_code=503, detail="Feedback inbox temporarily unavailable")
-    return JSONResponse({"items":items}, headers={"Cache-Control":"no-store"})
 
 
 def _feedback_reference(reference):

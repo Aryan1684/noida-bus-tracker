@@ -231,3 +231,7 @@ Noida Bus Tracker is an independent project, not affiliated with UPSRTC or any g
 ## License
 
 [MIT License](LICENSE) for original project code. Third-party libraries, maps, upstream GPS data, trademarks and assets are subject to their respective terms.
+
+### Feedback email failover
+
+Feedback is accepted only when Web3Forms or the independent Resend email provider confirms submission acceptance. Set `RESEND_API_KEY`, `FEEDBACK_FROM_EMAIL` (authorized sender), and `FEEDBACK_ADMIN_EMAIL` (admin recipient) on the backend to enable the fallback. No new feedback message content is written to the database. Only a tracking receipt is stored after email acceptance when persistent storage is available. The previous inbox table, if created, is left intact and protected to avoid deleting existing submissions. A timeout at one provider followed by acceptance at another can result in duplicate email with the same reference. Provider acceptance does not guarantee inbox delivery. If both channels fail, the user receives a retryable error.
