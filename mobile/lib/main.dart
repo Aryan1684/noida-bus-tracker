@@ -35,37 +35,40 @@ class App extends StatefulWidget { const App({super.key}); @override State<App> 
 class _AppState extends State<App> {
   String palette='Mint Transit';
   bool dark=false;
+  bool preferencesReady=false;
   @override
   void initState(){super.initState();_restore();}
   Future<void> _restore() async {
-    final prefs=await SharedPreferences.getInstance();
-    final saved=prefs.getString('app_palette');
-    if(mounted)setState((){
-      if(appPalettes.containsKey(saved))palette=saved!;
-      dark=prefs.getBool('theme_dark')??false;
-    });
+    try{
+      final prefs=await SharedPreferences.getInstance();
+      final saved=prefs.getString('app_palette');
+      if(mounted)setState((){
+        if(appPalettes.containsKey(saved))palette=saved!;
+        dark=prefs.getBool('theme_dark')??false;
+      });
+    }catch(_){}finally{if(mounted)setState(()=>preferencesReady=true);}
   }
   Future<void> _choose(String value) async {
-    setState(()=>palette=value);
-    await (await SharedPreferences.getInstance()).setString('app_palette',value);
+    if(!await (await SharedPreferences.getInstance()).setString('app_palette',value))throw StateError('Save failed');
+    if(mounted)setState(()=>palette=value);
   }
   Future<void> _toggle() async {
-    setState(()=>dark=!dark);
-    final value=dark;
-    await (await SharedPreferences.getInstance()).setBool('theme_dark',value);
+    final value=!dark;
+    if(!await (await SharedPreferences.getInstance()).setBool('theme_dark',value))throw StateError('Save failed');
+    if(mounted)setState(()=>dark=value);
   }
   @override
   Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
     themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette),
-    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(child:AndroidUpdateGate(api:_HomeState.api,child:Home(
+    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:Home(
       dark:dark,toggle:_toggle,palette:palette,choose:_choose))));
 }
 
 class Home extends StatefulWidget {
   final bool dark;
-  final VoidCallback toggle;
+  final Future<void> Function() toggle;
   final String palette;
-  final ValueChanged<String> choose;
+  final Future<void> Function(String) choose;
   const Home({super.key,required this.dark,required this.toggle,required this.palette,required this.choose});
   @override State<Home> createState()=>_HomeState();
 }
@@ -923,7 +926,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   setState((){
     buses=visible;
     if(selected!=null&&_find(selected!)==null){selected=null;trail=[];}
-    if(followed!=null&&_find(followed!)==null){followed=null;following=false;}
+    // Retain follow intent while the bus has no visible fix.
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
@@ -1398,11 +1401,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final id=b['bus_id'].toString();
    final url=Uri.https('noidabus.netlify.app','/fleet.html',{'bus':id}).toString();
    try {
-     await Clipboard.setData(ClipboardData(text:url));
+     await const MethodChannel('noidabus/fleet').invokeMethod<void>('share',url);
      unawaited(_analytics('bus_shared',{'bus_id':id}));
-     _toast('Tracking link copied');
+     _toast('Share sheet opened');
    } catch (_) {
-     _info('Could not copy the tracking link. Open: $url');
+     try{await Clipboard.setData(ClipboardData(text:url));_toast('Tracking link copied');}catch(_){_info('Could not share the tracking link. Open: $url');}
    }
  }
  void _report(dynamic b){
@@ -1687,9 +1690,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   subtitle: Text(currentDark ? 'On' : 'Off'),
                   trailing: Switch(
                     value: currentDark,
-                    onChanged: (value) {
-                      setSheetState(() => currentDark = value);
-                      widget.toggle();
+                    onChanged: (value) async {
+                      try{await widget.toggle();if(sheetContext.mounted)setSheetState(()=>currentDark=value);_toast('Theme preference saved');}
+                      catch(_){_toast('Could not save theme');}
                     },
                   ),
                 ),
@@ -1700,8 +1703,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     items: [for(final item in appPalettes.entries) DropdownMenuItem(value:item.key,
                       child: Row(mainAxisSize:MainAxisSize.min,children:[
                         Icon(Icons.circle,color:item.value,size:20),const SizedBox(width:12),Text(item.key)]))],
-                    onChanged:(value){if(value!=null){setSheetState(()=>palette=value);widget.choose(value);}},
+                    onChanged:(value) async {if(value!=null){try{await widget.choose(value);if(sheetContext.mounted)setSheetState(()=>palette=value);_toast('Colour palette saved');}catch(_){_toast('Could not save palette');}}},
                   )),
+                AnimatedContainer(duration:motionTime(context,250),margin:const EdgeInsets.symmetric(horizontal:20,vertical:6),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:(appPalettes[palette]??Theme.of(context).colorScheme.primary).withValues(alpha:.18),borderRadius:BorderRadius.circular(14),border:Border.all(color:appPalettes[palette]??Theme.of(context).colorScheme.primary)),child:Row(children:[Icon(Icons.directions_bus,color:appPalettes[palette]),const SizedBox(width:12),Expanded(child:Text('Preview · $palette'))])),
                 SwitchListTile(title:const Text('Interaction haptics'),subtitle:const Text('Optional tactile feedback for manual actions'),value:hapticsEnabled,onChanged:(value) async {
                   try{if(!await (await SharedPreferences.getInstance()).setBool('interaction_haptics',value))throw StateError('Save failed');
                     if(mounted)setState(()=>interactionHaptics=value);

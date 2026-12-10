@@ -714,7 +714,7 @@ async function loadNearbyBuses(
         document.getElementById(
             "radiusSelect"
         ).value;
-    updateCoverage(location,radius);
+    if(!automaticRefresh || !searchCoverageCircle) updateCoverage(location,radius);
 
     const refreshButton =
         document.getElementById(
@@ -1544,6 +1544,7 @@ function highlightSelectedRoute(bus) {
         route.paths.map(path=>path.map(([lon,lat])=>[lat,lon])),
         {color:route.color || selectedRouteColor(route.id),weight:route.id==="R1"?6:3.5,opacity:.9,lineCap:"round",lineJoin:"round",interactive:false}
     ))).addTo(map);
+    if(!uxReducedMotion())selectedRouteLayer.eachLayer(layer=>layer.getElement?.()?.animate?.([{opacity:.25},{opacity:1}],{duration:350}));
 }
 
 function clearBusMarkers() {

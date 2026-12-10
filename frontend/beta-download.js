@@ -28,8 +28,9 @@
     // Track intent only; the direct download link must remain independent of analytics.
     document.addEventListener("click", event => {
         const link=event.target?.closest?.("[data-beta-download]");
-        if(!link || event.defaultPrevented || link.getAttribute("aria-disabled")==="true") return;
-        let handoff = link.parentElement.querySelector(".apk-handoff");
+        if(!link || event.defaultPrevented || link.getAttribute?.("aria-disabled")==="true") return;
+        try {
+        let handoff = link.parentElement?.querySelector(".apk-handoff");
         if (!handoff) {
             handoff = document.createElement("div");
             handoff.className = "apk-handoff";
@@ -43,6 +44,7 @@
         retry.download = "noida-bus-tracker.apk";
         retry.textContent = "try the download again";
         handoff.append(retry, document.createTextNode(". The browser controls download progress."));
+        } catch (_) {}
         try {
             window.noidaBusAnalytics?.track?.("apk_download_clicked", {
                 app_version: lastRelease?.version || "unknown",

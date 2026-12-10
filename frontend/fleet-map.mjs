@@ -314,7 +314,8 @@ function renderResults() {
 }
 function layers() {
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
-    view?.layers(toggles, route?.aliasOf || route?.id || null);
+    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? routeFor(fleet.get(selection.id).fix) : null;
+    view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null);
     for (const e of fleet.values()) styleVehicle(e);
 }
 function clearSelection() {

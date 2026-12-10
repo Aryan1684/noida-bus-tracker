@@ -504,7 +504,8 @@
         function render() {
             playbackMarker.setLatLng(points[i]);
             slider.value = i;
-            status.textContent = "Recorded fix " + (i + 1) + " of " + points.length + (i === points.length - 1 ? " · Playback complete" : "");
+            var elapsed=Math.max(0,Math.round((h[i].time-h[0].time)/1000));
+            status.textContent = "Recorded fix " + (i + 1) + " of " + points.length + (Number.isFinite(elapsed)?" · "+Math.floor(elapsed/60)+"m "+elapsed%60+"s elapsed":"") + (i === points.length - 1 ? " · Playback complete" : "");
         }
         function play() {
             if (playbackTimer) return;

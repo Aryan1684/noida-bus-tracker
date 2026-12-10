@@ -803,3 +803,5 @@ footer a:hover {
 #mapLocateBtn[aria-busy="true"] svg { animation: ux-location-pulse 1s ease-in-out infinite; }
 @keyframes ux-location-pulse { 50% { opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { #mapLocateBtn[aria-busy="true"] svg { animation: none; } }
+
+.vehicle.selected{outline:2px solid #39bfa9;outline-offset:5px;border-radius:50%;box-shadow:0 0 0 8px #39bfa933}.vehicle.stale{filter:grayscale(.8);opacity:.65}@media(prefers-reduced-motion:no-preference){.vehicle{transition:box-shadow .2s,outline-color .2s,opacity .2s}}
