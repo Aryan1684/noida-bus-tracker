@@ -1649,10 +1649,37 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (mounted) {
                   unawaited(_tactile());
                   final reference=data['reference']?.toString();
-                  final ack=data['acknowledgement']=='accepted'?'Confirmation email accepted for delivery.':'Confirmation email not confirmed; do not submit again.';
-                  if(reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference)){
-                    _info('Feedback received. Your private reference: $reference\nTrack it in What’s New & Community.\n$ack');
-                  }else{_toast('✓ Feedback sent. $ack');}
+                  final trackable=reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference);
+                  final ack=data['acknowledgement']=='accepted'
+                    ? 'Confirmation email accepted for delivery. Check your inbox or spam folder.'
+                    : 'Confirmation email not confirmed. Your feedback was accepted; no need to submit again.';
+                  unawaited(showDialog<void>(context: this.context,builder:(receiptContext)=>AlertDialog(
+                    icon: const Icon(Icons.check_circle_rounded,color:Colors.green,size:64),
+                    title: const Text('Feedback received!'),
+                    content: SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      const Text('Thank you for helping improve Noida Bus Tracker. Your feedback has been accepted for delivery.'),
+                      if(trackable) ...[
+                        const SizedBox(height:16),
+                        const Text('Your private feedback reference'),
+                        SelectableText(reference),
+                        TextButton.icon(onPressed:() async {
+                          try {
+                            await Clipboard.setData(ClipboardData(text:reference));
+                            if(receiptContext.mounted) _toast('Reference copied.');
+                          } catch (_) {if(receiptContext.mounted) _toast('Select and copy the reference manually.');}
+                        },icon:const Icon(Icons.copy),label:const Text('Copy reference')),
+                        OutlinedButton.icon(onPressed:() async {
+                          try {
+                            final opened=await launchUrl(Uri.parse('https://noidabus.netlify.app/community.html#'+reference),mode:LaunchMode.externalApplication);
+                            if(!opened&&receiptContext.mounted)_toast('Could not open the link. Use your reference on the website.');
+                          } catch (_) {if(receiptContext.mounted)_toast('Could not open the tracking link.');}
+                        },icon:const Icon(Icons.open_in_new),label:const Text('Track feedback')),
+                      ] else const Padding(padding:EdgeInsets.only(top:12),child:Text('Reference tracking is currently unavailable.')),
+                      const SizedBox(height:12),Text(ack),
+                    ])),
+                    actions:[FilledButton(onPressed:()=>Navigator.pop(receiptContext),child:const Text('Done'))],
+                  )));
+
                 }
               } catch (_) {
                 if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
