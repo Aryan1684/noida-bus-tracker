@@ -40,7 +40,7 @@
             ".fav-save-form{display:flex;gap:8px;margin-top:10px}.fav-save-form input{margin-top:0;flex:1}.fav-save-form button{padding:9px 12px;border:0;border-radius:9px;background:var(--primary);color:var(--primaryText);font-size:11px;font-weight:800}" +
             "@media(max-width:700px){#advancedFeatures{margin:10px 0 0;padding:10px;border-radius:14px}.feature-toolbar{grid-template-columns:1fr 1fr;gap:7px}.feature-toolbar button,.feature-actions button{min-height:44px;font-size:9px;padding:8px 6px}.feature-summary{grid-template-columns:1fr 1fr;gap:7px}.feature-summary div{min-height:58px;padding:9px 8px}.feature-actions{grid-template-columns:repeat(3,1fr);gap:7px}.feature-actions button{font-size:9px}.report-modal{padding:10px}.report-modal-card{max-height:calc(100dvh - 20px);border-radius:16px;padding:16px}.report-field select,.report-field textarea{font-size:12px;min-height:44px}.report-form-actions{position:sticky;bottom:0;padding-top:10px;background:var(--surface)}}" +
             ".report-modal{position:fixed;inset:0;z-index:7000;background:rgba(11,13,16,.55);display:grid;place-items:center;padding:18px}.report-modal-card{width:min(520px,100%);max-height:min(700px,calc(100vh - 36px));overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 28px 70px rgba(0,0,0,.24)}.report-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.report-modal-head h3{font-size:18px}.report-close{width:30px;height:30px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--muted);font-size:18px}.report-field{display:grid;gap:5px;margin-top:13px}.report-field label,.report-consent{font-size:9px;font-weight:800;color:var(--text)}.report-field select,.report-field textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--text);padding:10px;font-size:10px;outline:0}.report-field textarea{min-height:90px;resize:vertical}.report-help{font-size:8px;color:var(--muted);line-height:1.5}.report-consent{display:flex;align-items:flex-start;gap:8px;margin-top:13px;line-height:1.5}.report-consent input{margin-top:1px;accent-color:var(--accent);width:14px;height:14px}.report-form-actions{display:flex;gap:7px;margin-top:15px}.report-form-actions button{flex:1;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:8px;font-size:10px;font-weight:900;background:var(--surface);color:var(--text)}.report-form-actions button[type=\"submit\"]{background:var(--primary);border-color:var(--primary);color:var(--primaryText)}.report-status{margin-top:10px;font-size:10px;color:var(--muted);line-height:1.5}.report-status-error{color:#b42318;font-weight:700}.report-form-actions button:disabled{opacity:.62;cursor:wait}.footer-links{display:flex;flex-wrap:wrap;justify-content:center;gap:5px 11px;margin-top:8px}.footer-links a{color:inherit;text-decoration:none}.footer-links a:hover{text-decoration:underline}" +
-            ".feedback-modal .report-modal-card{max-height:calc(100dvh - 32px);padding:24px}.feedback-modal .report-modal-head h3{font-size:24px}.feedback-intro,.feedback-privacy{font-size:13px;line-height:1.5;color:var(--muted);margin:10px 0}.feedback-modal .report-field label,.feedback-stars legend{font-size:14px;font-weight:700}.feedback-modal .report-field input,.feedback-modal .report-field select,.feedback-modal .report-field textarea{width:100%;box-sizing:border-box;min-height:44px;padding:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;font-size:16px}.feedback-modal .report-field :focus-visible,.feedback-stars input:focus-visible+span{outline:2px solid var(--accent);outline-offset:3px}.feedback-modal .report-help{font-size:12px}.feedback-stars{border:0;padding:0;margin:18px 0 6px}.feedback-star-row{display:flex;justify-content:center;gap:8px;margin:8px 0}.feedback-star-row label{position:relative;cursor:pointer}.feedback-star-row input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.feedback-star-row span{display:grid;place-items:center;width:44px;height:44px;font-size:32px;color:var(--muted);border-radius:8px;border:1px solid var(--line)}.feedback-stars[data-tone=low] label.active span{color:#b42318;background:#ffebe9;border-color:#b42318}.feedback-stars[data-tone=medium] label.active span{color:#946200;background:#fff3c4;border-color:#946200}.feedback-stars[data-tone=high] label.active span{color:#137333;background:#e5f6e8;border-color:#137333}.feedback-star-row label.active span{font-weight:700}.feedback-rating-label{text-align:center;font-size:12px;color:var(--muted)}.feedback-modal .report-form-actions button{font-size:14px;min-height:44px}.feedback-modal .report-status{font-size:13px}.feedback-modal .feedback-privacy a{color:inherit;text-decoration:underline}@media(max-width:400px){.feedback-modal .report-modal-card{padding:16px}.feedback-star-row{gap:5px}.feedback-star-row span{width:40px;height:40px}}.feedback-result{text-align:center;padding:10px 2px 2px}.feedback-result-mark{width:58px;height:58px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#e8f5eb;color:#176b37}.feedback-result-mark svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.feedback-result .eyebrow{margin:0 0 8px}.feedback-result h3{font-size:22px;line-height:1.25;margin:0 0 10px;color:var(--text)}.feedback-result>p:not(.eyebrow){font-size:13px;line-height:1.6;color:var(--muted);margin:0 auto 16px;max-width:360px}.feedback-result-note{padding:10px 12px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px}.feedback-result-done{width:100%;min-height:44px;border:0;border-radius:11px;background:var(--primary);color:var(--primaryText);font-size:13px;font-weight:800;cursor:pointer}";
+            ".feedback-modal .report-modal-card{max-height:calc(100dvh - 32px);padding:24px}.feedback-modal .report-modal-head h3{font-size:24px}.feedback-intro,.feedback-privacy{font-size:13px;line-height:1.5;color:var(--muted);margin:10px 0}.feedback-modal .report-field label,.feedback-stars legend{font-size:14px;font-weight:700}.feedback-modal .report-field input,.feedback-modal .report-field select,.feedback-modal .report-field textarea{width:100%;box-sizing:border-box;min-height:44px;padding:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:10px;font-size:16px}.feedback-modal .report-field :focus-visible,.feedback-stars input:focus-visible+span{outline:2px solid var(--accent);outline-offset:3px}.feedback-modal .report-help{font-size:12px}.feedback-stars{border:0;padding:0;margin:18px 0 6px}.feedback-star-row{display:flex;justify-content:center;gap:8px;margin:8px 0}.feedback-star-row label{position:relative;cursor:pointer}.feedback-star-row input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}.feedback-star-row span{display:grid;place-items:center;width:44px;height:44px;font-size:32px;color:var(--muted);border-radius:8px;border:1px solid var(--line)}.feedback-stars[data-tone=low] label.active span{color:#b42318;background:#ffebe9;border-color:#b42318}.feedback-stars[data-tone=medium] label.active span{color:#946200;background:#fff3c4;border-color:#946200}.feedback-stars[data-tone=high] label.active span{color:#137333;background:#e5f6e8;border-color:#137333}.feedback-star-row label.active span{font-weight:700}.feedback-rating-label{text-align:center;font-size:12px;color:var(--muted)}.feedback-modal .report-form-actions button{font-size:14px;min-height:44px}.feedback-modal .report-status{font-size:13px}.feedback-modal .feedback-privacy a{color:inherit;text-decoration:underline}@media(max-width:400px){.feedback-modal .report-modal-card{padding:16px}.feedback-star-row{gap:5px}.feedback-star-row span{width:40px;height:40px}}.feedback-success .report-modal-card{max-width:450px}.feedback-success .feedback-result-mark{width:76px;height:76px;border:5px solid #e8f5eb;box-sizing:border-box;background:#176b37;color:white;animation:feedbackConfirm .35s ease-out both}.feedback-success .feedback-result-mark svg{width:38px;height:38px}.feedback-success .feedback-result h3{font-size:25px}.feedback-success .feedback-result-note{text-align:left;padding:14px;font-size:13px;background:var(--surface2)}.feedback-success .feedback-reference{display:block;overflow-wrap:anywhere;margin:6px 0 10px;color:var(--text);font-size:13px;user-select:all}.feedback-success .feedback-copy{width:100%;min-height:40px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--text);font-weight:700;cursor:pointer}.feedback-success .feedback-track{display:block;text-align:center;padding:12px;margin:8px 0 14px;border:1px solid var(--line);border-radius:11px;color:var(--text);font-size:14px;font-weight:700;text-decoration:none}.feedback-success .feedback-mail-state{padding:12px;border-radius:10px;background:var(--surface2);text-align:left}.feedback-success .feedback-copy-status{min-height:18px;margin:6px 0 0;font-size:12px;color:var(--muted)}@keyframes feedbackConfirm{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){.feedback-success .feedback-result-mark{animation:none}}.feedback-result{text-align:center;padding:10px 2px 2px}.feedback-result-mark{width:58px;height:58px;margin:0 auto 16px;border-radius:50%;display:grid;place-items:center;background:#e8f5eb;color:#176b37}.feedback-result-mark svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.feedback-result .eyebrow{margin:0 0 8px}.feedback-result h3{font-size:22px;line-height:1.25;margin:0 0 10px;color:var(--text)}.feedback-result>p:not(.eyebrow){font-size:13px;line-height:1.6;color:var(--muted);margin:0 auto 16px;max-width:360px}.feedback-result-note{padding:10px 12px;margin:0 0 18px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:11px}.feedback-result-done{width:100%;min-height:44px;border:0;border-radius:11px;background:var(--primary);color:var(--primaryText);font-size:13px;font-weight:800;cursor:pointer}";
         document.head.appendChild(s);
     }
 
@@ -691,6 +691,7 @@
                     "<div class='report-status' aria-live='polite'></div>" +
                 "</form>" +
             "</div>";
+        var previousFocus=document.activeElement;
         document.body.appendChild(modal);
         var close = modal.querySelector(".report-close");
         var cancel = modal.querySelector(".report-cancel");
@@ -712,13 +713,20 @@
         }));
         var type = modal.querySelector("#feedbackType");
         var message = modal.querySelector("#feedbackMessage");
-        function remove() { if(busy)return;document.removeEventListener('keydown',onKey);modal.remove(); }
+        function remove() { if(busy)return;document.removeEventListener('keydown',onKey);modal.remove();previousFocus?.focus?.(); }
         close.addEventListener("click", remove);
         cancel.addEventListener("click", remove);
         modal.addEventListener("click", function (event) { if (event.target === modal) remove(); });
         function onKey(event) {
             if (!document.body.contains(modal)) return;
-            if (event.key === "Escape") { document.removeEventListener("keydown", onKey); remove(); }
+            if (event.key === "Escape") { if(!busy)remove();return; }
+            if(event.key==="Tab"){
+                const focusable=Array.from(modal.querySelectorAll("button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])")).filter(el=>el.getClientRects().length);
+                if(!focusable.length)return;
+                const first=focusable[0],last=focusable[focusable.length-1];
+                if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+                else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+            }
         }
         document.addEventListener("keydown", onKey);
         form.addEventListener("submit", function (event) {
@@ -760,24 +768,25 @@
                 } catch (_) {}
                 busy=false;
                 form.reset();
+                modal.classList.add("feedback-success");
                 modal.querySelector(".report-modal-card").innerHTML =
-                    "<div class='feedback-result' role='status' aria-live='polite'>" +
+                    "<div class='feedback-result'>" +
                         "<div class='feedback-result-mark' aria-hidden='true'><svg viewBox='0 0 24 24' focusable='false'><path d='m5 12.5 4.2 4.2L19 7'></path></svg></div>" +
-                        "<p class='eyebrow'>FEEDBACK RECEIVED</p>" +
-                        "<h3>Thanks for helping us improve</h3>" +
-                        "<p>Your feedback was submitted successfully. We appreciate you taking the time to share it.</p>" +
-                        "<div class='feedback-result-note'>Submission confirmed by our feedback service."+(reference?"<br>Reference: <code>"+reference+"</code><br><a href='community.html#"+reference+"'>Track your feedback</a>":"<br>Reference tracking is currently unavailable.")+"</div>" +
-                        "<p>"+(receipt.acknowledgement==="accepted"?"A confirmation email has been accepted for delivery.":"Your feedback is received; a confirmation email could not be confirmed. No need to submit again.")+"</p>" +
+                        "<p class='eyebrow'>SUBMISSION CONFIRMED</p>" +
+                        "<h3 id='feedbackTitle' tabindex='-1'>Feedback received!</h3>" +
+                        "<p role='status'>Thank you for helping improve Noida Bus Tracker. Your feedback has been accepted for delivery.</p>" +
+                        (reference?"<div class='feedback-result-note'><strong>Your private feedback reference</strong><code class='feedback-reference'>"+reference+"</code><button type='button' class='feedback-copy'>Copy reference</button><p class='feedback-copy-status' aria-live='polite'></p></div><a class='feedback-track' href='community.html#"+reference+"'>Track your feedback →</a>":"<div class='feedback-result-note'>Reference tracking is currently unavailable.</div>") +
+                        "<p class='feedback-mail-state'>"+(receipt.acknowledgement==="accepted"?"Confirmation email accepted for delivery. Check your inbox or spam folder.":receipt.acknowledgement==="limited"?"A recent confirmation was already attempted or the email limit was reached. Your feedback is accepted; no need to submit again.":"Confirmation email could not be confirmed. Your feedback is accepted; no need to submit again.")+"</p>" +
                         "<button type='button' class='feedback-result-done'>Done</button>" +
                     "</div>";
-                var doneButton = modal.querySelector(".feedback-result-done");
-                if (doneButton) {
-                    doneButton.addEventListener("click", function () {
-                        document.removeEventListener("keydown", onKey);
-                        remove();
-                    });
-                    doneButton.focus();
-                }
+                const copy=modal.querySelector(".feedback-copy");
+                if(copy)copy.addEventListener("click",async()=>{
+                    const note=modal.querySelector(".feedback-copy-status");
+                    try{await navigator.clipboard.writeText(reference);copy.textContent="Copied";note.textContent="Reference copied.";}
+                    catch(_){note.textContent="Select and copy the reference above manually.";}
+                });
+                modal.querySelector(".feedback-result-done").addEventListener("click",remove);
+                modal.querySelector("#feedbackTitle").focus();
             }).catch(function (error) {
                 busy=false;close.disabled=cancel.disabled=false;
                 status.classList.add("report-status-error");
@@ -838,7 +847,7 @@
             document.head.appendChild(manifest);
         }
         if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
-            navigator.serviceWorker.register("sw.js?v=68").catch(function (e) { console.error(e); });
+            navigator.serviceWorker.register("sw.js?v=69").catch(function (e) { console.error(e); });
         }
         window.addEventListener("beforeinstallprompt", function (event) {
             installPrompt = event;
