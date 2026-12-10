@@ -301,10 +301,10 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
+        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
-        maintenance = get_cached_maintenance_settings()
+        maintenance = get_cached_maintenance_settings(raw=True)
         if maintenance.get("enabled"):
             return JSONResponse(
                 status_code=503,
@@ -327,7 +327,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
 @app.on_event("startup")
 def startup_live_gps_collector():
     start_maintenance_status_refresh()
-    start_collector(enrich=_enrich_nearby_buses_with_history, paused=lambda: get_cached_maintenance_settings().get("kind") == "sleep")
+    start_collector(enrich=_enrich_nearby_buses_with_history)
     start_database_health()
     traffic_history.start()
 
@@ -584,8 +584,15 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 
 @app.get("/api/maintenance")
 def public_maintenance_status():
+    settings = get_cached_maintenance_settings(raw=True)
+    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at")}
+
+
+@app.get("/api/web-status")
+def public_web_status(response: Response):
+    response.headers["Cache-Control"] = "no-store"
     settings = read_maintenance_settings()
-    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at","kind","sleep_start_at","sleep_lines")}
+    return {**{key: settings.get(key) for key in ("enabled","message","updated_at","expires_at","kind","sleep_start_at","sleep_lines")}, "server_time": int(time.time()*1000)}
 
 
 class AndroidMinimum(BaseModel):
