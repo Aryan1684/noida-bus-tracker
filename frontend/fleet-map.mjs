@@ -12,7 +12,8 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=11";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=12";
+import { busDirection, directionOption } from "./fleet-direction.mjs?v=1";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=5";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
@@ -30,6 +31,7 @@ const query = new URLSearchParams(location.search);
 let network,
     view,
     selection,
+    routeDirectionIndex = null,
     following = false,
     tab = query.get("tab") === "routes" ? "Routes" : "Buses",
     lastRead = 0;
@@ -312,14 +314,22 @@ function renderResults() {
         nodes.splice(0, nodes.length, empty("No matches", "Try a bus number, route code or stop name."));
     results.replaceChildren(...nodes);
 }
+function selectedDirection() {
+    if (!network || !selection) return null;
+    if(selection.kind==="route")return directionOption(network,selection.id,routeDirectionIndex);
+    const e=selection.kind==="bus"?fleet.get(selection.id):null;
+    if(!e)return null;
+    return busDirection(network,routeFor(e.fix),{pathId:e.fix.routePath,confidence:e.fix.routeConfidence,fresh:visualState(e)!=="Last known",moving:visualState(e)==="Moving",ambiguous:String(e.fix.destinationConfidence).toLowerCase()==="unknown",pending:e.fix.enrichmentStatus==="pending"});
+}
 function layers() {
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
-    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? routeFor(fleet.get(selection.id).fix) : null;
-    view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null);
+    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix))?.id : null;
+    view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null, selectedDirection());
     for (const e of fleet.values()) styleVehicle(e);
 }
 function clearSelection() {
     selection = null;
+    routeDirectionIndex=null;
     following = false;
     $("detail").hidden = true;
     $("results").hidden = false;
@@ -359,6 +369,8 @@ function renderDetail() {
             ),
             node("p", "detail-body", "Depot · " + e.fix.depot),
         );
+        const direction=selectedDirection();
+        if(route)nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
         if (e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
         if (e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
@@ -391,7 +403,15 @@ function renderDetail() {
         );
         const directions = Array.isArray(r.directions) && r.directions.length
             ? r.directions : [{stops:r.stops}];
-        directions.forEach(direction => {
+        if(r.paths.length===directions.length && r.paths.length>1){
+            const controls=node("div","route-direction-controls");
+            const both=node("button","","Both directions");both.type="button";both.dataset.item="direction-both";both.setAttribute("aria-pressed",String(routeDirectionIndex===null));
+            both.onclick=()=>{routeDirectionIndex=null;layers();renderDetail();};controls.append(both);
+            directions.forEach((d,i)=>{const button=node("button","",d.label||"Direction "+(i+1));button.type="button";button.dataset.item="direction-"+i;button.setAttribute("aria-pressed",String(routeDirectionIndex===i));button.onclick=()=>{routeDirectionIndex=i;layers();renderDetail();const selected=selectedDirection();if(selected)view?.fit(selected.path);};controls.append(button);});
+            nodes.push(controls,node("p","detail-body","Arrows show the mapped route direction, not live bus movement."));
+        }
+        directions.forEach((direction,index) => {
+            if(routeDirectionIndex!==null && index!==routeDirectionIndex)return;
             if (direction.label) nodes.push(heading(direction.label));
             if (direction.status) nodes.push(node("p","detail-body",direction.status));
             const list = node("ol", "stop-list");
@@ -430,6 +450,7 @@ function renderDetail() {
 }
 function select(kind, id) {
     selection = { kind, id };
+    routeDirectionIndex=null;
     following = false;
     expand(true);
     layers();
@@ -520,6 +541,7 @@ async function refresh(enrichmentOnly = false) {
         document.querySelector('.source').dataset.loading = 'false';
         $("refreshBtn").disabled = false;
         sourceStatus();
+        layers();
         if (selection) renderDetail();
         else renderResults();
         scheduleFleetPoll();
@@ -704,7 +726,8 @@ async function init() {
         notice("Service area could not load. Reload to restore the map.");
     }
     refresh();
-    setInterval(() => { if (!document.hidden) pruneExpiredFleet(); }, 1000);
+    let lastDirectionKey=null;
+    setInterval(() => { if (!document.hidden) {pruneExpiredFleet();if(selection?.kind==="bus"){const key=selectedDirection()?.key||null;if(key!==lastDirectionKey){lastDirectionKey=key;layers();renderDetail();}}} }, 1000);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             clearTimeout(pollTimer);

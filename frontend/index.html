@@ -30,7 +30,7 @@
     <script src="map-provider.js?v=3" defer></script>
     <script src="site-status.js?v=2" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-    <link rel="stylesheet" href="style.css?v=23">
+    <link rel="stylesheet" href="style.css?v=24">
     <style>
         .finder-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; }
         .fleet-entry { display:inline-flex; align-items:center; gap:.65rem; min-height:44px;
@@ -134,7 +134,7 @@
                 <section id="nearbyRoutesPanel" class="nearby-routes-panel" hidden aria-label="Route display">
                     <label for="nearbyRouteSelect">Show routes on area map</label>
                     <select id="nearbyRouteSelect" disabled><option value="auto">Selected bus (automatic)</option></select>
-                    <p id="nearbyRoutesStatus" role="status">Loading mapped routes…</p>
+                    <label for="nearbyRouteDirection">Travel direction</label><select id="nearbyRouteDirection" disabled><option value="both">Both directions</option></select><p id="nearbyRoutesStatus" role="status">Loading mapped routes…</p>
                     <a href="fleet.html?tab=routes">Explore all routes &amp; stops in Fleet Map</a>
                 </section>
                 <div class="map-shell">
@@ -327,7 +327,7 @@
     <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=5" defer></script>
-    <script src="app.js?v=72" defer></script>
+    <script src="app.js?v=73" defer></script>
     <script src="community-link.js" defer></script>
     <script src="analytics.js?v=10" defer></script>
     <script src="features.js?v=55" defer></script>
