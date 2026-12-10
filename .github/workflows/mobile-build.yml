@@ -72,7 +72,7 @@ jobs:
 
       - name: Test startup and reduced motion
         working-directory: mobile
-        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart
 
       - name: Determine next release version
         id: version
