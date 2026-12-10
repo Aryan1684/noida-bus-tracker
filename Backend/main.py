@@ -592,7 +592,7 @@ def public_maintenance_status():
 def public_web_status(response: Response):
     response.headers["Cache-Control"] = "no-store"
     settings = read_maintenance_settings()
-    return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at","kind","sleep_start_at","sleep_lines")}
+    return {**{key: settings.get(key) for key in ("enabled","message","updated_at","expires_at","kind","sleep_start_at","sleep_lines")}, "server_time": int(time.time()*1000)}
 
 
 class AndroidMinimum(BaseModel):
