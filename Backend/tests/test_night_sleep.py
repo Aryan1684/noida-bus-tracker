@@ -46,3 +46,25 @@ class WebOnlySleepTests(unittest.TestCase):
             response=asyncio.run(main.enforce_maintenance_and_disable_caching(request,downstream))
             self.assertEqual(response.status_code,200)
             get.assert_called_with(raw=True)
+
+    def test_fleet_gate_only_during_sleep(self):
+        import asyncio
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import main
+        async def downstream(_):
+            return SimpleNamespace(headers={},status_code=200)
+        for path in ("/api/buses","/api/buses/nearby","/api/maintenance","/api/feedback"):
+            request=SimpleNamespace(url=SimpleNamespace(path=path),headers={},method="GET")
+            def cached(raw=False):
+                return {"enabled":False} if raw else {"enabled":True,"kind":"sleep","expires_at":123}
+            with patch.object(main,"_unsupported_android_request",return_value=False), patch.object(main,"get_cached_maintenance_settings",side_effect=cached):
+                response=asyncio.run(main.enforce_maintenance_and_disable_caching(request,downstream))
+                self.assertEqual(response.status_code,503 if path=="/api/buses" else 200)
+                if path=="/api/buses":
+                    self.assertEqual(json.loads(response.body)["kind"],"sleep")
+                    self.assertTrue(json.loads(response.body)["maintenance"])
+        request=SimpleNamespace(url=SimpleNamespace(path="/api/buses"),headers={},method="GET")
+        with patch.object(main,"_unsupported_android_request",return_value=False), patch.object(main,"get_cached_maintenance_settings",return_value={"enabled":False}):
+            self.assertEqual(asyncio.run(main.enforce_maintenance_and_disable_caching(request,downstream)).status_code,200)

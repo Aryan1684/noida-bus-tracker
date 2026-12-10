@@ -316,6 +316,17 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
                 headers={"Retry-After": "30", "Cache-Control": "no-store"},
             )
 
+    # Published Android Fleet Map WebViews already understand this response.
+    # Never apply the nightly gate to /api/buses/nearby or the native status API.
+    if path == "/api/buses" and getattr(request, "method", "GET") == "GET":
+        sleep = get_cached_maintenance_settings()
+        if sleep.get("enabled") and sleep.get("kind") == "sleep":
+            return JSONResponse(status_code=503, content={
+                "maintenance": True, "kind": "sleep",
+                "message": "Fleet Map is taking a nightly nap. Nearby Buses is still available in the Android app.",
+                "expires_at": sleep.get("expires_at"),
+            }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
+
     response = await call_next(request)
     if path.startswith("/api/buses"):
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
