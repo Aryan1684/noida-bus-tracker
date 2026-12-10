@@ -857,6 +857,7 @@ document.getElementById("androidVersionForm").onsubmit = event => {
 document.getElementById("androidDefault").onclick = () => { document.getElementById("androidTargets").value = ""; androidVersionPolicy(true, null); };
 
 async function loadMaintenance() {
+    void loadNightSleep();
     const state = document.getElementById("maintenanceState");
     const message = document.getElementById("maintenanceMessage");
     const status = document.getElementById("maintenanceStatus");
@@ -1080,3 +1081,34 @@ if(feedbackForm){
  };
 }
 
+
+function renderNightSleep(data) {
+    const c=data.config;
+    document.getElementById("nightSleepEnabled").checked=c.enabled;
+    document.getElementById("nightSleepStart").value=c.start;
+    document.getElementById("nightSleepEnd").value=c.end;
+    document.getElementById("nightSleepLines").value=c.lines.join("\n");
+    document.getElementById("nightSleepState").textContent=data.active?"SLEEPING":c.wake_until>Date.now()?"MANUALLY AWAKE":c.enabled?"AUTO · AWAKE":"DISABLED";
+    document.getElementById("nightSleepSave").disabled=false;
+    document.getElementById("nightSleepAuto").disabled=false;
+    document.getElementById("nightSleepWake").disabled=!data.in_window;
+}
+async function loadNightSleep(){
+    try{renderNightSleep(await request("/api/admin/night-sleep"));}
+    catch(e){document.getElementById("nightSleepStatus").textContent=e.message;}
+}
+async function saveNightSleep(action){
+    const status=document.getElementById("nightSleepStatus");
+    const buttons=["nightSleepSave","nightSleepWake","nightSleepAuto"].map(id=>document.getElementById(id));
+    buttons.forEach(b=>b.disabled=true);
+    status.textContent="Saving…";
+    try{
+        const body=action?{action}:{enabled:document.getElementById("nightSleepEnabled").checked,start:document.getElementById("nightSleepStart").value,end:document.getElementById("nightSleepEnd").value,lines:document.getElementById("nightSleepLines").value.split("\n").map(s=>s.trim()).filter(Boolean)};
+        const r=await fetch(API+"/api/admin/night-sleep",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+        if(!r.ok)throw new Error("Could not save sleep settings (HTTP "+r.status+")");
+        renderNightSleep(await r.json());status.textContent="Saved. Other clients will pick up the change automatically.";
+    }catch(e){status.textContent=e.message;buttons.forEach(b=>b.disabled=false);}
+}
+document.getElementById("nightSleepSave").onclick=()=>saveNightSleep();
+document.getElementById("nightSleepWake").onclick=()=>saveNightSleep("wake");
+document.getElementById("nightSleepAuto").onclick=()=>saveNightSleep("auto");
