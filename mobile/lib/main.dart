@@ -35,37 +35,40 @@ class App extends StatefulWidget { const App({super.key}); @override State<App> 
 class _AppState extends State<App> {
   String palette='Mint Transit';
   bool dark=false;
+  bool preferencesReady=false;
   @override
   void initState(){super.initState();_restore();}
   Future<void> _restore() async {
-    final prefs=await SharedPreferences.getInstance();
-    final saved=prefs.getString('app_palette');
-    if(mounted)setState((){
-      if(appPalettes.containsKey(saved))palette=saved!;
-      dark=prefs.getBool('theme_dark')??false;
-    });
+    try{
+      final prefs=await SharedPreferences.getInstance();
+      final saved=prefs.getString('app_palette');
+      if(mounted)setState((){
+        if(appPalettes.containsKey(saved))palette=saved!;
+        dark=prefs.getBool('theme_dark')??false;
+      });
+    }catch(_){}finally{if(mounted)setState(()=>preferencesReady=true);}
   }
   Future<void> _choose(String value) async {
-    setState(()=>palette=value);
-    await (await SharedPreferences.getInstance()).setString('app_palette',value);
+    if(!await (await SharedPreferences.getInstance()).setString('app_palette',value))throw StateError('Save failed');
+    if(mounted)setState(()=>palette=value);
   }
   Future<void> _toggle() async {
-    setState(()=>dark=!dark);
-    final value=dark;
-    await (await SharedPreferences.getInstance()).setBool('theme_dark',value);
+    final value=!dark;
+    if(!await (await SharedPreferences.getInstance()).setBool('theme_dark',value))throw StateError('Save failed');
+    if(mounted)setState(()=>dark=value);
   }
   @override
   Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
     themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette),
-    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(child:AndroidUpdateGate(api:_HomeState.api,child:Home(
+    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:Home(
       dark:dark,toggle:_toggle,palette:palette,choose:_choose))));
 }
 
 class Home extends StatefulWidget {
   final bool dark;
-  final VoidCallback toggle;
+  final Future<void> Function() toggle;
   final String palette;
-  final ValueChanged<String> choose;
+  final Future<void> Function(String) choose;
   const Home({super.key,required this.dark,required this.toggle,required this.palette,required this.choose});
   @override State<Home> createState()=>_HomeState();
 }
@@ -74,6 +77,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
  bool shareGpsArea = false;
+ bool interactionHaptics=false, alertSound=false, alertVibration=true;
+ String routeSource='Loading route catalogue…';
+ Future<void> _tactile({bool error=false}) async {
+   if(!interactionHaptics||!mounted||MediaQuery.of(context).disableAnimations)return;
+   try{if(error){await HapticFeedback.mediumImpact();}else{await HapticFeedback.selectionClick();}}catch(_){}
+ }
  static const _gpsAreaPreference = 'consented_broad_gps_area_v2';
  Future<void> _setGpsAreaSharing(bool enabled) async {
    if (!mounted) return;
@@ -104,12 +113,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
   if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive || state == AppLifecycleState.hidden) {
     _wasBackgrounded = true;
+    _pausePlayback();
     refreshTimer?.cancel();
     enrichmentTimer?.cancel();
     return;
@@ -131,6 +141,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     favs = (prefs.getStringList('favs') ?? []).toSet();
     dontShowNotice = prefs.getBool('dont_show_notice') ?? false;
     nearbyAlerts = prefs.getBool('nearby_alerts') ?? false;
+    interactionHaptics=prefs.getBool('interaction_haptics')??false;
+    alertSound=prefs.getBool('nearby_alert_sound')??false;
+    alertVibration=prefs.getBool('nearby_alert_vibration')??true;
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
   });
 
@@ -473,6 +486,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           } else if (opened) {
                             unawaited(_analytics('apk_download_clicked', {'app_version':latest, 'placement':'android_update'}));
                             if(dialogContext.mounted) Navigator.pop(dialogContext);
+                            if(mounted)_toast('Download requested. Open the APK from your browser downloads and follow the installation prompts.');
                           }
                         } catch (_) {
                           if (dialogContext.mounted) {
@@ -555,6 +569,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final enabled = await _checkMaintenanceStatus();
 
   if (wasEnabled && !enabled && mounted) {
+    _toast('Maintenance ended. Reconnecting to GPS…');
     await _load(auto: true);
   }
 }
@@ -708,30 +723,34 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(routeData.isEmpty) {
       try {
         final cached=prefs.getString('routeCatalogue');
-        if(cached!=null) _useCatalogue(cached);
-        else _useCatalogue(await rootBundle.loadString('assets/noida-network.json'));
+        if(cached!=null){_useCatalogue(cached);routeSource='Saved route catalogue · checking for updates';}
+        else {_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));routeSource='Bundled route catalogue · checking for updates';}
       } catch (_) {try{_useCatalogue(await rootBundle.loadString('assets/noida-network.json'));}catch(_) {}}
     }
     final response=await http.get(Uri.parse('https://noidabus.netlify.app/assets/noida-network.json'),
       headers: {'Cache-Control':'no-cache'}).timeout(const Duration(seconds:10));
-    if(response.statusCode!=200) return;
+    if(response.statusCode!=200){if(mounted)setState(()=>routeSource=routeData.isEmpty?'Route service unavailable':'Showing saved routes · online check unavailable');return;}
     final source=utf8.decode(response.bodyBytes);
     _useCatalogue(source);
     await prefs.setString('routeCatalogue',source);
-  } catch (_) {}
+    if(mounted)setState(()=>routeSource='Route catalogue checked online');
+  } catch (_) {if(mounted)setState(()=>routeSource=routeData.isEmpty?'Route service unavailable':'Showing saved routes · offline');}
  }
 
  Future<void> _openFleet() async {
+  if(_openingFleet)return;
+  _openingFleet=true;
+  _toast('Opening Fleet Map…');
   unawaited(_analytics('fleet_map_opened'));
   try {
     await const MethodChannel('noidabus/fleet').invokeMethod<void>('open');
-  } on PlatformException {
-    if (mounted) _info('The fleet map could not open. Please try again.');
-  }
+  } catch (_) {
+    if (mounted) _toast('The fleet map could not open. Please try again.');
+  } finally {_openingFleet=false;}
  }
 
  Future<void> _openRoutes() async {
-  if (routeData.isEmpty) await _loadRoutes();
+  if (routeData.isEmpty) {_toast('Loading routes and stops…');await _loadRoutes();}
   else unawaited(_loadRoutes());
   if (!mounted) return;
   unawaited(_analytics('routes_opened'));
@@ -755,6 +774,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Text('Choose a route or tap a stop to centre the map and find nearby buses.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
                   ),
+                  Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),child:Text(routeSource)),
                   ...routeData.map((route) {
                     final locations = <String>{...List<String>.from(route['stops']), for(final d in route['directions'] as List? ?? []) ...List<String>.from(d['stops'])}.where(mappedStops.containsKey).toList();
                     final paths = (route['paths'] as List).cast<List<LatLng>>();
@@ -775,6 +795,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           onPressed: () {
                             Navigator.pop(sheetContext);
                             setState(() { selectedRouteId = route['id']; showRoutes = true; });
+                            unawaited(_tactile());
                             map.fitCamera(CameraFit.coordinates(
                               coordinates: paths.expand((path) => path).toList(),
                               padding: const EdgeInsets.all(30),
@@ -905,14 +926,20 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   setState((){
     buses=visible;
     if(selected!=null&&_find(selected!)==null){selected=null;trail=[];}
-    if(followed!=null&&_find(followed!)==null){followed=null;following=false;}
+    // Retain follow intent while the bus has no visible fix.
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
   if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
-  if (!auto && !enrichmentOnly && await _checkMaintenanceStatus()) return;
-  if (!mounted || loading || maintenanceMode) return;
-  setState(() => loading = true);
+  setState(() {loading=true;_manualRefresh=!auto&&!enrichmentOnly;});
+  if (!auto && !enrichmentOnly && await _checkMaintenanceStatus()) {
+    if(mounted)setState((){loading=false;_manualRefresh=false;});
+    return;
+  }
+  if (!mounted || maintenanceMode) {
+    if(mounted)setState((){loading=false;_manualRefresh=false;});
+    return;
+  }
   enrichmentTimer?.cancel();
   if (!enrichmentOnly) {
     enrichmentAttempts=0;
@@ -1021,6 +1048,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       error = null;
     });
 
+    if(_manualRefresh){_toast('GPS refreshed · ${next.length} nearby buses.');unawaited(_tactile());}
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
     if (!enrichmentOnly) _checkNearbyAlert(next);
 
@@ -1042,7 +1070,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       });
     }
   } finally {
-    if (mounted) { setState(() => loading = false); if(_autoEnabled && !maintenanceMode)_auto(); }
+    if (mounted) { setState(() {loading=false;_manualRefresh=false;}); if(_autoEnabled && !maintenanceMode)_auto(); }
   }
 }
 
@@ -1074,7 +1102,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 
   alertHistory[id] = now;
-  HapticFeedback.heavyImpact();
+  if(alertVibration && !MediaQuery.of(context).disableAnimations)unawaited(HapticFeedback.lightImpact());
+  if(alertSound)unawaited(SystemSound.play(SystemSoundType.alert));
 
   final distanceText = nearestDistance < .1
       ? (nearestDistance * 1000).round().toString() + ' m'
@@ -1165,6 +1194,57 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
 }
  bool placeSearching=false;
+ String? placeSearchFailure;
+ Timer? _playTimer;
+ List<LatLng> _playPoints=[];
+ List<DateTime> _playTimes=[];
+ int _playIndex=0;
+ bool _favSaving=false;
+ bool _openingFleet=false;
+ bool _manualRefresh=false;
+ void _toast(String message,{SnackBarAction? action}) {
+   if (!mounted) return;
+   final messenger=ScaffoldMessenger.of(context);
+   messenger.hideCurrentSnackBar();
+   messenger.showSnackBar(SnackBar(content:Text(message),action:action));
+ }
+ void _stopPlayback() {
+   _playTimer?.cancel(); _playTimer=null;
+   if(mounted)setState((){_playPoints=[];_playTimes=[];_playIndex=0;});
+ }
+ void _pausePlayback() {
+   _playTimer?.cancel(); _playTimer=null;
+   if(mounted)setState((){});
+ }
+ void _resumePlayback() {
+   if(_playPoints.length<2||_playTimer!=null)return;
+   if(_playIndex>=_playPoints.length-1)_playIndex=0;
+   map.move(_playPoints[_playIndex],16);
+   _playTimer=Timer.periodic(const Duration(milliseconds:450),(timer){
+     if(!mounted){timer.cancel();return;}
+     if(_wasBackgrounded||_playIndex>=_playPoints.length-1){_pausePlayback();return;}
+     setState(()=>_playIndex++);
+     map.move(_playPoints[_playIndex],16);
+     if(_playIndex>=_playPoints.length-1)_pausePlayback();
+   });
+   setState((){});
+ }
+ Widget _playbackControls() {
+   final finished=_playIndex==_playPoints.length-1;
+   final elapsed=_playTimes.length==_playPoints.length?_playTimes[_playIndex].difference(_playTimes.first):null;
+   return Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(children:[
+     const Text('Recorded GPS playback · not live'),
+     Text('Fix ${_playIndex+1} of ${_playPoints.length}${finished?' · Complete':''}${elapsed==null?'':' · ${elapsed.inMinutes}m ${elapsed.inSeconds%60}s elapsed'}'),
+     Slider(value:_playIndex.toDouble(),max:(_playPoints.length-1).toDouble(),divisions:_playPoints.length-1,onChanged:(v){
+       _pausePlayback();setState(()=>_playIndex=v.round());map.move(_playPoints[_playIndex],16);
+     }),
+     Wrap(spacing:8,children:[
+       TextButton(onPressed:_playTimer==null?_resumePlayback:_pausePlayback,child:Text(_playTimer==null?(finished?'Play again':'Resume'):'Pause')),
+       TextButton(onPressed:(){_pausePlayback();setState(()=>_playIndex=0);map.move(_playPoints.first,16);},child:const Text('Replay from start')),
+       TextButton(onPressed:_stopPlayback,child:const Text('Exit')),
+     ])
+   ])));
+ }
  int _placeSearchGeneration=0;
  String _normalizePlace(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
    .replaceAll(RegExp(r'\b(?:chaar|char|4)\s*murti\b'),'char murti')
@@ -1213,6 +1293,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    searchTimer?.cancel();
    _placeSearchGeneration++;
    placeSearching=false;
+   placeSearchFailure=null;
  }
  List<Map<String,dynamic>> _localSearchResults(String q){
    final places=<Map<String,dynamic>>[];
@@ -1240,7 +1321,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      try{
        final response=await http.get(Uri.parse(api+'/api/search-location?q='+Uri.encodeQueryComponent(v.trim())),headers:await _appHeaders()).timeout(const Duration(seconds:13));
        if(!mounted||generation!=_placeSearchGeneration)return;
-       if(response.statusCode!=200)return;
+       if(response.statusCode!=200){
+         setState(()=>placeSearchFailure='Online search temporarily unavailable. Local matches are shown when available.');
+         return;
+       }
        final data=jsonDecode(response.body);
        final local=_localSearchResults(query);
        final names=local.map((item)=>_normalizePlace(item['name'].toString())).toSet();
@@ -1253,7 +1337,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
        }
        setState(()=>suggestions=merged.take(9).toList());
      }catch(_){
-       if(mounted&&generation==_placeSearchGeneration)setState(()=>suggestions=_localSearchResults(query));
+       if(mounted&&generation==_placeSearchGeneration)setState((){
+         suggestions=_localSearchResults(query);
+         placeSearchFailure='Could not reach online search. Check your connection and try again.';
+       });
      }finally{
        if(mounted&&generation==_placeSearchGeneration)setState(()=>placeSearching=false);
      }
@@ -1278,41 +1365,83 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   _clearBusSelection();
 }
- Future<void> _fav(String id)async{final existed=favs.contains(id);unawaited(_analytics(existed?'favorite_removed':'favorite_added', {'bus_id':id}));final n=Set<String>.from(favs);n.contains(id)?n.remove(id):n.add(id);final p=await SharedPreferences.getInstance();await p.setStringList('favs',n.toList());if(mounted)setState(()=>favs=n);}
+ Future<void> _fav(String id) async {
+   if(_favSaving)return;
+   _favSaving=true;
+   final existed=favs.contains(id);
+   final previous=Set<String>.from(favs);
+   final next=Set<String>.from(favs);
+   if(existed){next.remove(id);}else{next.add(id);}
+   setState(()=>favs=next);
+   try{
+     final prefs=await SharedPreferences.getInstance();
+     if(!await prefs.setStringList('favs',next.toList()))throw StateError('Save failed');
+     unawaited(_analytics(existed?'favorite_removed':'favorite_added',{'bus_id':id}));
+     unawaited(_tactile());
+     _toast(existed?'Favourite removed':'Favourite saved',action:SnackBarAction(label:'Undo',onPressed:(){if(mounted && favs.contains(id)!=existed)unawaited(_fav(id));}));
+   }catch(_){
+     if(mounted)setState(()=>favs=previous);
+     _toast('Could not save favourites. Try again.');
+   }finally{_favSaving=false;}
+ }
  void _follow(dynamic b){final id=b['bus_id'].toString();unawaited(_analytics('bus_follow_toggled', {'bus_id':id, 'following':followed!=id}));setState(() { followed=followed==id?null:id; following=followed!=null; });_center(b,true);}
- void _trail(dynamic b){unawaited(_analytics('movement_trail_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Trail needs a few refreshes first.');return;}setState(()=>trail=List<LatLng>.from(p));map.fitCamera(CameraFit.coordinates(coordinates:trail,padding:const EdgeInsets.all(45)));}
- void _play(dynamic b){unawaited(_analytics('playback_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Playback needs a few recorded positions first.');return;}var i=0;Timer.periodic(const Duration(milliseconds:450),(t){if(!mounted||i>=p.length){t.cancel();return;}map.move(p[i++],16);});}
+ void _trail(dynamic b){unawaited(_analytics('movement_trail_opened', {'bus_id':b['bus_id'].toString()}));final p=history[b['bus_id'].toString()]??[];if(p.length<2){_info('Movement trail requires at least two recorded GPS fixes. Currently available: ${p.length}.');return;}setState(()=>trail=List<LatLng>.from(p));map.fitCamera(CameraFit.coordinates(coordinates:trail,padding:const EdgeInsets.all(45)));}
+ void _play(dynamic b){
+   final id=b['bus_id'].toString();
+   unawaited(_analytics('playback_opened',{'bus_id':id}));
+   final points=history[id]??[];
+   if(points.length<2){_info('Playback needs at least two GPS fixes. Currently available: ${points.length}.');return;}
+   _pausePlayback();
+   setState((){_playPoints=List<LatLng>.from(points);_playTimes=List<DateTime>.from(historyTimes[id]??[]);_playIndex=0;following=false;followed=null;});
+   map.move(_playPoints.first,16);
+   if(!MediaQuery.of(context).disableAnimations)_resumePlayback();
+ }
  void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=(b['likely_next_stop']??b['likely_towards']??'next stop').toString();final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
- void _share(dynamic b){unawaited(_analytics('bus_shared', {'bus_id': b['bus_id'].toString()}));Clipboard.setData(ClipboardData(text:'Noida Bus Tracker · Bus '+b['bus_id'].toString()));_info('Bus ID copied to clipboard.');}
+ Future<void> _share(dynamic b) async {
+   final id=b['bus_id'].toString();
+   final url=Uri.https('noidabus.netlify.app','/fleet.html',{'bus':id}).toString();
+   try {
+     await const MethodChannel('noidabus/fleet').invokeMethod<void>('share',url);
+     unawaited(_analytics('bus_shared',{'bus_id':id}));
+     _toast('Share sheet opened');
+   } catch (_) {
+     try{await Clipboard.setData(ClipboardData(text:url));_toast('Tracking link copied');}catch(_){_info('Could not share the tracking link. Open: $url');}
+   }
+ }
  void _report(dynamic b){
-  unawaited(_analytics('report_opened', {'bus_id':b['bus_id'].toString()}));
-  showModalBottomSheet<void> (
-    context: context,
-    showDragHandle: true,
-    builder: (c) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-            child: Text('Report ${b['bus_id']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Text('Your selected issue and bus ID will be sent to the project team.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
-          ),
-          ...['Not moving', 'Wrong location', 'Already passed', 'Crowded'].map((issue) => ListTile(
-            title: Text(issue),
-            leading: const Icon(Icons.flag_outlined),
-            onTap: () {
-              Navigator.pop(c);
-              unawaited(_submitBusReport(b, issue));
-            },
-          )),
-        ],
-      ),
-    ),
-  );
+   unawaited(_analytics('report_opened',{'bus_id':b['bus_id'].toString()}));
+   String? issue;
+   bool sending=false, sent=false, failed=false;
+   showDialog<void>(context:context,barrierDismissible:false,builder:(dialogContext)=>StatefulBuilder(builder:(context,update)=>PopScope(
+     canPop:!sending,
+     child:AlertDialog(
+       title:Text('Report ${b['bus_id']}'),
+       content:Column(mainAxisSize:MainAxisSize.min,children:[
+         if(sent)...[const Icon(Icons.check_circle_outline,size:44),const Text('Report submitted. Thank you for helping improve bus data.')]
+         else ...[
+           const Text('Choose the issue. Your selected issue and bus ID will be sent to the project team.'),
+           DropdownButton<String>(isExpanded:true,value:issue,hint:const Text('Select issue'),items:['Not moving','Wrong location','Already passed','Crowded'].map((value)=>DropdownMenuItem(value:value,child:Text(value))).toList(),onChanged:sending?null:(value)=>update(()=>issue=value)),
+           if(sending)const LinearProgressIndicator(),
+           if(sending)const Text('Sending report…'),
+           if(failed)const Text('Submission could not be confirmed. Check your connection before retrying; a previous attempt may have reached the server.')
+         ]
+       ]),
+       actions:[
+         TextButton(onPressed:sending?null:()=>Navigator.pop(dialogContext),child:Text(sent?'Done':'Cancel')),
+         if(!sent)FilledButton(onPressed:sending||issue==null?null:() async {
+           update((){sending=true;failed=false;});
+           try{
+             await _submitBusReport(b,issue!);
+             if(dialogContext.mounted)update((){sending=false;sent=true;});
+             unawaited(_tactile());
+           }catch(_){
+             if(dialogContext.mounted)update((){sending=false;failed=true;});
+             unawaited(_tactile(error:true));
+           }
+         },child:Text(sending?'Sending…':failed?'Retry':'Submit report'))
+       ]
+     )
+   )));
  }
 
  Future<void> _submitBusReport(dynamic bus, String issue) async {
@@ -1333,10 +1462,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
       throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Report submission failed');
     }
-    await _analytics('report_submitted', {'bus_id': bus['bus_id'].toString(), 'report_type': issue});
-    if (mounted) _info('Report submitted. Thanks for helping improve bus data.');
+    unawaited(_analytics('report_submitted', {'bus_id': bus['bus_id'].toString(), 'report_type': issue}));
   } catch (_) {
-    if (mounted) _info('The report could not be sent right now. Please try again when the backend is available.');
+    rethrow;
   }
  }
  void _info(String s){if(!mounted)return;showDialog(context:context,builder:(c)=>AlertDialog(title:const Text('Noida Bus Tracker'),content:Text(s),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('OK'))]));}
@@ -1358,11 +1486,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
-          if (favouriteBuses.isEmpty)
+          if (favs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('No favourite buses nearby.'),
+              child: Text('No saved favourite buses yet.'),
             ),
+          ...favs.where((id)=>!favouriteBuses.any((b)=>b['bus_id'].toString()==id)).map((id)=>ListTile(
+            leading:const Icon(Icons.bookmark_outline),title:Text(id),subtitle:const Text('Not in current search range · live position unavailable'),
+            trailing:IconButton(tooltip:'Remove favourite',icon:const Icon(Icons.delete_outline),onPressed:(){Navigator.pop(c);unawaited(_fav(id));})
+          )),
           ...favouriteBuses.map(
             (b) => ListTile(
               leading: const Icon(Icons.directions_bus_outlined),
@@ -1499,11 +1631,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 if (response.statusCode < 200 || response.statusCode >= 300 || data is! Map<String, dynamic> || data['success'] != true) {
                   throw Exception(data is Map<String, dynamic> ? data['detail']?.toString() : 'Feedback submission failed');
                 }
-                await _analytics('feedback_submitted', {'feedback_type': type, 'rating': rating});
+                unawaited(_analytics('feedback_submitted', {'feedback_type': type, 'rating': rating}));
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
-                if (mounted) _info('Feedback sent. Thank you for helping improve the tracker.');
+                if (mounted) {
+                  unawaited(_tactile());
+                  final reference=data['reference']?.toString();
+                  if(reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference)){
+                    _info('Feedback received. Your private reference: $reference\nTrack it in What’s New & Community.');
+                  }else{_toast('✓ Feedback sent. Reference tracking unavailable.');}
+                }
               } catch (_) {
-                setDialogState(() { sending = false; status = 'Could not send feedback. Try again later.'; });
+                if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
               }
             },
             child: Text(sending ? 'Sending…' : 'Send feedback'),
@@ -1522,6 +1660,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
   var areaEnabled = shareGpsArea;
+  var hapticsEnabled=interactionHaptics, soundEnabled=alertSound, vibrationEnabled=alertVibration;
 
   showModalBottomSheet<void>(
     context: context,
@@ -1557,9 +1696,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   subtitle: Text(currentDark ? 'On' : 'Off'),
                   trailing: Switch(
                     value: currentDark,
-                    onChanged: (value) {
-                      setSheetState(() => currentDark = value);
-                      widget.toggle();
+                    onChanged: (value) async {
+                      try{await widget.toggle();if(sheetContext.mounted)setSheetState(()=>currentDark=value);_toast('Theme preference saved');}
+                      catch(_){_toast('Could not save theme');}
                     },
                   ),
                 ),
@@ -1570,8 +1709,30 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     items: [for(final item in appPalettes.entries) DropdownMenuItem(value:item.key,
                       child: Row(mainAxisSize:MainAxisSize.min,children:[
                         Icon(Icons.circle,color:item.value,size:20),const SizedBox(width:12),Text(item.key)]))],
-                    onChanged:(value){if(value!=null){setSheetState(()=>palette=value);widget.choose(value);}},
+                    onChanged:(value) async {if(value!=null){try{await widget.choose(value);if(sheetContext.mounted)setSheetState(()=>palette=value);_toast('Colour palette saved');}catch(_){_toast('Could not save palette');}}},
                   )),
+                AnimatedContainer(duration:motionTime(context,250),margin:const EdgeInsets.symmetric(horizontal:20,vertical:6),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:(appPalettes[palette]??Theme.of(context).colorScheme.primary).withValues(alpha:.18),borderRadius:BorderRadius.circular(14),border:Border.all(color:appPalettes[palette]??Theme.of(context).colorScheme.primary)),child:Row(children:[Icon(Icons.directions_bus,color:appPalettes[palette]),const SizedBox(width:12),Expanded(child:Text('Preview · $palette'))])),
+                SwitchListTile(title:const Text('Interaction haptics'),subtitle:const Text('Optional tactile feedback for manual actions'),value:hapticsEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('interaction_haptics',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>interactionHaptics=value);
+                    if(sheetContext.mounted)setSheetState(()=>hapticsEnabled=value);
+                    _toast('Interaction feedback preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
+                SwitchListTile(title:const Text('Nearby alert sound'),value:soundEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_sound',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>alertSound=value);
+                    if(sheetContext.mounted)setSheetState(()=>soundEnabled=value);
+                    _toast('Alert sound preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
+                SwitchListTile(title:const Text('Nearby alert vibration'),value:vibrationEnabled,onChanged:(value) async {
+                  try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_vibration',value))throw StateError('Save failed');
+                    if(mounted)setState(()=>alertVibration=value);
+                    if(sheetContext.mounted)setSheetState(()=>vibrationEnabled=value);
+                    _toast('Alert vibration preference saved');
+                  }catch(_){_toast('Could not save preference');}
+                }),
                 SwitchListTile(
                   value: alertsEnabled,
                   secondary: const Icon(Icons.notifications_active_outlined),
@@ -1590,6 +1751,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       if (value && buses.isNotEmpty) _checkNearbyAlert(buses);
                     }
                   },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.new_releases_outlined),
+                  title: const Text("What's New & Community"),
+                  subtitle: const Text('Release notes and feedback updates'),
+                  onTap: () {Navigator.pop(sheetContext);_openWebsitePage('community.html');},
                 ),
                 ListTile(
                   leading: const Icon(Icons.feedback_outlined),
@@ -1720,7 +1887,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: RefreshIndicator.noSpinner(
+    body: RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -1741,6 +1908,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ]),
             const SizedBox(height: 14),
             _header(),
+            if(following && followed!=null) ListTile(leading:const Icon(Icons.gps_fixed),title:Text('Following $followed'),subtitle:Text(_find(followed!)==null?'Waiting for a visible GPS fix':'Map tracks incoming GPS fixes'),trailing:TextButton(onPressed:()=>setState((){following=false;followed=null;}),child:const Text('Stop'))),
+            if(_playPoints.isNotEmpty)_playbackControls(),
             if (error != null) _error(),
             if (loading && buses.isEmpty)
               const Padding(padding: EdgeInsets.all(20), child: Center(child: TransitLoader(label: 'Finding live electric buses…'))),
@@ -1891,7 +2060,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')), if(!placeSearching && placeSearchFailure!=null) ListTile(title:Text(placeSearchFailure!),trailing:TextButton(onPressed:()=>_search(search.text),child:const Text('Retry'))), if(!placeSearching && placeSearchFailure==null && suggestions.isEmpty && _normalizePlace(search.text).length>=2) const ListTile(title:Text('No matching places'),subtitle:Text('Try a nearby sector, mapped bus stop or a different spelling.')) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
@@ -2118,7 +2287,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Adaptive refresh';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(onPressed:loading?null:_load,icon:const Icon(Icons.refresh))]);}
+ Widget _header(){final t=refreshed==null?'Waiting for a location':'Updated '+refreshed!.hour.toString().padLeft(2,'0')+':'+refreshed!.minute.toString().padLeft(2,'0')+' · Adaptive refresh';return Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Nearby electric buses',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800)),Text(t,style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)))])),IconButton(tooltip:'Refresh bus GPS',onPressed:loading?null:_load,icon:_manualRefresh?const SizedBox(width:20,height:20,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.refresh))]);}
  Widget _card(dynamic b){
   final id=b['bus_id'].toString();
   final speed=double.tryParse(b['speed'].toString());

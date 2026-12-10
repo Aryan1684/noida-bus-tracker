@@ -43,6 +43,10 @@
     <div class="history-chart-grid"><article class="chart-card"><h3>Admitted &amp; rejected requests</h3><div class="chart-legend"><span class="legend-admitted">Admitted</span><span class="legend-rejected">Rejected</span></div><div id="requestHistoryChart"></div></article><article class="chart-card"><h3>Cache efficiency</h3><div class="chart-legend"><span class="legend-cache">Hit rate (%)</span></div><div id="cacheHistoryChart"></div></article><article class="chart-card"><h3>Requests by API category</h3><div id="groupHistoryChart" class="table"></div></article><article class="chart-card"><h3>Server process starts</h3><p id="lastRestart">—</p><div id="restartHistory" class="restart-history"></div></article></div>
     <details><summary>View exact historical values</summary><div class="history-scroll" role="region" aria-label="Saved traffic values" tabindex="0"><table class="daily-users-table"><thead><tr><th>Period (IST)</th><th>Admitted</th><th>Rejected</th><th>Hits</th><th>Misses</th></tr></thead><tbody id="historyTable"></tbody></table></div></details>
   </section>
+  <section class="panel" aria-labelledby="feedbackStatusHeading">
+    <h2 id="feedbackStatusHeading">Community feedback status</h2><p>Use the reference from the feedback email. Only update status after an actual review or release decision.</p>
+    <form id="feedbackStatusForm"><label>Reference <input id="feedbackRef" required pattern="[a-f0-9]{32}" maxlength="32" autocomplete="off"></label><label>Status <select id="feedbackStage"><option value="received">Received</option><option value="under_review">Under review</option><option value="planned">Improvement planned</option><option value="released">Released</option></select></label><button type="submit">Save status</button></form><p id="feedbackStatusResult" role="status"></p>
+  </section>
   <section class="panel" aria-labelledby="androidPolicyHeading">
     <h2 id="androidPolicyHeading">Android update notices</h2>
     <p>APK publication does not send a notification. Optional announcements and mandatory update rules are independent. Both require a synchronized website APK before changing.</p>
@@ -311,6 +315,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=33"></script>
+<script src="admin.js?v=35"></script>
 </body>
 </html>

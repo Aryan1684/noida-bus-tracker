@@ -446,7 +446,9 @@ async function trainForecastModelNow() {
     const note = document.getElementById("forecastTrainingStatus");
     button.disabled = true;
     button.textContent = "Training…";
-    note.textContent = "Building training samples and validating against the motion baseline…";
+    note.textContent = "Starting training request…";
+    let reading=false, trainingActive=true;
+    const progressTimer=setInterval(async()=>{if(reading)return;reading=true;try{const data=await request("/api/admin/forecast-model/progress");if(trainingActive&&data.running)note.textContent="Training: "+data.phase.replaceAll("_"," ")+" (current server process)";}catch(_){}finally{reading=false;}},2500);
     try {
         const response = await fetch(API + "/api/admin/forecast-model/train", {
             method: "POST",
@@ -461,6 +463,7 @@ async function trainForecastModelNow() {
         note.textContent = error.message;
         button.disabled = false;
     } finally {
+        trainingActive=false;clearInterval(progressTimer);
         button.textContent = "Train / retrain model";
     }
 }
@@ -604,16 +607,22 @@ async function load() {
     let audienceRendered = false;
     refreshButton.disabled = true;
     refreshButton.textContent = "Loading…";
+    let syncSummary=document.getElementById('ux-admin-sync');
+    if(!syncSummary){syncSummary=document.createElement('p');syncSummary.id='ux-admin-sync';syncSummary.setAttribute('role','status');refreshButton.insertAdjacentElement('afterend',syncSummary);}
+    const names=['Usage','Fleet','Mobile','Model','Ingestion'], states=names.map(()=> 'loading');
+    const paintSync=()=>{syncSummary.textContent=names.map((n,i)=>n+': '+states[i]).join(' · ');};
+    paintSync();
+    const observe=(promise,i)=>promise.then(value=>{states[i]='synced '+new Date().toLocaleTimeString();paintSync();return value;},error=>{states[i]='unavailable';paintSync();throw error;});
 
     (async () => {
         try {
             const days = document.getElementById("days").value;
             const results = await Promise.allSettled([
-                request("/api/admin/analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/fleet"),
-                request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),
-                request("/api/admin/forecast-model"),
-                request("/api/admin/ingestion")
+                observe(request("/api/admin/analytics?period=" + encodeURIComponent(days)),0),
+                observe(request("/api/admin/fleet"),1),
+                observe(request("/api/admin/mobile-analytics?period=" + encodeURIComponent(days)),2),
+                observe(request("/api/admin/forecast-model"),3),
+                observe(request("/api/admin/ingestion"),4)
             ]);
 
             if (results[0].status === "rejected") throw results[0].reason;
@@ -779,6 +788,7 @@ async function sendAndroidNotice(clear) {
     const status = document.getElementById("androidNoticeStatus");
     const version = clear ? null : currentAndroidPolicy?.website_version;
     if (!clear && (!version || !currentAndroidPolicy?.release_ready)) return;
+    if (!clear && !window.confirm("Preview optional announcement for v"+version+":\n\n"+(document.getElementById("androidNoticeMessage").value.trim()||"(Default notice)")+"\n\nPublish this announcement?")) return;
     const buttons = [document.getElementById("androidSendNotice"),document.getElementById("androidClearNotice")];
     buttons.forEach(b=>b.disabled=true);
     try {
@@ -1056,3 +1066,9 @@ function renderIngestion(data) {
     const reasons = Object.entries(data.reject_reasons || {}).map(([name, count]) => ({ name, count }));
     tableRows("ingestRejectReasons", reasons, "name");
 }
+
+const feedbackForm=document.getElementById("feedbackStatusForm");
+if(feedbackForm)feedbackForm.onsubmit=async event=>{
+ event.preventDefault();const button=feedbackForm.querySelector("button"), status=document.getElementById("feedbackStatusResult");button.disabled=true;status.textContent="Saving feedback status…";
+ try{const response=await fetch(API+"/api/admin/feedback-status",{method:"POST",headers:{...auth(),"Content-Type":"application/json"},body:JSON.stringify({reference:document.getElementById("feedbackRef").value.trim(),status:document.getElementById("feedbackStage").value})});const data=await response.json();if(!response.ok)throw Error(typeof data.detail==="string"?data.detail:"Unable to save");status.textContent="Saved: "+data.status.replaceAll("_"," ");}catch(error){status.textContent=error.message||"Unable to save";}finally{button.disabled=false;}
+};

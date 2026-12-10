@@ -166,6 +166,9 @@ function accept(fix) {
         return;
     }
     e.fix = fix;
+    if (previous.time != null && fix.time != null && fix.time > previous.time && visualState(e) !== "Last known" && e.el && !reduced.matches && !document.hidden) {
+        e.el.animate?.([{filter:"brightness(1)"},{filter:"brightness(1.5)"},{filter:"brightness(1)"}],{duration:450});
+    }
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
@@ -311,7 +314,8 @@ function renderResults() {
 }
 function layers() {
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
-    view?.layers(toggles, route?.aliasOf || route?.id || null);
+    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? routeFor(fleet.get(selection.id).fix) : null;
+    view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null);
     for (const e of fleet.values()) styleVehicle(e);
 }
 function clearSelection() {
@@ -532,24 +536,46 @@ function fitOnFirstLoad() {
     initialFitPending = false;
     if (!selection && !sharedBus && !query.has("lat")) fitFleet();
 }
+let locating = false;
 function locate() {
+    if (locating) return;
     if (!navigator.geolocation) {
         notice("Location is unavailable on this device.");
         return;
     }
-    navigator.geolocation.getCurrentPosition(
-        (pos) => {
-            const point = [pos.coords.longitude, pos.coords.latitude];
-            following = false;
-            locationPin?.remove();
-            locationPin = view.marker(node("span", "user-pin"), point);
-            view.focus(point, 15);
-            notice("Showing your location.");
-            window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(pos.coords.latitude, pos.coords.longitude), 0);
-        },
-        () => notice("Location unavailable. Search for a stop instead."),
-        { timeout: 10000 },
-    );
+    const button = $("mapLocateBtn");
+    locating = true;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    notice("Finding your location…");
+    clearTimeout(noticeTimer);
+    const finish = () => {
+        locating = false;
+        button.disabled = false;
+        button.removeAttribute("aria-busy");
+    };
+    try {
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                finish();
+                const point = [pos.coords.longitude, pos.coords.latitude];
+                following = false;
+                locationPin?.remove();
+                locationPin = view.marker(node("span", "user-pin"), point);
+                view.focus(point, 15);
+                notice("Showing your location · accuracy approximately " + Math.round(pos.coords.accuracy) + " m.");
+                window.setTimeout(() => window.noidaBusAnalytics?.shareDemandFromFix(pos.coords.latitude, pos.coords.longitude), 0);
+            },
+            (error) => {
+                finish();
+                notice(error.code === 1 ? "Location permission denied. Enable it or search for a stop." : "Location unavailable. Try again or search for a stop.");
+            },
+            { timeout: 10000 },
+        );
+    } catch (_) {
+        finish();
+        notice("Location unavailable. Search for a stop instead.");
+    }
 }
 function pruneExpiredFleet() {
     let changed = false;
@@ -597,7 +623,15 @@ async function init() {
     $("query").oninput = () => {
         clearSelection();
     };
-    $("refreshBtn").onclick = refresh;
+    $("refreshBtn").onclick = async () => {
+        if (pending) return;
+        if (fleetPolling.remaining()) { notice("Refresh is temporarily limited. The tracker will retry automatically."); return; }
+        notice("Refreshing fleet GPS…");
+        const previousRead = lastRead;
+        await refresh();
+        if (lastRead !== previousRead && feedState === "online") notice("Fleet GPS refreshed · " + fleet.size + " buses.");
+        else if (feedState === "offline") notice("Refresh failed. Showing available last known positions.");
+    };
     $("layersButton").onclick = () => {
         const hidden = !$("layers").hidden;
         $("layers").hidden = hidden;

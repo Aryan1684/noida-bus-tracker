@@ -8,6 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
+from services import feedback_receipts
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -29,7 +30,7 @@ from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model
+from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
@@ -294,7 +295,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/android-version",
+        "/api/maintenance", "/api/health", "/api/livez", "/api/feedback", "/api/feedback-status", "/api/android-version",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings()
@@ -779,14 +780,62 @@ def admin_health(x_admin_token: str | None = Header(default=None)):
 
 @app.post("/api/feedback")
 def submit_feedback(payload: FeedbackSubmission):
-    return submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
+    reference = feedback_receipts.new_reference()
+    result = submit_web3forms(WEB3FORMS_FEEDBACK_KEY, {
         "subject": "Noida Bus Tracker - Feedback",
+        "reference": reference,
         "from_name": "Noida Bus Tracker",
         "rating": payload.rating,
         "feedback_type": payload.feedback_type,
         "message": payload.message,
         "time": payload.time or ""
     })
+    # A tracking database failure must not misrepresent confirmed email delivery.
+    try:
+        if feedback_receipts.save_received(reference):
+            result["reference"] = reference
+    except Exception as error:
+        print("Feedback receipt storage unavailable: " + type(error).__name__, flush=True)
+    return result
+
+
+def _feedback_reference(reference):
+    if not re.fullmatch(r"[a-f0-9]{32}", reference):
+        raise HTTPException(status_code=404, detail="Reference not found")
+    return reference
+
+
+@app.get("/api/feedback-status")
+def feedback_status(reference: str = Query(max_length=32)):
+    _feedback_reference(reference)
+    try:
+        result = feedback_receipts.get_receipt(reference)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Feedback tracking temporarily unavailable")
+    if result is None:
+        raise HTTPException(status_code=404, detail="Reference not found")
+    return JSONResponse(result, headers={"Cache-Control":"no-store"})
+
+
+class FeedbackStatusUpdate(BaseModel):
+    reference: str = Field(max_length=32)
+    status: str = Field(max_length=24)
+
+
+@app.post("/api/admin/feedback-status")
+def admin_feedback_status(payload: FeedbackStatusUpdate, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    _feedback_reference(payload.reference)
+    if payload.status not in feedback_receipts.STATUSES:
+        raise HTTPException(status_code=422, detail="Invalid status")
+    try:
+        result = feedback_receipts.update_receipt(payload.reference, payload.status)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Feedback tracking temporarily unavailable")
+    if result is None:
+        raise HTTPException(status_code=404, detail="Reference not found")
+    return result
 
 
 @app.post("/api/report")
@@ -1012,6 +1061,13 @@ def admin_forecast_model(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return forecast_model_status()
+
+
+@app.get("/api/admin/forecast-model/progress")
+def admin_training_progress(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return training_progress()
 
 
 @app.post("/api/admin/forecast-model/train")

@@ -18,8 +18,14 @@
         if(button){
             button.onclick=function(){
                 dark=!dark;
-                localStorage.setItem(key,dark?"dark":"light");
+                try {localStorage.setItem(key,dark?"dark":"light");} catch (_) {}
+                if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+                    document.body.classList.add("ux-theme-changing");
+                    clearTimeout(window.noidaThemeTimer);
+                    window.noidaThemeTimer=setTimeout(()=>document.body.classList.remove("ux-theme-changing"),280);
+                }
                 apply();
+                button.setAttribute("aria-pressed",String(dark));
             };
         }
 

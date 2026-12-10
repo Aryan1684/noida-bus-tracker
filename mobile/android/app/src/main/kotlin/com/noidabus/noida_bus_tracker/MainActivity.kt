@@ -13,6 +13,22 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "open") {
                     startActivityForResult(Intent(this, FleetActivity::class.java), 7301)
                     result.success(null)
+                } else if (call.method == "share") {
+                    val url = call.arguments as? String
+                    if (url == null || !url.startsWith("https://noidabus.netlify.app/fleet.html?")) {
+                        result.error("INVALID_URL", "Invalid tracking URL", null)
+                    } else {
+                        try {
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, url)
+                            }
+                            startActivity(Intent.createChooser(intent, "Share bus tracking link"))
+                            result.success(null)
+                        } catch (e: Exception) {
+                            result.error("SHARE_FAILED", "Unable to open share sheet", null)
+                        }
+                    }
                 } else if (call.method == "closeFleet") {
                     finishActivity(7301)
                     result.success(null)

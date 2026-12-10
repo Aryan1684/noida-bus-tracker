@@ -1,5 +1,22 @@
 let map;
 let locationMarker;
+let gpsAccuracyCircle = null, searchCoverageCircle = null;
+const uxReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function updateCoverage(location, radius) {
+    if (!map || !location || !Number.isFinite(Number(radius))) return;
+    const center = [location.lat, location.lon];
+    if (!searchCoverageCircle) searchCoverageCircle = L.circle(center, {radius:Number(radius)*1000,color:'#0f766e',weight:1,fillOpacity:.045,interactive:false}).addTo(map);
+    else {searchCoverageCircle.setLatLng(center);searchCoverageCircle.setRadius(Number(radius)*1000);}
+    if (!uxReducedMotion()) searchCoverageCircle.getElement?.()?.animate?.([{opacity:.35},{opacity:1}],{duration:350});
+}
+function uxNotice(message, undo) {
+    document.getElementById('tracker-action-notice')?.remove();
+    const region=document.createElement('div');region.id='tracker-action-notice';region.className='tracker-action-notice';
+    const label=document.createElement('span');label.setAttribute('role','status');label.textContent=message;region.append(label);
+    if(undo){const b=document.createElement('button');b.type='button';b.textContent='Undo';b.onclick=()=>{region.remove();undo();};region.append(b);}
+    const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='Dismiss';dismiss.onclick=()=>region.remove();region.append(dismiss);document.body.append(region);
+    setTimeout(()=>region.remove(),undo?9000:3500);
+}
 let userLocation = null;
 let confirmedLocation = null;
 let busMarkers = [];
@@ -47,7 +64,9 @@ function getBusFreshness(bus) {
     const ageLabel = hasAge
         ? ageSeconds < 60
             ? "Updated " + Math.round(ageSeconds) + "s ago"
-            : "Updated " + Math.round(ageSeconds / 60) + "m ago"
+            : ageSeconds < 3600 ? "Updated " + Math.floor(ageSeconds / 60) + "m ago"
+            : ageSeconds < 86400 ? "Updated " + Math.floor(ageSeconds / 3600) + "h ago"
+            : "Updated " + Math.floor(ageSeconds / 86400) + "d ago"
         : "GPS timestamp unavailable";
     const sourceLabel = stale
         ? "Last known location"
@@ -238,10 +257,11 @@ document.addEventListener(
             selectedShareBtn.addEventListener("click", () => {
                 const bus = currentBuses.find(item => String(item.bus_id) === String(selectedBusId));
                 if (bus && typeof navigator.share === "function") {
-                    navigator.share({title:"Noida Bus " + bus.bus_id,text:"Track this Noida Electric Bus",url:location.origin + location.pathname + "?bus=" + encodeURIComponent(bus.bus_id)}).catch(() => {});
+                    const url=location.origin+"/fleet.html?bus="+encodeURIComponent(bus.bus_id);
+                    navigator.share({title:"Noida Bus " + bus.bus_id,text:"Track this Noida Electric Bus",url}).catch(error=>{if(error?.name!=="AbortError")uxNotice("Sharing failed. Copy the tracking link: "+url);});
                 } else if (bus && navigator.clipboard) {
-                    const url = location.origin + location.pathname + "?bus=" + encodeURIComponent(bus.bus_id);
-                    navigator.clipboard.writeText(url).then(() => updateLocationMessage("Live bus link copied."));
+                    const url = location.origin + "/fleet.html?bus=" + encodeURIComponent(bus.bus_id);
+                    navigator.clipboard.writeText(url).then(() => updateLocationMessage("Live bus link copied.")).catch(()=>uxNotice("Could not copy. Tracking link: "+url));
                 }
             });
         }
@@ -435,6 +455,10 @@ function getUserLocation(buttonId = "locationBtn") {
             const lon = position.coords.longitude;
 
             setLocationMarker(lat, lon);
+            if (Number.isFinite(position.coords.accuracy) && position.coords.accuracy > 0) {
+                gpsAccuracyCircle = L.circle([lat,lon],{radius:position.coords.accuracy,color:'#1769d2',weight:1,fillOpacity:.12,interactive:false}).addTo(map);
+                uxNotice('Location found · accuracy approximately '+Math.round(position.coords.accuracy)+' m');
+            }
             confirmedLocation = { lat, lon };
             selectedBusId = null;
 
@@ -511,6 +535,8 @@ function setLocationMarker(
     latitude,
     longitude
 ) {
+    if (gpsAccuracyCircle) {gpsAccuracyCircle.remove();gpsAccuracyCircle=null;}
+    if (searchCoverageCircle) {searchCoverageCircle.remove();searchCoverageCircle=null;}
     userLocation = {
         lat: latitude,
         lon: longitude
@@ -571,6 +597,8 @@ function setLocationMarker(
                 const position =
                     event.target.getLatLng();
 
+                if (gpsAccuracyCircle) {gpsAccuracyCircle.remove();gpsAccuracyCircle=null;}
+                uxNotice('Pin moved. Updating nearby buses…');
                 userLocation = {
                     lat: position.lat,
                     lon: position.lng
@@ -641,9 +669,11 @@ async function refreshBuses() {
         return;
     }
 
-    await loadNearbyBuses(
-        confirmedLocation
-    );
+    const previousSuccess = lastNearbySuccess;
+    await loadNearbyBuses(confirmedLocation);
+    if (lastNearbySuccess && lastNearbySuccess !== previousSuccess && !lastNearbyFailure) {
+        updateLocationMessage("GPS refreshed · " + currentBuses.length + " nearby buses.");
+    }
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
@@ -684,6 +714,7 @@ async function loadNearbyBuses(
         document.getElementById(
             "radiusSelect"
         ).value;
+    if(!automaticRefresh || !searchCoverageCircle) updateCoverage(location,radius);
 
     const refreshButton =
         document.getElementById(
@@ -694,6 +725,7 @@ async function loadNearbyBuses(
         refreshButton.disabled = true;
         if (!currentBuses.length) {
             showLoadingState();
+            document.querySelector('#loadingState p').textContent = 'Requesting the latest GPS positions…';
         } else {
             updateLocationMessage("Refreshing GPS data… current verified positions remain visible.");
             document.querySelector(".results-section")?.classList.add("is-refreshing");
@@ -732,6 +764,7 @@ async function loadNearbyBuses(
             nearbyPolling.observe(response);
         } catch (nearbyError) {
             if (!NoidaTrafficPolling.shouldFallback(nearbyError)) throw nearbyError;
+            if (!automaticRefresh) document.querySelector('#loadingState p').textContent = 'Nearby feed unavailable. Checking the alternate GPS feed…';
             console.error("Nearby API failed; falling back to all-buses API:", nearbyError);
             const fallbackResponse = await fetchWithTimeout(
                 API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
@@ -773,6 +806,7 @@ async function loadNearbyBuses(
             data.count = data.buses.length;
             console.warn("Using client-side nearby filtering fallback.", {total: data.total_buses, nearby: data.count});
         }
+        if (!automaticRefresh) document.querySelector('#loadingState p').textContent = 'Checking returned GPS fixes and matching nearby electric buses…';
         const { eligibleBus } = await import("./fleet-motion.mjs");
         data.buses = (data.buses || []).filter(bus => eligibleBus(bus) && NoidaTrafficPolling.busVisible(bus));
         data.count = data.buses.length;
@@ -1007,6 +1041,12 @@ function updateOrCreateBusMarker(bus) {
 
     const markerNode = document.getElementById("marker-" + bus.bus_id);
     if (markerNode) {
+        const fixTime = Number(bus.gps_fix_time);
+        if (bus.gps_fix_time != null && Number.isFinite(fixTime) && Number.isFinite(existing.uxFixTime) && fixTime > existing.uxFixTime && !getBusFreshness(bus).stale && !uxReducedMotion()) {
+            markerNode.animate?.([{filter:'brightness(1)'},{filter:'brightness(1.5)'},{filter:'brightness(1)'}],{duration:450});
+        }
+        if (bus.gps_fix_time != null && Number.isFinite(fixTime)) existing.uxFixTime=fixTime;
+        markerNode.classList.toggle('ux-stale',getBusFreshness(bus).stale);
         markerNode.classList.remove("confidence-high", "confidence-medium", "confidence-low");
         markerNode.classList.add("confidence-" + String(bus.position_confidence || "medium").toLowerCase());
     }
@@ -1041,6 +1081,8 @@ function createBusMarker(bus) {
     });
 
     marker.busId = bus.bus_id;
+    if (bus.gps_fix_time != null && Number.isFinite(Number(bus.gps_fix_time))) marker.uxFixTime=Number(bus.gps_fix_time);
+    document.getElementById('marker-'+bus.bus_id)?.classList.toggle('ux-stale',getBusFreshness(bus).stale);
     busMarkers.push(marker);
 }
 
@@ -1231,13 +1273,14 @@ function selectBus(busId) {
     if (bus && map) {
         const position = getBusDisplayPosition(bus);
         if (Number.isFinite(position.latitude) && Number.isFinite(position.longitude)) {
-            map.panTo([position.latitude, position.longitude], {animate:true,duration:.3});
+            map.panTo([position.latitude, position.longitude], {animate:!uxReducedMotion(),duration:.3});
         }
     }
     highlightSelectedRoute(bus);
 
     if (selectedCard) {
-        selectedCard.scrollIntoView({behavior:"smooth",block:"nearest"});
+        selectedCard.scrollIntoView({behavior:uxReducedMotion()?"auto":"smooth",block:"nearest"});
+        if(!uxReducedMotion()) selectedCard.animate?.([{opacity:.65},{opacity:1}],{duration:220});
     }
 }
 
@@ -1442,9 +1485,13 @@ function toggleFavoriteBus(busId) {
     const added = !favoriteBusIds.has(id);
     if (added) favoriteBusIds.add(id);
     else favoriteBusIds.delete(id);
-    localStorage.setItem("noidaBusFavorites", JSON.stringify([...favoriteBusIds]));
-    updateLocationMessage(added ? "Saved " + id + " to favourites." : "Removed " + id + " from favourites.");
+    try {localStorage.setItem("noidaBusFavorites", JSON.stringify([...favoriteBusIds]));}
+    catch (_) {if(added)favoriteBusIds.delete(id);else favoriteBusIds.add(id);uxNotice("Could not save favourites. Try again.");return;}
+    const message=added ? "Saved " + id + " to favourites." : "Removed " + id + " from favourites.";
+    updateLocationMessage(message);
     displayBuses(currentBuses);
+    uxNotice(message,()=>{if(favoriteBusIds.has(id)===added)toggleFavoriteBus(id);});
+    if(!uxReducedMotion())document.getElementById('bus-card-'+id)?.animate?.([{opacity:.65},{opacity:1}],{duration:250});
 }
 
 function toggleFollowBus(busId) {
@@ -1474,6 +1521,10 @@ function toggleFollowBus(busId) {
         panelFollow.textContent = active ? "Following" : "Follow bus";
         panelFollow.setAttribute("aria-pressed", active ? "true" : "false");
     }
+    let followStatus=document.getElementById('ux-follow-status');
+    if(!followStatus){followStatus=document.createElement('div');followStatus.id='ux-follow-status';followStatus.className='ux-follow-status';document.getElementById('busList').before(followStatus);}
+    followStatus.replaceChildren();followStatus.hidden=!followedBusId;
+    if(followedBusId){const label=document.createElement('span');label.textContent='Following '+followedBusId+' · waiting for incoming GPS fixes';label.setAttribute('role','status');const stop=document.createElement('button');stop.type='button';stop.textContent='Stop following';stop.onclick=()=>toggleFollowBus(followedBusId);followStatus.append(label,stop);}
     return followedBusId;
 }
 window.toggleFollowBus = toggleFollowBus;
@@ -1493,6 +1544,7 @@ function highlightSelectedRoute(bus) {
         route.paths.map(path=>path.map(([lon,lat])=>[lat,lon])),
         {color:route.color || selectedRouteColor(route.id),weight:route.id==="R1"?6:3.5,opacity:.9,lineCap:"round",lineJoin:"round",interactive:false}
     ))).addTo(map);
+    if(!uxReducedMotion())selectedRouteLayer.eachLayer(layer=>layer.getElement?.()?.animate?.([{opacity:.25},{opacity:1}],{duration:350}));
 }
 
 function clearBusMarkers() {
@@ -1554,6 +1606,12 @@ function showEmptyState() {
 
     const resultsSection = document.querySelector(".results-section");
     if (resultsSection) resultsSection.classList.add("is-empty");
+    const radiusSelect=document.getElementById('radiusSelect'), empty=document.getElementById('emptyState');
+    let expand=empty.querySelector('[data-ux-expand]');
+    if(!expand){expand=document.createElement('button');expand.type='button';expand.className='small-button';expand.dataset.uxExpand='true';empty.append(expand);}
+    const next=[...radiusSelect.options].find(o=>Number(o.value)>Number(radiusSelect.value));
+    expand.hidden=!next||!confirmedLocation;
+    if(next){expand.textContent='Expand to '+next.value+' km';expand.onclick=()=>{radiusSelect.value=next.value;radiusSelect.dispatchEvent(new Event('change'));};}
 
     document
         .getElementById(
@@ -1745,6 +1803,7 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
         empty.setAttribute("aria-live", "polite");
         empty.textContent = emptyMessage;
         suggestions.appendChild(empty);
+        if(!searching && /unavailable|timed out|busy/i.test(emptyMessage)){const retry=document.createElement('button');retry.type='button';retry.className='small-button';retry.textContent='Retry search';retry.onclick=()=>searchPlaces(input.value);suggestions.append(retry);}
         return;
     }
 
@@ -1754,8 +1813,11 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
         item.className = "search-result";
 
         const label = result.name || "Unnamed place";
+        const primary=label.split(",")[0], query=input.value.trim();
+        const matchAt=primary.toLowerCase().indexOf(query.toLowerCase());
+        const formatted=query && matchAt>=0 ? escapeHtml(primary.slice(0,matchAt))+"<mark>"+escapeHtml(primary.slice(matchAt,matchAt+query.length))+"</mark>"+escapeHtml(primary.slice(matchAt+query.length)) : escapeHtml(primary);
         item.innerHTML =
-            "<strong>" + escapeHtml(label.split(",")[0]) + "</strong>" +
+            "<strong>" + formatted + "</strong>" +
             "<span>" + escapeHtml(result.subtitle || (label.includes(",")?label.slice(label.indexOf(",")+1).trim():"Local place")) + "</span>";
 
         item.addEventListener("click", () => {
@@ -1796,6 +1858,9 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
         suggestions.appendChild(item);
     });
 
+    if (!searching && /unavailable|timed out|busy/i.test(emptyMessage)) {
+        const retry=document.createElement('button');retry.type='button';retry.className='small-button';retry.textContent='Retry online search';retry.onclick=()=>searchPlaces(input.value);suggestions.append(retry);
+    }
     if (searching) {
         const loading = document.createElement("div");
         loading.className = "search-empty search-loading";
@@ -1864,7 +1929,7 @@ async function searchPlaces(query) {
             merged,
             input,
             suggestions,
-            backendFailed && !merged.length
+            backendFailed
                 ? "Online place search is busy. Try again or use the map pin."
                 : "No matching place found. Try a sector, metro station, or nearby landmark.",
             false

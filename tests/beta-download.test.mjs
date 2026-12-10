@@ -59,3 +59,9 @@ test("download clicks are tracked once without cancelling the direct link",async
   assert.equal(c.events.length,1);
   assert.match(c.links[0].href,/v=2\.1\.8/);
 });
+
+test("acknowledgement DOM errors never block click tracking or direct URL",async()=>{
+  const c=setup();await settle();const link={getAttribute:()=>null,closest:()=>null,parentElement:{querySelector(){throw Error("DOM unavailable");}}};
+  assert.doesNotThrow(()=>c.click({target:{closest:()=>link},defaultPrevented:false}));
+  assert.equal(c.events.length,1);assert.match(c.links[0].href,/v=2\.1\.8/);
+});

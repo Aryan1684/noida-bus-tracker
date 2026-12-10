@@ -10,7 +10,8 @@ double _phase(double t, double start, double end, [Curve curve = Curves.easeOutC
 
 class DepartureIntro extends StatefulWidget {
   final Widget child;
-  const DepartureIntro({super.key, required this.child});
+  final bool ready;
+  const DepartureIntro({super.key, required this.child, this.ready=true});
   @override
   State<DepartureIntro> createState() => _DepartureIntroState();
 }
@@ -42,7 +43,8 @@ class _DepartureIntroState extends State<DepartureIntro> with SingleTickerProvid
     builder: (context, home) {
       final t = clock.value;
       return Stack(fit: StackFit.expand, children: [
-        if (t >= .77) KeyedSubtree(key: const ValueKey('tracker'), child: home!),
+        if (t >= .77 && widget.ready) KeyedSubtree(key: const ValueKey('tracker'), child: home!),
+        if(t>=1 && !widget.ready) const ColoredBox(color:_navy,child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[CircularProgressIndicator(color:_mint),SizedBox(height:16),Text('Restoring preferences…',style:TextStyle(color:_cream,decoration:TextDecoration.none,fontSize:16))]))),
         if (t < 1) ClipPath(
           clipper: _DepartureWipe(_phase(t, .80, 1, Curves.easeInOutCubic)),
           child: ColoredBox(color: _navy, child: Stack(fit: StackFit.expand, children: [

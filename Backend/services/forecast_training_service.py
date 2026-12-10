@@ -40,6 +40,10 @@ _model_cache = None
 _model_cache_checked_at = 0.0
 _model_cache_lock = threading.Lock()
 _training_lock = threading.Lock()
+_training_phase = "idle"
+
+def training_progress():
+    return {"phase": _training_phase, "running": _training_lock.locked(), "scope": "current_process"}
 
 
 _schema_lock = threading.Lock()
@@ -518,10 +522,12 @@ def _write_attempt(status, sample_count, training_count=0, validation_count=0, m
 
 
 def train_forecast_model(force=False):
+    global _training_phase
     if not _training_lock.acquire(blocking=False):
         return {"status": "training_in_progress", "active": False}
 
     try:
+        _training_phase = "checking_artifact"
         artifact = _read_artifact()
         now = time.time()
         if not force and artifact:
@@ -554,8 +560,10 @@ def train_forecast_model(force=False):
                 if now - trained_at < RETRAIN_INTERVAL_SECONDS:
                     return {"status": "skipped_recently_trained", "active": True, "trained_at": trained_at}
 
+        _training_phase = "loading_history"
         histories = _load_training_histories()
         span = max((points[-1]["time"] - points[0]["time"] for points in histories.values() if len(points) > 1), default=0.0)
+        _training_phase = "building_samples"
         samples = build_training_samples(histories)
 
         if len(samples) < MIN_SAMPLES or span < MIN_HISTORY_SPAN_SECONDS:
@@ -594,11 +602,13 @@ def train_forecast_model(force=False):
             random_state=42,
             n_jobs=1,
         )
+        _training_phase = "training_model"
         model.fit(
             [sample["features"] for sample in training_samples],
             [sample["target"] for sample in training_samples],
         )
 
+        _training_phase = "validating_model"
         predictions = model.predict([sample["features"] for sample in validation_samples])
         model_error = _mean_error_m(predictions, validation_samples, "target")
         baseline_error = _mean_error_m(
@@ -637,6 +647,7 @@ def train_forecast_model(force=False):
             "model_mae_km": model_mae_km,
             "baseline_mae_km": baseline_mae_km,
         }
+        _training_phase = "saving_model"
         buffer = io.BytesIO()
         pickle.dump(bundle, buffer, protocol=pickle.HIGHEST_PROTOCOL)
         payload = buffer.getvalue()
@@ -670,6 +681,7 @@ def train_forecast_model(force=False):
             pass
         return {"status": "training_error", "active": False, "error": type(error).__name__}
     finally:
+        _training_phase = "idle"
         _training_lock.release()
 
 
