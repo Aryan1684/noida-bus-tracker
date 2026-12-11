@@ -6,3 +6,4 @@ scikit-learn==1.6.1
 psycopg[binary]==3.2.6
 dnspython==2.7.0
 email-validator==2.2.0
+qrcode==8.2
