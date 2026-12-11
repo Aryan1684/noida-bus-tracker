@@ -14,7 +14,7 @@ function add(parent,el){parent.append(el);decor.push(el);return el;}
 function make(tag,cls){const el=doc.createElement(tag);el.className=cls;return el;}
 function change(el,html){if(!el)return;const old=el.innerHTML;restore.push(()=>el.innerHTML=old);el.innerHTML=html;}
 function motion(){if(!applied)return;const off=paused||reduced.matches;doc.documentElement.classList.toggle("christmas-motion-off",off);if(toggle){toggle.textContent=off?"Effects off":"Effects on";toggle.setAttribute("aria-pressed",String(!off));toggle.disabled=reduced.matches;}if(layer)layer.hidden=off;}
-function particles(kind){const el=make("div","christmas-snow");el.setAttribute("aria-hidden","true");const count=innerWidth<700?26:46;
+function particles(kind){const el=make("div","christmas-snow");el.setAttribute("aria-hidden","true");const count=innerWidth<700?20:40;
 for(let n=0;n<count;n++){const flake=make("i","");flake.style.cssText="--x:"+((n*53.7+13)%100)+"%;--size:"+(2+n%5)+"px;--duration:"+(9+n%10)+"s;--delay:-"+((n*2.71)%15)+"s;--drift:"+((n%5-2)*22)+"px;--hue:"+[42,184,290,211][n%4];el.append(flake);}return add(doc.body,el);}
 function apply(kind){applied=kind;const x=kind==="christmas", isSleep=!!doc.getElementById("sleepEyebrow"), mast=doc.querySelector(".finder-mast"), header=doc.querySelector(".topbar,.masthead,body > header,.view-maintenance .brand");doc.documentElement.classList.add("season-2026",kind==="christmas"?"christmas-2026":"newyear-2027");if(isSleep)doc.body.classList.add("season-sleep");
 if(header){const lights=make("div","christmas-lights");lights.setAttribute("aria-hidden","true");add(header,lights);}

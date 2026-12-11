@@ -100,3 +100,4 @@ jobs:
           trap 'kill "$SERVER_PID" || true' EXIT
           for i in {1..20}; do curl -fsS http://127.0.0.1:8765/admin.html >/dev/null && break; sleep 1; done
           node tests/admin-responsive-browser.mjs
+          node tests/season-responsive-browser.mjs
