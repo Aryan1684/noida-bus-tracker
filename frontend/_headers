@@ -43,3 +43,8 @@
 
 /maintenance.html
   Cache-Control: no-cache, must-revalidate
+
+/christmas.js
+  Cache-Control: no-cache, must-revalidate
+/christmas.css
+  Cache-Control: no-cache, must-revalidate

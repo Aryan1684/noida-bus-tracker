@@ -51,8 +51,8 @@ jobs:
         run: |
           dest=mobile/android/app/src/main/assets/fleet
           mkdir -p "$dest/assets" "$dest/vendor"
-          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json} "$dest/"
-          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json,christmas.js,christmas.css} "$dest/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg,christmas-hat.svg,christmas-bus.svg,christmas-night.svg,newyear-hat.svg,newyear-bus.svg,newyear-night.svg,season-pines.svg} "$dest/assets/"
           cp frontend/assets/noida-network.json mobile/assets/noida-network.json
           for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
@@ -167,7 +167,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin main
             # Backend-only changes need not cancel a valid app build.
-            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css 'frontend/fleet-*.mjs' frontend/coach-model.mjs frontend/fleet-routes.js frontend/route-colors.mjs frontend/traffic-polling.js frontend/departure.css frontend/api-config.js frontend/map-provider.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg .github/workflows/mobile-build.yml; then
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css 'frontend/fleet-*.mjs' frontend/coach-model.mjs frontend/fleet-routes.js frontend/route-colors.mjs frontend/traffic-polling.js frontend/departure.css frontend/api-config.js frontend/map-provider.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg frontend/christmas.js frontend/christmas.css frontend/assets/christmas-hat.svg frontend/assets/christmas-bus.svg frontend/assets/christmas-night.svg frontend/assets/newyear-hat.svg frontend/assets/newyear-bus.svg frontend/assets/newyear-night.svg frontend/assets/season-pines.svg .github/workflows/mobile-build.yml; then
               echo "App or web inputs changed; the newer build must publish instead."
               exit 0
             fi
