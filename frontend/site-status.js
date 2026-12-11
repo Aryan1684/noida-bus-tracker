@@ -3,6 +3,8 @@ const TRACKER_API = window.NoidaApiConfig.baseUrl;
 // All public tracking views honour the same switch as the operator dashboard.
 const trackerReady = (function () {
     let checking = false;
+    const preview = /^deploy-preview-\d+--(?:noidabus|noidabus2|noidabusns|nimble-cocada-1c8db5)\.netlify\.app$/.test(location.hostname) && new URLSearchParams(location.search).get("christmas") === "preview";
+    if (preview) return Promise.resolve(true);
     async function check() {
         if (checking) return true;
         checking = true;
