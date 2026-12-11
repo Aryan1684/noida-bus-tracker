@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts, feedback_email, night_sleep
+from services import feedback_receipts, feedback_email, night_sleep, support_qr
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -301,7 +301,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
+        "/api/maintenance", "/api/web-status", "/api/support/qr", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings(raw=True)
@@ -789,6 +789,15 @@ def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = He
         connection.close()
     refresh_maintenance_cache()
     return {"config": cfg, **night_sleep.effective(cfg)}
+
+
+@app.get("/api/support/qr")
+def public_support_qr():
+    # Only operator-configured recipient data; no customer input or payment claim.
+    result = support_qr.make_qr(os.getenv("SUPPORT_UPI_ID", ""), os.getenv("SUPPORT_UPI_NAME", ""))
+    if result is None:
+        return JSONResponse(status_code=404, content={"configured": False}, headers={"Cache-Control": "no-store"})
+    return Response(content=result, media_type="image/svg+xml", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/api/livez")

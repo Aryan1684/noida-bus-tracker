@@ -43,3 +43,10 @@
 
 /maintenance.html
   Cache-Control: no-cache, must-revalidate
+
+/support.html
+  Cache-Control: no-cache, must-revalidate
+/support.js
+  Cache-Control: no-cache, must-revalidate
+/support-map.js
+  Cache-Control: no-cache, must-revalidate
