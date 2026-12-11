@@ -7,6 +7,7 @@ const APP_SHELL = [
   "./sleep.html",
   "./support.html",
   "./support.css?v=1",
+  "./support-map.css?v=1",
   "./support.js?v=1",
   "./support-map.js?v=1",
   "./assets/support-snake.svg",
