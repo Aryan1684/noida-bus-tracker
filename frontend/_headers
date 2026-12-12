@@ -43,3 +43,14 @@
 
 /maintenance.html
   Cache-Control: no-cache, must-revalidate
+
+/about.html
+  Cache-Control: no-cache, must-revalidate
+/contact.html
+  Cache-Control: no-cache, must-revalidate
+/support.html
+  Cache-Control: no-cache, must-revalidate
+/refund-policy.html
+  Cache-Control: no-cache, must-revalidate
+/delivery-policy.html
+  Cache-Control: no-cache, must-revalidate
