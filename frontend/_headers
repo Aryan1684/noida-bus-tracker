@@ -54,3 +54,12 @@
   Cache-Control: no-cache, must-revalidate
 /delivery-policy.html
   Cache-Control: no-cache, must-revalidate
+
+/support-payment.json
+  Cache-Control: no-store
+/assets/bharatpe-business-qr.png
+  Cache-Control: no-store
+/support-payment.js
+  Cache-Control: no-cache, must-revalidate
+/support-payment.css
+  Cache-Control: no-cache, must-revalidate
