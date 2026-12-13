@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v78";
+const CACHE_NAME = "noida-bus-shell-v79";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,8 @@ const APP_SHELL = [
   "./about.html",
   "./contact.html",
   "./support.html",
+  "./support-payment.css?v=1",
+  "./support-payment.js?v=1",
   "./refund-policy.html",
   "./delivery-policy.html",
   "./app.js?v=74",
@@ -63,7 +65,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
+  if (url.pathname === "/support-payment.json" || url.pathname === "/assets/bharatpe-business-qr.png" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
     return;
   }
 

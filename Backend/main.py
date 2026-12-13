@@ -1827,3 +1827,32 @@ def search_location(q: str = Query(..., min_length=2, max_length=120)):
             _place_search_cache.pop(next(iter(_place_search_cache)))
         _place_search_cache[key] = (time.monotonic(), result)
     return result
+
+# Experimental, administrator-only read-only merchant transaction evidence.
+from datetime import date as ContributionDate
+from services import bharatpe_readonly
+
+class ContributionLookup(BaseModel):
+    reference: str = Field(min_length=12, max_length=12)
+    amount: str = Field(min_length=1, max_length=16)
+    payment_date: ContributionDate
+
+@app.get("/api/admin/contributions/connection")
+def contribution_connection(response: Response, x_admin_token: str = Header(default="")):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    return {"configured": bharatpe_readonly.config() is not None, "mode":"experimental_read_only"}
+
+@app.post("/api/admin/contributions/lookup")
+def contribution_lookup(body: ContributionLookup, response: Response, x_admin_token: str = Header(default="")):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return bharatpe_readonly.lookup(body.reference, body.amount, body.payment_date)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid reference, amount or payment date") from None
+    except bharatpe_readonly.LookupUnavailable as exc:
+        return JSONResponse(status_code=503, content={"state":"unavailable","message":str(exc)},
+                            headers={"Cache-Control":"no-store","Retry-After":"15"})
