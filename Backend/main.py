@@ -25,7 +25,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from datetime import datetime, timezone
 
 from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
-from services.prediction_collector import collector_running, start_collector, stop_collector
+from services.prediction_collector import collector_running, start_collector, stop_collector, optimization_status
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
@@ -324,10 +324,15 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
     return response
 
 
+def _night_optimization_active():
+    state = get_cached_maintenance_settings()
+    return bool(state.get("enabled") and state.get("kind") == "sleep")
+
+
 @app.on_event("startup")
 def startup_live_gps_collector():
     start_maintenance_status_refresh()
-    start_collector(enrich=_enrich_nearby_buses_with_history)
+    start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
     traffic_history.start()
 
@@ -755,7 +760,7 @@ def admin_night_sleep(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     cfg = night_sleep.config(get_cached_maintenance_settings(raw=True).get("night_sleep_config"))
-    return {"config": cfg, **night_sleep.effective(cfg)}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
 
 
 @app.post("/api/admin/night-sleep")
@@ -788,7 +793,7 @@ def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = He
     finally:
         connection.close()
     refresh_maintenance_cache()
-    return {"config": cfg, **night_sleep.effective(cfg)}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
 
 
 @app.get("/api/livez")
@@ -1196,6 +1201,8 @@ def admin_training_progress(x_admin_token: str | None = Header(default=None)):
 def admin_train_forecast_model(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
+    if _night_optimization_active():
+        raise HTTPException(status_code=409, detail="ML training is paused during night optimization. Wake the tracker to train manually.")
     return train_forecast_model(force=True)
 
 

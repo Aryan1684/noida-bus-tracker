@@ -63,3 +63,70 @@ class WebOnlySleepTests(unittest.TestCase):
             self.assertFalse(client.get("/api/maintenance").json()["enabled"])
         with patch.object(main,"get_cached_maintenance_settings",return_value={"enabled":False}), patch.object(main,"get_processed_buses",return_value=[]), patch.object(main,"get_direct_snapshot_status",return_value={"state":"ok"}):
             self.assertEqual(main.get_buses()["buses"],[])
+
+
+
+class NightBackendOptimizationTests(unittest.TestCase):
+    def test_normal_and_night_intervals(self):
+        from unittest.mock import patch
+        from services import prediction_collector as c
+        with patch.object(c,"_night_mode",return_value=True):
+            state=c.optimization_status()
+            self.assertEqual(state["gps_collection_seconds"],300)
+            self.assertEqual(state["database_sync_seconds"],300)
+            self.assertTrue(state["automatic_training_paused"])
+        with patch.object(c,"_night_mode",return_value=False):
+            state=c.optimization_status()
+            self.assertEqual(state["gps_collection_seconds"],c.INTERVAL_SECONDS)
+            self.assertEqual(state["database_sync_seconds"],c.GPS_DB_SYNC_SECONDS)
+            self.assertFalse(state["automatic_training_paused"])
+
+    def test_night_wait_interrupts_at_wake_instead_of_five_minutes(self):
+        from unittest.mock import patch,Mock
+        from services import prediction_collector as c
+        event=Mock()
+        event.is_set.return_value=False
+        event.wait.return_value=False
+        with patch.object(c,"_night_mode",side_effect=[True,False]),patch.object(c.time,"monotonic",side_effect=[0,0]):
+            c._wait_for_cycle(event,300,True)
+        event.wait.assert_called_once_with(1)
+
+    def test_sleep_schedule_and_admin_wake_drive_backend(self):
+        from unittest.mock import patch
+        import main
+        from services import prediction_collector as c
+        for state,active in [({"enabled":True,"kind":"sleep"},True),({"enabled":False},False),({"enabled":True,"kind":"maintenance"},False)]:
+            with patch.object(main,"get_cached_maintenance_settings",return_value=state),patch.object(c,"_night_mode",main._night_optimization_active):
+                self.assertEqual(c.optimization_status()["active"],active)
+
+    def test_automatic_training_does_not_touch_model_during_sleep(self):
+        from unittest.mock import patch,Mock
+        from services import prediction_collector as c
+        event=Mock()
+        event.is_set.side_effect=[False,True]
+        with patch.object(c,"_training_stop_event",event),patch.object(c,"_night_mode",return_value=True),patch.object(c,"_wait_for_cycle") as wait,patch("services.forecast_training_service.train_forecast_model") as train,patch("services.forecast_training_service._load_model") as load:
+            c._run_forecast_training()
+        train.assert_not_called()
+        load.assert_not_called()
+        wait.assert_called_once_with(event,300,True)
+
+    def test_manual_training_requires_wake(self):
+        from unittest.mock import patch
+        from fastapi import HTTPException
+        import main
+        with patch.object(main,"verify_admin_token",return_value=True),patch.object(main,"_night_optimization_active",return_value=True),patch.object(main,"train_forecast_model") as train:
+            with self.assertRaises(HTTPException) as err:
+                main.admin_train_forecast_model("test")
+        self.assertEqual(err.exception.status_code,409)
+        train.assert_not_called()
+
+    def test_night_nearby_snapshot_retained_but_not_falsely_fresh(self):
+        from unittest.mock import patch
+        from services import gps_service as gps
+        raw=[dict(bus_id="N1",gps_age_seconds=0,forecast_3m={"latitude":28.5},forecast_3m_available=True)]
+        with patch.object(gps,"_snapshot_night_mode",return_value=True),patch.object(gps,"_direct_snapshot",raw),patch.object(gps,"_direct_snapshot_at",1000),patch.object(gps,"_direct_feed_checked_at",1000),patch.object(gps,"_direct_feed_state","available"),patch.object(gps.time,"time",return_value=1310):
+            self.assertEqual(gps.get_direct_snapshot_status()["state"],"available")
+            bus=gps.get_cached_direct_live_buses()[0]
+            self.assertTrue(bus["data_stale"])
+            self.assertFalse(bus["forecast_3m_available"])
+            self.assertIsNone(bus["forecast_3m"])

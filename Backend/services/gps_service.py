@@ -35,6 +35,18 @@ _direct_snapshot_at = None
 _direct_feed_state = "warming"
 _direct_feed_checked_at = None
 DIRECT_SNAPSHOT_MAX_AGE_SECONDS = max(300, int(os.getenv("DIRECT_SNAPSHOT_MAX_AGE_SECONDS", "300")))
+_snapshot_night_mode = lambda: False
+_night_snapshot_max_age = 360
+
+
+def configure_snapshot_night_mode(active, max_age):
+    global _snapshot_night_mode, _night_snapshot_max_age
+    _snapshot_night_mode = active
+    _night_snapshot_max_age = max_age
+
+
+def _snapshot_max_age():
+    return max(DIRECT_SNAPSHOT_MAX_AGE_SECONDS, _night_snapshot_max_age) if _snapshot_night_mode() else DIRECT_SNAPSHOT_MAX_AGE_SECONDS
 _ingestion_stats = {
     "cycles": 0,
     "buses_received": 0,
@@ -448,13 +460,13 @@ def get_direct_snapshot_status():
     age = None if checked_at is None else max(0, int(time.time() - checked_at))
     if checked_at is None:
         state = "warming"
-    elif age > DIRECT_SNAPSHOT_MAX_AGE_SECONDS:
+    elif age > _snapshot_max_age():
         state = "expired"
     return {
         "state": state,
         "bus_count": count if state == "available" else 0,
         "snapshot_age_seconds": age,
-        "max_age_seconds": DIRECT_SNAPSHOT_MAX_AGE_SECONDS,
+        "max_age_seconds": _snapshot_max_age(),
         "last_feed_check_at": checked_at,
     }
 
@@ -463,7 +475,7 @@ def get_cached_direct_live_buses():
         if not _direct_snapshot or _direct_snapshot_at is None:
             return []
         age = time.time() - _direct_snapshot_at
-        if age > DIRECT_SNAPSHOT_MAX_AGE_SECONDS:
+        if age > _snapshot_max_age():
             return []
         buses = copy.deepcopy(_direct_snapshot)
 
