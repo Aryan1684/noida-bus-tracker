@@ -9,7 +9,7 @@ import time
 
 from services.table_security import secure_tracker_table
 from services import feedback_receipts, feedback_email, night_sleep
-from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES, FORECAST_TRAINING_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
 
@@ -1172,6 +1172,7 @@ def admin_fleet(
         "live_gps_collector_running": collector_running(),
         "prediction_history_minutes": ROUTE_PREDICTION_MINUTES,
         "short_forecast_history_minutes": LIVE_HISTORY_MINUTES,
+        "forecast_training_history_minutes": FORECAST_TRAINING_HISTORY_MINUTES,
         "gps_storage_history_minutes": GPS_HISTORY_MINUTES,
     }
 

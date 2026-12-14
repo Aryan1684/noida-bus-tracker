@@ -17,13 +17,13 @@ from services.database_health import storage_provider
 from sklearn.ensemble import RandomForestRegressor
 
 from services.ml_prediction_service import DATABASE_URL, _connect
-from services.history_config import LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES
+from services.history_config import FORECAST_TRAINING_HISTORY_SECONDS, FORECAST_TRAINING_HISTORY_MINUTES
 
 MODEL_KEY = "noida_bus_forecast_3m_v1"
 FEATURE_VERSION = 1
 HORIZON_SECONDS = 180
 TARGET_TOLERANCE_SECONDS = 90
-LOOKBACK_SECONDS = LIVE_HISTORY_SECONDS
+LOOKBACK_SECONDS = FORECAST_TRAINING_HISTORY_SECONDS
 MIN_SAMPLES = 500
 MIN_TRAINING_SAMPLES = 300
 MIN_VALIDATION_SAMPLES = 100
@@ -172,6 +172,7 @@ def forecast_model_status():
             "active": False,
             "error": type(error).__name__,
             "minimum_samples": MIN_SAMPLES,
+            "training_history_minutes": FORECAST_TRAINING_HISTORY_MINUTES,
         }
 
     if not artifact:
@@ -181,7 +182,7 @@ def forecast_model_status():
             "model_type": "RandomForestRegressor",
             "horizon_minutes": HORIZON_SECONDS // 60,
             "minimum_samples": MIN_SAMPLES,
-            "training_history_minutes": LIVE_HISTORY_MINUTES,
+            "training_history_minutes": FORECAST_TRAINING_HISTORY_MINUTES,
         }
 
     active = artifact["model_payload"] is not None
@@ -200,6 +201,7 @@ def forecast_model_status():
         "storage_provider": storage_provider(DATABASE_URL),
         "last_evaluation": artifact["last_evaluation"],
         "model_evaluation": artifact["model_evaluation"],
+        "active_model_training_history_minutes": (artifact["model_evaluation"] or {}).get("training_history_minutes"),
         "trained_at": artifact["model_trained_at"],
         "training_samples": artifact["training_samples"],
         "validation_samples": artifact["validation_samples"],
@@ -212,7 +214,7 @@ def forecast_model_status():
         "last_attempt_model_mae_km": artifact["last_attempt_model_mae_km"],
         "last_attempt_baseline_mae_km": artifact["last_attempt_baseline_mae_km"],
         "minimum_samples": MIN_SAMPLES,
-        "training_history_minutes": LIVE_HISTORY_MINUTES,
+        "training_history_minutes": FORECAST_TRAINING_HISTORY_MINUTES,
     }
 
 
@@ -377,8 +379,9 @@ def build_training_samples(histories):
 def _load_training_histories():
     connection = _connect()
     try:
-        cutoff = time.time() - LOOKBACK_SECONDS
-        end = time.time() + 120
+        now = time.time()
+        cutoff = now - LOOKBACK_SECONDS
+        end = now + 120
         if DATABASE_URL:
             with connection.cursor() as cursor:
                 cursor.execute(
@@ -620,6 +623,8 @@ def train_forecast_model(force=False):
         baseline_mae_km = round(baseline_error / 1000.0, 4)
 
         evaluation = evaluation_metrics(predictions, validation_samples, training_samples, cutoff, storage_provider(DATABASE_URL))
+        evaluation["training_history_minutes"] = FORECAST_TRAINING_HISTORY_MINUTES
+        evaluation["observed_history_span_minutes"] = round(span / 60.0, 1)
         evaluation["promoted"] = baseline_error > 0 and model_error <= baseline_error * 0.97
         if not evaluation["promoted"]:
             _write_attempt(
@@ -641,6 +646,7 @@ def train_forecast_model(force=False):
         bundle = {
             "model": model,
             "feature_version": FEATURE_VERSION,
+            "training_history_minutes": FORECAST_TRAINING_HISTORY_MINUTES,
             "trained_at": time.time(),
             "training_samples": len(training_samples),
             "validation_samples": len(validation_samples),
