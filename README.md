@@ -75,7 +75,7 @@ GPS history and model artifacts are stored in Aiven; analytics and maintenance a
 | Aiven | `bus_positions`, `gps_validation_log`, `ingestion_log`, `forecast_model_artifacts` |
 | Web3Forms | Feedback and report contents; Supabase records related analytics events |
 
-The GPS collector preserves a rolling four-hour history for destination inference and short-term ML training; the public speed graph remains 45 minutes. [Database migration and rollback guide](docs/database-migration.md).
+The GPS collector preserves a rolling four-hour live context and a 30-hour database-only archive for 24-hour ML training; the public speed graph remains 45 minutes. Forecasts are published with their exact source GPS fix. [Database migration and rollback guide](docs/database-migration.md).
 
 ## Machine learning & prediction
 

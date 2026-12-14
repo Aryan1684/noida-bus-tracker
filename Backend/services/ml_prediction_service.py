@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from services.table_security import secure_tracker_table
 from services.db_concurrency import (schema_lock, writer_lock, retry_contention,
     VALIDATION_LOG_LOCK, INGESTION_LOG_LOCK, GPS_WRITE_LOCK)
-from services.history_config import GPS_HISTORY_SECONDS
+from services.history_config import GPS_HISTORY_SECONDS, GPS_ARCHIVE_SECONDS
 from services.gps_timestamp import parse_gps_timestamp
 
 from sklearn.ensemble import IsolationForest
@@ -339,7 +339,7 @@ def record_ingestion_log(
 
 def _prune_positions(connection, now=None):
     now = time.time() if now is None else now
-    bounds = (now - GPS_HISTORY_SECONDS, now + 120)
+    bounds = (now - GPS_ARCHIVE_SECONDS, now + 120)
     if DATABASE_URL:
         with connection.cursor() as cursor:
             cursor.execute("SET LOCAL statement_timeout = '5s'")

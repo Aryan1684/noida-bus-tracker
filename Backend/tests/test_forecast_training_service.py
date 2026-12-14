@@ -51,29 +51,35 @@ class ForecastTrainingTests(unittest.TestCase):
         self.assertEqual(times, sorted(times))
 
 
-    def test_training_loader_includes_four_hours_not_older_gps(self):
+    def test_training_loader_streams_24_hours_plus_warmup(self):
         from services import forecast_training_service as f
         now = 1800000000.0
         conn = sqlite3.connect(":memory:")
         conn.execute("CREATE TABLE bus_positions(id INTEGER PRIMARY KEY, bus_id TEXT, event_time REAL, latitude REAL, longitude REAL, speed REAL)")
+        points=make_history(1681,start=now-28*3600)
         conn.executemany("INSERT INTO bus_positions(bus_id,event_time,latitude,longitude,speed) VALUES(?,?,?,?,?)",
-                         [("BUS", now-age, 28.5, 77.4, 20) for age in (14401,14400,10800,3600,2701,2700,60,-121)])
-        with patch.object(f, "DATABASE_URL", None), patch.object(f, "_connect", return_value=conn), patch.object(f.time, "time", return_value=now):
-            histories = f._load_training_histories()
-        self.assertEqual(f.LOOKBACK_SECONDS,14400)
-        self.assertEqual([p["time"] for p in histories["BUS"]],[now-age for age in (14400,10800,3600,2701,2700,60)])
+                         [("BUS",p["time"],p["latitude"],p["longitude"],p["speed"]) for p in points])
+        with patch.object(f,"DATABASE_URL",None),patch.object(f,"_connect",return_value=conn),patch.object(f.time,"time",return_value=now):
+            train,val,count,span,cutoff=f._load_training_samples()
+        self.assertEqual(f.LOOKBACK_SECONDS,86400)
+        self.assertGreater(count,1000)
+        self.assertEqual(span,86400)
+        self.assertTrue(all(now-86400<=s["origin_time"] and s["time"]<cutoff for s in train))
+        self.assertTrue(all(s["origin_time"]>=cutoff for s in val))
+        self.assertAlmostEqual(train[0]["features"][-7],1.0)  # 240-minute coverage
+        self.assertEqual(f.TARGET_TOLERANCE_SECONDS,30)
 
     def test_configured_window_does_not_claim_existing_model_was_retrained(self):
         from services import forecast_training_service as f
         with patch.object(f, "_read_artifact", return_value=None):
-            self.assertEqual(f.forecast_model_status()["training_history_minutes"],240)
+            self.assertEqual(f.forecast_model_status()["training_history_minutes"],1440)
         artifact = dict(model_payload=b"existing",model_trained_at=1,training_samples=6000,validation_samples=2000,
                         model_mae_km=.2,baseline_mae_km=.3,last_attempt_at=1,last_attempt_status="promoted",
                         last_attempt_samples=8000,last_attempt_model_mae_km=.2,last_attempt_baseline_mae_km=.3,
                         last_evaluation={},model_evaluation={})
         with patch.object(f, "_read_artifact", return_value=artifact):
             status=f.forecast_model_status()
-        self.assertEqual(status["training_history_minutes"],240)
+        self.assertEqual(status["training_history_minutes"],1440)
         self.assertIsNone(status["active_model_training_history_minutes"])
         self.assertTrue(status["active"])
 
@@ -110,6 +116,20 @@ class ForecastTrainingTests(unittest.TestCase):
         features=f._long_context_features(history,5)
         self.assertLess(features[-7],.02)
         self.assertEqual(len(features),35)
+
+    def test_forecast_is_anchored_to_exact_current_packet(self):
+        from services import forecast_training_service as f
+        history=make_history(241)
+        last=history[-1]
+        bus=dict(last,bus_id="BUS",gps_fix_time=last["time"],speed_valid=True)
+        model=Mock()
+        model.predict.return_value=[(50,50)]
+        with patch.object(f,"_model_cache",{"model":model,"feature_version":2}):
+            result=f.forecast_for_fix(bus,history,now=last["time"])
+            self.assertTrue(f.forecast_matches_fix(result,bus,last["time"]))
+            self.assertEqual(result["target_fix_time"],last["time"]+180)
+            self.assertIsNone(f.forecast_for_fix(dict(bus,gps_fix_time=last["time"]+30),history,now=last["time"]+30))
+            self.assertIsNone(f.forecast_for_fix(bus,history,now=last["time"]+121))
 
     def test_legacy_model_is_explicit_fallback(self):
         from services import forecast_training_service as f

@@ -30,7 +30,7 @@ from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress
+from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress, forecast_for_fix, forecast_matches_fix
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
@@ -1253,6 +1253,7 @@ def _assemble_processed_buses():
             if is_local_electric_bus(bus) and bus.get("bus_id")
         }
         result = []
+        raw_by_id = {raw["bus_id"]:raw for raw in direct if raw.get("bus_id")}
         for raw in direct:
             if not is_local_electric_bus(raw):
                 continue
@@ -1294,6 +1295,17 @@ def _assemble_processed_buses():
                 and lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180):
                 points[fix_time] = {"time": fix_time, "speed": speed, "latitude": lat, "longitude": lon}
             bus["gps_fix_time"] = fix_time
+            # Raw publication owns the synchronized forecast. Never reuse an
+            # estimate anchored to an older fix while enrichment catches up.
+            raw = raw_by_id.get(bus["bus_id"], {})
+            forecast = raw.get("forecast_3m")
+            if (bus.get("data_stale") or bus.get("is_stale") or bus.get("snapshot_stale")
+                or fix_time is None or not 0 <= now-fix_time <= 120
+                or not forecast_matches_fix(forecast,bus,fix_time)):
+                forecast = None
+            bus["forecast_3m"] = forecast
+            bus["forecast_3m_available"] = forecast is not None
+            bus["forecast_sync_status"] = "synchronized" if forecast else "unavailable"
             bus["history_server_time"] = now
             bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for _, point in sorted(points.items()) if now-LIVE_HISTORY_SECONDS <= point["time"] <= now+120]
             bus["history_window_minutes"] = LIVE_HISTORY_MINUTES
@@ -1505,10 +1517,10 @@ def _enrich_nearby_buses_with_history(buses):
 
         bus["last_passed_stop"] = bus.get("last_passed_stop") or bus.get("last_stop")
         bus["likely_next_stop"] = bus.get("likely_next_stop") or bus.get("likely_towards")
-        packet_heading = bus["heading"] if bus.get("heading_source") == "gps_packet" else None
-        forecast = None if bus.get("data_stale") or bus.get("is_stale") else predict_three_minute(route_history, packet_heading=packet_heading, cached_only=True)
-        bus["forecast_3m"] = forecast
-        bus["forecast_3m_available"] = forecast is not None
+        # The direct snapshot already owns the forecast. Public assembly
+        # attaches it by exact GPS fix; background enrichment handles route/ETA.
+        bus.pop("forecast_3m", None)
+        bus.pop("forecast_3m_available", None)
         _set_eta_estimate(bus, history)
         bus["enrichment_status"] = "complete"
 
