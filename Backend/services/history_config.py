@@ -1,3 +1,5 @@
-import os
-GPS_HISTORY_MINUTES = max(30, min(45, int(os.getenv("GPS_HISTORY_MINUTES", "45"))))
+"""Four-hour storage; preserve the existing 45-minute live prediction/API window."""
+GPS_HISTORY_MINUTES = 240
 GPS_HISTORY_SECONDS = GPS_HISTORY_MINUTES * 60
+LIVE_HISTORY_MINUTES = 45
+LIVE_HISTORY_SECONDS = LIVE_HISTORY_MINUTES * 60

@@ -9,7 +9,7 @@ import time
 
 from services.table_security import secure_tracker_table
 from services import feedback_receipts, feedback_email, night_sleep
-from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
 
@@ -1170,7 +1170,8 @@ def admin_fleet(
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
-        "prediction_history_minutes": GPS_HISTORY_MINUTES,
+        "prediction_history_minutes": LIVE_HISTORY_MINUTES,
+        "gps_storage_history_minutes": GPS_HISTORY_MINUTES,
     }
 
 
@@ -1284,15 +1285,15 @@ def _assemble_processed_buses():
             speed = _finite_bus_number(bus.get("speed"))
             lat = _finite_bus_number(bus.get("latitude"))
             lon = _finite_bus_number(bus.get("longitude"))
-            if (fix_time is not None and now - GPS_HISTORY_SECONDS <= fix_time <= now + 120
+            if (fix_time is not None and now - LIVE_HISTORY_SECONDS <= fix_time <= now + 120
                 and bus.get("speed_valid") is True and bus.get("vehicle_status") != "no_signal"
                 and speed is not None and 0 <= speed <= 120
                 and lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180):
                 points[fix_time] = {"time": fix_time, "speed": speed, "latitude": lat, "longitude": lon}
             bus["gps_fix_time"] = fix_time
             bus["history_server_time"] = now
-            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for _, point in sorted(points.items()) if now-GPS_HISTORY_SECONDS <= point["time"] <= now+120]
-            bus["history_window_minutes"] = GPS_HISTORY_MINUTES
+            bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for _, point in sorted(points.items()) if now-LIVE_HISTORY_SECONDS <= point["time"] <= now+120]
+            bus["history_window_minutes"] = LIVE_HISTORY_MINUTES
             bus["history_points_used"] = len(bus["speed_history"])
         return result
 
@@ -1356,7 +1357,7 @@ def _recent_bus_history(bus, stored_history):
             point_speed = float(point["speed"])
         except (TypeError, ValueError, KeyError):
             continue
-        if (sample_time - GPS_HISTORY_SECONDS <= point_time <= sample_time + 120
+        if (sample_time - LIVE_HISTORY_SECONDS <= point_time <= sample_time + 120
             and -90 <= point_lat <= 90 and -180 <= point_lon <= 180 and 0 <= point_speed <= 120):
             history.append({"time": point_time, "latitude": point_lat, "longitude": point_lon, "speed": point_speed})
     return sorted(history, key=lambda point: point["time"]), sample_time
@@ -1827,3 +1828,16 @@ def search_location(q: str = Query(..., min_length=2, max_length=120)):
             _place_search_cache.pop(next(iter(_place_search_cache)))
         _place_search_cache[key] = (time.monotonic(), result)
     return result
+
+
+@app.get("/api/admin/route-observations")
+def admin_route_observations(response: Response, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    from services.route_observations import report
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return report()
+    except Exception as error:
+        print(f"Route observation report unavailable: {type(error).__name__}", flush=True)
+        raise HTTPException(status_code=503, detail="Route observation storage unavailable") from None

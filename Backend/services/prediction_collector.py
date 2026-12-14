@@ -50,7 +50,12 @@ def _run_processing(enrich):
         if captured is None or _paused():
             continue
         try:
-            refresh_noida_electric_buses(enrich=enrich, captured=captured)
+            buses = refresh_noida_electric_buses(enrich=enrich, captured=captured)
+            try:
+                from services.route_observations import record_snapshot
+                record_snapshot(buses)
+            except Exception as error:
+                print(f"Route observation persistence failed: {type(error).__name__}", flush=True)
         except Exception as error:
             print(f"GPS enrichment failed: {type(error).__name__}", flush=True)
 
