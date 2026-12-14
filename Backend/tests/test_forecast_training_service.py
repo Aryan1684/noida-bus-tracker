@@ -1,4 +1,5 @@
 import unittest
+import sqlite3
 from unittest.mock import Mock, patch
 
 from services.forecast_training_service import build_training_samples, _clean_history, predict_three_minute
@@ -48,6 +49,33 @@ class ForecastTrainingTests(unittest.TestCase):
         samples = build_training_samples(histories)
         times = [sample["time"] for sample in samples]
         self.assertEqual(times, sorted(times))
+
+
+    def test_training_loader_includes_four_hours_not_older_gps(self):
+        from services import forecast_training_service as f
+        now = 1800000000.0
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE bus_positions(id INTEGER PRIMARY KEY, bus_id TEXT, event_time REAL, latitude REAL, longitude REAL, speed REAL)")
+        conn.executemany("INSERT INTO bus_positions(bus_id,event_time,latitude,longitude,speed) VALUES(?,?,?,?,?)",
+                         [("BUS", now-age, 28.5, 77.4, 20) for age in (14401,14400,10800,3600,2701,2700,60,-121)])
+        with patch.object(f, "DATABASE_URL", None), patch.object(f, "_connect", return_value=conn), patch.object(f.time, "time", return_value=now):
+            histories = f._load_training_histories()
+        self.assertEqual(f.LOOKBACK_SECONDS,14400)
+        self.assertEqual([p["time"] for p in histories["BUS"]],[now-age for age in (14400,10800,3600,2701,2700,60)])
+
+    def test_configured_window_does_not_claim_existing_model_was_retrained(self):
+        from services import forecast_training_service as f
+        with patch.object(f, "_read_artifact", return_value=None):
+            self.assertEqual(f.forecast_model_status()["training_history_minutes"],240)
+        artifact = dict(model_payload=b"existing",model_trained_at=1,training_samples=6000,validation_samples=2000,
+                        model_mae_km=.2,baseline_mae_km=.3,last_attempt_at=1,last_attempt_status="promoted",
+                        last_attempt_samples=8000,last_attempt_model_mae_km=.2,last_attempt_baseline_mae_km=.3,
+                        last_evaluation={},model_evaluation={})
+        with patch.object(f, "_read_artifact", return_value=artifact):
+            status=f.forecast_model_status()
+        self.assertEqual(status["training_history_minutes"],240)
+        self.assertIsNone(status["active_model_training_history_minutes"])
+        self.assertTrue(status["active"])
 
 
 if __name__ == "__main__":
