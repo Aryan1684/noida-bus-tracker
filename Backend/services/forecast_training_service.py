@@ -2,6 +2,7 @@ import io
 import json
 import statistics
 from contextlib import closing
+from bisect import bisect_left
 from datetime import timezone
 import math
 import os
@@ -17,10 +18,14 @@ from services.database_health import storage_provider
 from sklearn.ensemble import RandomForestRegressor
 
 from services.ml_prediction_service import DATABASE_URL, _connect
-from services.history_config import FORECAST_TRAINING_HISTORY_SECONDS, FORECAST_TRAINING_HISTORY_MINUTES
+from services.history_config import (FORECAST_TRAINING_HISTORY_SECONDS, FORECAST_TRAINING_HISTORY_MINUTES,
+                                     FORECAST_INPUT_HISTORY_SECONDS, FORECAST_INPUT_HISTORY_MINUTES)
 
 MODEL_KEY = "noida_bus_forecast_3m_v1"
-FEATURE_VERSION = 1
+FEATURE_VERSION = 2
+LEGACY_FEATURE_VERSION = 1
+CONTEXT_WINDOWS_MINUTES = (5, 15, 45, 120, FORECAST_INPUT_HISTORY_MINUTES)
+FEATURE_UPGRADE_RETRY_SECONDS = 900
 HORIZON_SECONDS = 180
 TARGET_TOLERANCE_SECONDS = 90
 LOOKBACK_SECONDS = FORECAST_TRAINING_HISTORY_SECONDS
@@ -197,7 +202,9 @@ def forecast_model_status():
         "active": active,
         "model_type": "RandomForestRegressor",
         "horizon_minutes": HORIZON_SECONDS // 60,
-        "model_version": FEATURE_VERSION,
+        "model_version": (artifact["model_evaluation"] or {}).get("feature_version", LEGACY_FEATURE_VERSION) if active else None,
+        "target_model_version": FEATURE_VERSION,
+        "forecast_input_history_minutes": FORECAST_INPUT_HISTORY_MINUTES,
         "storage_provider": storage_provider(DATABASE_URL),
         "last_evaluation": artifact["last_evaluation"],
         "model_evaluation": artifact["model_evaluation"],
@@ -258,7 +265,44 @@ def _local_displacement(current, previous):
     return north_m, east_m
 
 
-def _feature_vector(history, index):
+def _context_prefix(history):
+    """Causal prefix sums: each row contains only information through that fix."""
+    times = [p["time"] for p in history]
+    # speed sum, stationary count, valid observed seconds, path metres, north, east
+    prefix = [[0.0] * 6]
+    for i, p in enumerate(history):
+        dt = distance = north = east = 0.0
+        if i:
+            elapsed = p["time"] - history[i-1]["time"]
+            n, e = _local_displacement(p, history[i-1])
+            length = math.hypot(n, e)
+            # Never bridge long GPS outages or implausible jumps.
+            if 0 < elapsed <= 180 and length <= 120 * elapsed / 3.6 + 50:
+                dt, distance, north, east = elapsed, length, n, e
+        values = [p["speed"], float(p["speed"] < 3), dt, distance, north, east]
+        prefix.append([a+b for a,b in zip(prefix[-1], values)])
+    return times, prefix
+
+
+def _long_context_features(history, index, context=None):
+    times, prefix = context if context is not None else _context_prefix(history)
+    now = times[index]
+    result = []
+    for minutes in CONTEXT_WINDOWS_MINUTES:
+        start = bisect_left(times, now-minutes*60, 0, index+1)
+        count = index-start+1
+        # Point stats include the first in-window point; transition stats don't
+        # include the incoming segment from before the window boundary.
+        speed, stopped = [prefix[index+1][j]-prefix[start][j] for j in (0,1)]
+        covered, path, north, east = [prefix[index+1][j]-prefix[start+1][j] for j in (2,3,4,5)]
+        result.extend([min(1.0, max(0.0, covered/(minutes*60))),
+                       min(1.0, count/(minutes+1)),
+                       speed/count, stopped/count,
+                       max(0.0,path)/1000, north/1000, east/1000])
+    return result
+
+
+def _feature_vector(history, index, feature_version=FEATURE_VERSION, context=None):
     current = history[index]
     features = [
         float(current["latitude"]),
@@ -297,6 +341,10 @@ def _feature_vector(history, index):
         math.sin(week_angle),
         math.cos(week_angle),
     ])
+    if feature_version == FEATURE_VERSION:
+        features.extend(_long_context_features(history,index,context))
+    elif feature_version != LEGACY_FEATURE_VERSION:
+        raise ValueError('Unsupported forecast feature version')
     return features
 
 
@@ -352,6 +400,7 @@ def build_training_samples(histories):
         if len(history) < LAG_COUNT + 2:
             continue
 
+        context = _context_prefix(history)
         for index in range(LAG_COUNT, len(history) - 1):
             future_index = _future_index(history, index)
             if future_index is None:
@@ -367,7 +416,7 @@ def build_training_samples(histories):
                 "time": float(history[future_index]["time"]),
                 "origin_time": float(history[index]["time"]),
                 "bus_id": str(bus_id),
-                "features": _feature_vector(history, index),
+                "features": _feature_vector(history, index, context=context),
                 "target": [target_north, target_east],
                 "baseline": _linear_baseline(history, index),
             })
@@ -524,6 +573,12 @@ def _write_attempt(status, sample_count, training_count=0, validation_count=0, m
         connection.close()
 
 
+def feature_upgrade_due(status, now=None):
+    now = time.time() if now is None else now
+    return (status.get("active") and status.get("model_version") != FEATURE_VERSION
+            and now - float(status.get("last_attempt_at") or 0) >= FEATURE_UPGRADE_RETRY_SECONDS)
+
+
 def train_forecast_model(force=False):
     global _training_phase
     if not _training_lock.acquire(blocking=False):
@@ -560,7 +615,8 @@ def train_forecast_model(force=False):
 
             if artifact["model_payload"] is not None:
                 trained_at = float(artifact["model_trained_at"] or 0.0)
-                if now - trained_at < RETRAIN_INTERVAL_SECONDS:
+                active_version = (artifact.get("model_evaluation") or {}).get("feature_version", LEGACY_FEATURE_VERSION)
+                if active_version == FEATURE_VERSION and now - trained_at < RETRAIN_INTERVAL_SECONDS:
                     return {"status": "skipped_recently_trained", "active": True, "trained_at": trained_at}
 
         _training_phase = "loading_history"
@@ -623,6 +679,8 @@ def train_forecast_model(force=False):
         baseline_mae_km = round(baseline_error / 1000.0, 4)
 
         evaluation = evaluation_metrics(predictions, validation_samples, training_samples, cutoff, storage_provider(DATABASE_URL))
+        evaluation["feature_version"] = FEATURE_VERSION
+        evaluation["forecast_input_history_minutes"] = FORECAST_INPUT_HISTORY_MINUTES
         evaluation["training_history_minutes"] = FORECAST_TRAINING_HISTORY_MINUTES
         evaluation["observed_history_span_minutes"] = round(span / 60.0, 1)
         evaluation["promoted"] = baseline_error > 0 and model_error <= baseline_error * 0.97
@@ -703,7 +761,7 @@ def _load_model():
                 _model_cache = None
             else:
                 bundle = pickle.loads(bytes(artifact["model_payload"]))
-                _model_cache = bundle if bundle.get("feature_version") == FEATURE_VERSION else None
+                _model_cache = bundle if bundle.get("feature_version") in (LEGACY_FEATURE_VERSION, FEATURE_VERSION) else None
         except Exception:
             _model_cache = None
         _model_cache_checked_at = now
@@ -721,7 +779,20 @@ def predict_three_minute(history, packet_heading=None, cached_only=False):
         return None
 
     try:
-        north_m, east_m = [float(value) for value in bundle["model"].predict([_feature_vector(cleaned, len(cleaned) - 1)])[0]]
+        version = bundle.get("feature_version", LEGACY_FEATURE_VERSION)
+        cutoff = cleaned[-1]["time"] - FORECAST_INPUT_HISTORY_SECONDS
+        cleaned = [p for p in cleaned if p["time"] >= cutoff]
+        if len(cleaned) < LAG_COUNT + 1:
+            return None
+        # Do not project from disconnected last fixes.
+        if cleaned[-1]["time"] - cleaned[-2]["time"] > 180:
+            return None
+        if version == LEGACY_FEATURE_VERSION:
+            # Preserve validated v1 during rollout, and label it explicitly.
+            cleaned = [p for p in cleaned if p["time"] >= cleaned[-1]["time"]-2700]
+            if len(cleaned) < LAG_COUNT + 1:
+                return None
+        north_m, east_m = [float(value) for value in bundle["model"].predict([_feature_vector(cleaned, len(cleaned) - 1, feature_version=version)])[0]]
         current = cleaned[-1]
         latitude = current["latitude"]
         longitude = current["longitude"]
@@ -752,7 +823,11 @@ def predict_three_minute(history, packet_heading=None, cached_only=False):
             "model_mae_km": bundle.get("model_mae_km"),
             "baseline_mae_km": bundle.get("baseline_mae_km"),
             "trained_at": bundle.get("trained_at"),
-            "model_version": FEATURE_VERSION,
+            "model_version": version,
+            "context_enabled": version == FEATURE_VERSION,
+            "input_window_minutes": FORECAST_INPUT_HISTORY_MINUTES if version == FEATURE_VERSION else 45,
+            "observed_history_span_minutes": round((cleaned[-1]["time"]-cleaned[0]["time"])/60,1),
+            "observed_history_points": len(cleaned),
         }
     except Exception:
         return None

@@ -102,7 +102,7 @@ def _run_forecast_training():
             _training_stop_event.wait(5)
             continue
         try:
-            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model
+            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model, feature_upgrade_due
             _load_model()
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
@@ -112,7 +112,7 @@ def _run_forecast_training():
             needs_aiven_evaluation = (CONFIG["cutover"] and storage_provider(CONFIG["ml"]) == "aiven"
                                       and evaluation.get("provider") != "aiven"
                                       and status.get("status") != "storage_unavailable")
-            if needs_aiven_evaluation or not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):
+            if needs_aiven_evaluation or feature_upgrade_due(status) or not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):
                 result = train_forecast_model(force=needs_aiven_evaluation)
                 print(f"Forecast training attempt: {result.get('status')}", flush=True)
                 if result.get("evaluation"):
