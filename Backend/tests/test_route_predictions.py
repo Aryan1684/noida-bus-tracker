@@ -93,5 +93,35 @@ class RoutePredictionTests(unittest.TestCase):
         self.assertNotEqual(result["likely_destination"], "Noida Airport Bus Stop (Jewar)")
 
 
+    def test_four_hour_context_uses_old_fixes_with_recency_decay(self):
+        history = [dict(time=t, latitude=28.5, longitude=lon, speed=20)
+                   for t,lon in [(0,77.4),(7200,77.4),(13800,77.5),(14400,77.5)]]
+        def distance(lat,lon,index):
+            return {"OLD": (5,False)} if lon < 77.45 else {"NEW": (5,False)}
+        with patch("services.route_observations.catalogue", return_value=("v",{},[])), patch("services.route_observations.distances", side_effect=distance):
+            support,recent = ds._route_context(history)
+        self.assertGreater(support["OLD"],0)
+        self.assertGreater(support["NEW"],support["OLD"])
+        self.assertEqual(recent,{"NEW":2})
+
+    def test_current_heading_does_not_reuse_old_trip_across_gap(self):
+        history = [dict(time=t,latitude=28.5,longitude=lon,speed=s)
+                   for t,lon,s in [(0,77.4,20),(60,77.401,20),(14400,77.41,0)]]
+        bus=dict(bus_id="TEST",latitude=28.5,longitude=77.41,speed=0,vehicle_status="stationary",gps_age_seconds=4)
+        result=update_bus_history(bus,history)
+        self.assertIsNone(result["likely_towards"])
+        self.assertIsNone(result["heading"])
+        self.assertEqual(result["movement_status"],"stationary")
+        self.assertEqual(result["history_minutes"],240)
+
+    def test_return_direction_uses_latest_motion_not_four_hour_net_displacement(self):
+        history=[dict(time=t,latitude=28.5,longitude=lon,speed=20)
+                 for t,lon in [(0,77.40),(13800,77.42),(14340,77.421),(14400,77.420)]]
+        bus=dict(bus_id="TEST",latitude=28.5,longitude=77.420,speed=20,vehicle_status="live",gps_age_seconds=4)
+        result=update_bus_history(bus,history)
+        self.assertAlmostEqual(result["heading"],270,delta=1)
+        self.assertEqual(result["history_minutes"],240)
+
+
 if __name__ == "__main__":
     unittest.main()
