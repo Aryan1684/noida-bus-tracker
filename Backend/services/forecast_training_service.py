@@ -13,6 +13,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
+from services.db_concurrency import schema_lock, retry_contention
 from services.database_health import storage_provider
 
 from sklearn.ensemble import RandomForestRegressor
@@ -68,6 +69,7 @@ def _ensure_schema(connection):
 def _initialize_schema(connection):
     if DATABASE_URL:
         with connection.cursor() as cursor:
+            schema_lock(cursor)
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS forecast_model_artifacts (
@@ -115,6 +117,7 @@ def _initialize_schema(connection):
     connection.commit()
 
 
+@retry_contention
 def _read_artifact():
     connection = _connect()
     try:
@@ -425,6 +428,7 @@ def build_training_samples(histories):
     return samples
 
 
+@retry_contention
 def _load_training_histories():
     connection = _connect()
     try:
@@ -504,6 +508,7 @@ def _mean_error_m(predictions, samples, key):
     return sum(errors) / len(errors) if errors else None
 
 
+@retry_contention
 def _write_attempt(status, sample_count, training_count=0, validation_count=0, model_mae_km=None, baseline_mae_km=None, payload=None, evaluation=None):
     now = time.time()
     connection = _connect()
