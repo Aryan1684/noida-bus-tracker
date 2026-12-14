@@ -16,7 +16,7 @@ import dns.resolver
 
 from services.direction_service import calculate_bearing, moving_packet_heading
 from services.validation_service import is_local_electric_bus
-from services.history_config import GPS_HISTORY_SECONDS
+from services.history_config import GPS_HISTORY_SECONDS, LIVE_HISTORY_SECONDS
 from services.gps_timestamp import parse_gps_timestamp
 from utils.distance import calculate_distance
 
@@ -706,7 +706,7 @@ def _process_live_buses(data, upstream_latency_ms=None):
         histories = get_direct_bus_histories([bus["bus_id"] for bus in buses])
         for bus in buses:
             fix_time = _parse_timestamp(bus.get("timestamp"))
-            histories[bus["bus_id"]] = [point for point in histories.get(bus["bus_id"], []) if fix_time is not None and point["time"] <= fix_time]
+            histories[bus["bus_id"]] = [point for point in histories.get(bus["bus_id"], []) if fix_time is not None and fix_time - LIVE_HISTORY_SECONDS <= point["time"] <= fix_time]
     except Exception as error:
         print(f"GPS history processing failed; continuing without history: {error}", flush=True)
         histories = {}

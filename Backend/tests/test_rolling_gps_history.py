@@ -24,3 +24,16 @@ class RollingHistoryTests(unittest.TestCase):
             gps.merge_persisted_history({"BUS":points})
             self.assertEqual(len(gps.get_direct_bus_histories(["BUS"])["BUS"]),500)
             self.assertEqual(len(gps.get_direct_bus_histories(["BUS"],limit=2)["BUS"]),2)
+
+    def test_four_hour_retention_and_separate_live_window(self):
+        from services.history_config import GPS_HISTORY_MINUTES, LIVE_HISTORY_MINUTES
+        self.assertEqual(GPS_HISTORY_MINUTES,240)
+        self.assertEqual(LIVE_HISTORY_MINUTES,45)
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE bus_positions(bus_id TEXT,event_time REAL)")
+        now=100000
+        db.executemany("INSERT INTO bus_positions VALUES (?,?)",[("recent",now-3*3600),("boundary",now-4*3600),("expired",now-4*3600-1)])
+        with patch.object(ml,"DATABASE_URL",None):
+            ml._prune_positions(db,now=now)
+        self.assertEqual({r[0] for r in db.execute("SELECT bus_id FROM bus_positions")},{"recent","boundary"})
