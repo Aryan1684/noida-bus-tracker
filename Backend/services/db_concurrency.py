@@ -9,6 +9,7 @@ ML_SCHEMA_LOCK = 138244601
 VALIDATION_LOG_LOCK = 138244602
 INGESTION_LOG_LOCK = 138244603
 GPS_WRITE_LOCK = 138244604
+ROUTE_WRITE_LOCK = 138244605
 RETRY_SQLSTATES = frozenset({"40P01", "40001", "55P03"})
 MAX_ATTEMPTS = 3
 
@@ -37,6 +38,6 @@ def retry_contention(fn):
             except Exception as exc:
                 if getattr(exc, "sqlstate", None) not in RETRY_SQLSTATES or attempt == MAX_ATTEMPTS-1:
                     raise
-                print(f"DB contention retry: {fn.__name__} ({attempt+1}/{MAX_ATTEMPTS-1})", flush=True)
+                print(f"DB contention retry: {getattr(fn, '__name__', type(fn).__name__)} ({attempt+1}/{MAX_ATTEMPTS-1})", flush=True)
                 time.sleep(0.15 * 2**attempt + random.uniform(0, .1))
     return call

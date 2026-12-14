@@ -32,7 +32,6 @@ _initialized = False
 _schema_lock = threading.Lock()
 
 
-@retry_contention
 def _connect():
     global _initialized
 
@@ -105,7 +104,7 @@ def _connect():
                         secure_tracker_table(cursor, "ingestion_log")
                     connection.commit()
                     _initialized = True
-        
+
         except Exception:
             connection.close()
             raise
@@ -167,7 +166,7 @@ def _connect():
                 )
                 connection.commit()
                 _initialized = True
-        
+
     except Exception:
         connection.close()
         raise

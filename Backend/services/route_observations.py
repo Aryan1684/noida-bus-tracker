@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from services.direction_service import ROUTES
 from services.gps_timestamp import parse_gps_timestamp
 from services.table_security import secure_tracker_table
-from services.db_concurrency import schema_lock, writer_lock, retry_contention
+from services.db_concurrency import schema_lock, writer_lock, retry_contention, ROUTE_WRITE_LOCK
 
 BUCKET_SECONDS = 600
 WINDOW_SECONDS = 14 * 86400
@@ -184,7 +184,7 @@ def record_snapshot(buses):
             _ensure(conn,postgres)
             if postgres:
                 with conn.cursor() as cur:
-                    writer_lock(cur, 138244605)
+                    writer_lock(cur, ROUTE_WRITE_LOCK)
             _insert(conn,sorted(rows, key=lambda r: r[:3]),postgres)
             if prune:
                 with conn.cursor() if postgres else _sqlite_cursor(conn) as cur:
