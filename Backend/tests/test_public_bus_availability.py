@@ -1,4 +1,5 @@
 import unittest
+import time
 from unittest.mock import patch
 from fastapi import HTTPException
 import main
@@ -21,14 +22,18 @@ class BusAvailabilityTests(unittest.TestCase):
     def test_newer_direct_fix_wins(self, *_):
         self.assertEqual(main.get_processed_buses()[0]["timestamp"], "current")
 
-    @patch("main.get_noida_electric_buses", return_value=[dict(RAW, enrichment_status="complete", forecast_3m_available=True, forecast_3m={"latitude": 28.51, "longitude": 77.41})])
-    @patch("main.get_cached_direct_live_buses", return_value=[RAW])
-    @patch("main.get_direct_snapshot_status", return_value={"state": "available"})
-    def test_completed_enrichment_for_same_fix_is_published(self, *_):
-        bus = main.get_processed_buses()[0]
-        self.assertEqual(bus["enrichment_status"], "complete")
-        self.assertEqual(bus["latitude"], RAW["latitude"])
+    def test_completed_enrichment_for_same_fix_is_published(self):
+        now=time.time()
+        forecast=dict(latitude=28.51,longitude=77.41,origin_fix_time=now,
+                      origin_latitude=RAW["latitude"],origin_longitude=RAW["longitude"],target_fix_time=now+180)
+        raw=dict(RAW,timestamp=now,gps_fix_time=now,forecast_3m=forecast,forecast_3m_available=True)
+        processed=dict(raw,enrichment_status="complete",forecast_3m={"latitude":1,"longitude":2})
+        with patch("main.get_direct_snapshot_status",return_value={"state":"available"}),patch("main.get_cached_direct_live_buses",return_value=[raw]),patch("main.get_noida_electric_buses",return_value=[processed]):
+            bus=main.get_processed_buses()[0]
+        self.assertEqual(bus["enrichment_status"],"complete")
+        self.assertEqual(bus["latitude"],RAW["latitude"])
         self.assertTrue(bus["forecast_3m_available"])
+        self.assertEqual(bus["forecast_3m"],forecast)
 
     @patch("main.refresh_noida_electric_buses", side_effect=AssertionError("request must not refresh"))
     @patch("main.get_cached_direct_live_buses", return_value=[])

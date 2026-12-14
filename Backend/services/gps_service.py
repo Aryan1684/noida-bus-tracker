@@ -412,6 +412,19 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         if 5 < metres <= 25 * seconds:
             bus["heading"] = calculate_bearing(*coordinates)
 
+    # Forecast the new GPS packet before publishing it. Only the cached model
+    # and local history are used; slow route/database enrichment cannot delay it.
+    from services.forecast_training_service import forecast_for_fix
+    forecast_histories = get_direct_bus_histories(latest)
+    for bus in buses:
+        try:
+            forecast = forecast_for_fix(bus, forecast_histories.get(bus["bus_id"], []))
+        except Exception:
+            forecast = None
+        bus["forecast_3m"] = forecast
+        bus["forecast_3m_available"] = forecast is not None
+        bus["forecast_sync_status"] = "synchronized" if forecast else "unavailable"
+
     checked_at = time.time()
 
     with _cache_lock:
@@ -461,6 +474,9 @@ def get_cached_direct_live_buses():
         if snapshot_stale or bus["gps_age_seconds"] is None or bus["gps_age_seconds"] + age > 120:
             bus["gps_heading"] = bus["heading"] = None
             bus["data_stale"] = True
+            bus["forecast_3m"] = None
+            bus["forecast_3m_available"] = False
+            bus["forecast_sync_status"] = "stale"
         if snapshot_stale:
             bus["is_stale"] = True
             bus["data_stale"] = True

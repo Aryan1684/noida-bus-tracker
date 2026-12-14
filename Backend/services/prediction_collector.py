@@ -5,8 +5,11 @@ import time
 from services.gps_service import refresh_noida_electric_buses, capture_live_snapshot, get_direct_bus_histories, merge_persisted_history
 from services.history_config import GPS_HISTORY_SECONDS
 
-INTERVAL_SECONDS = max(30, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "60")))
-FORECAST_TRAIN_CHECK_SECONDS = max(300, int(os.getenv("FORECAST_TRAIN_CHECK_SECONDS", "300")))
+INTERVAL_SECONDS = max(30, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "30")))
+GPS_DB_SYNC_SECONDS = max(15, int(os.getenv("GPS_DB_SYNC_INTERVAL_SECONDS", "15")))
+GPS_HYDRATION_SECONDS = max(120, int(os.getenv("GPS_HISTORY_HYDRATION_SECONDS", "300")))
+GPS_CLEANUP_SECONDS = max(60, int(os.getenv("GPS_CLEANUP_INTERVAL_SECONDS", "300")))
+FORECAST_TRAIN_CHECK_SECONDS = max(60, int(os.getenv("FORECAST_TRAIN_CHECK_SECONDS", "120")))
 
 _stop_event = threading.Event()
 _training_stop_event = threading.Event()
@@ -64,13 +67,14 @@ def _run_history_sync():
     from services.ml_prediction_service import record_positions, load_histories
     committed = set()
     last_hydrated = 0.0
+    last_cleanup = 0.0
     while not _stop_event.is_set():
         if _paused():
             _stop_event.wait(5)
             continue
         try:
             # Rehydrate periodically, including after a database outage or worker restart.
-            if time.monotonic() - last_hydrated >= 120 or last_hydrated == 0:
+            if time.monotonic() - last_hydrated >= GPS_HYDRATION_SECONDS or last_hydrated == 0:
                 merge_persisted_history(load_histories())
                 last_hydrated = time.monotonic()
         except Exception as error:
@@ -88,11 +92,14 @@ def _run_history_sync():
                     if key not in committed:
                         pending.append({**point, "bus_id": bus_id, "timestamp": point["source_timestamp"]})
                         keys.add(key)
-            record_positions(pending, cleanup=True)
+            cleanup = last_cleanup == 0 or time.monotonic() - last_cleanup >= GPS_CLEANUP_SECONDS
+            record_positions(pending, cleanup=cleanup)
             committed.update(keys)
+            if cleanup:
+                last_cleanup = time.monotonic()
         except Exception as error:
             print(f"GPS history persistence failed: {type(error).__name__}", flush=True)
-        _stop_event.wait(30)
+        _stop_event.wait(GPS_DB_SYNC_SECONDS)
 
 
 def _run_forecast_training():
@@ -102,7 +109,7 @@ def _run_forecast_training():
             _training_stop_event.wait(5)
             continue
         try:
-            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model, feature_upgrade_due
+            from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model, feature_upgrade_due, RETRAIN_INTERVAL_SECONDS
             _load_model()
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
@@ -112,7 +119,7 @@ def _run_forecast_training():
             needs_aiven_evaluation = (CONFIG["cutover"] and storage_provider(CONFIG["ml"]) == "aiven"
                                       and evaluation.get("provider") != "aiven"
                                       and status.get("status") != "storage_unavailable")
-            if needs_aiven_evaluation or feature_upgrade_due(status) or not status.get("active") or age >= int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")):
+            if needs_aiven_evaluation or feature_upgrade_due(status) or not status.get("active") or age >= RETRAIN_INTERVAL_SECONDS:
                 result = train_forecast_model(force=needs_aiven_evaluation)
                 print(f"Forecast training attempt: {result.get('status')}", flush=True)
                 if result.get("evaluation"):

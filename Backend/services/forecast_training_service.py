@@ -7,6 +7,8 @@ from datetime import timezone
 import math
 import os
 import pickle
+import random
+from itertools import groupby
 import threading
 import time
 from datetime import datetime
@@ -28,7 +30,7 @@ LEGACY_FEATURE_VERSION = 1
 CONTEXT_WINDOWS_MINUTES = (5, 15, 45, 120, FORECAST_INPUT_HISTORY_MINUTES)
 FEATURE_UPGRADE_RETRY_SECONDS = 900
 HORIZON_SECONDS = 180
-TARGET_TOLERANCE_SECONDS = 90
+TARGET_TOLERANCE_SECONDS = 30
 LOOKBACK_SECONDS = FORECAST_TRAINING_HISTORY_SECONDS
 MIN_SAMPLES = 500
 MIN_TRAINING_SAMPLES = 300
@@ -36,7 +38,7 @@ MIN_VALIDATION_SAMPLES = 100
 MIN_HISTORY_SPAN_SECONDS = 20 * 60
 MAX_TRAINING_SAMPLES = 6000
 MAX_VALIDATION_SAMPLES = 2000
-RETRAIN_INTERVAL_SECONDS = max(3600, int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "21600")))
+RETRAIN_INTERVAL_SECONDS = max(3600, int(os.getenv("FORECAST_RETRAIN_INTERVAL_SECONDS", "3600")))
 NON_PROMOTION_RETRY_SECONDS = max(3600, int(os.getenv("FORECAST_NON_PROMOTION_RETRY_SECONDS", "3600")))
 TRAINING_ERROR_RETRY_SECONDS = max(900, int(os.getenv("FORECAST_TRAINING_ERROR_RETRY_SECONDS", "1800")))
 MODEL_CACHE_SECONDS = 300
@@ -396,7 +398,7 @@ def _linear_baseline(history, index):
     return [north_m, east_m]
 
 
-def build_training_samples(histories):
+def build_training_samples(histories, origin_start=None, origin_end=None):
     samples = []
     for bus_id, raw_points in histories.items():
         history = _clean_history(raw_points)
@@ -405,6 +407,9 @@ def build_training_samples(histories):
 
         context = _context_prefix(history)
         for index in range(LAG_COUNT, len(history) - 1):
+            origin = history[index]["time"]
+            if (origin_start is not None and origin < origin_start) or (origin_end is not None and origin > origin_end):
+                continue
             future_index = _future_index(history, index)
             if future_index is None:
                 continue
@@ -428,48 +433,73 @@ def build_training_samples(histories):
     return samples
 
 
+def _iter_training_histories(connection, start, end):
+    """Stream one bus at a time; never hydrate the archive into live RAM."""
+    marker = "%s" if DATABASE_URL else "?"
+    sql = ("SELECT bus_id,event_time,latitude,longitude,speed FROM bus_positions "
+           f"WHERE event_time >= {marker} AND event_time <= {marker} "
+           "ORDER BY bus_id,event_time,id")
+    # A server-side cursor avoids buffering the entire PostgreSQL archive.
+    cursor = connection.cursor(name="forecast_training_rows") if DATABASE_URL else connection.cursor()
+    with closing(cursor):
+        if DATABASE_URL:
+            cursor.itersize = 1000
+        cursor.execute(sql, (start,end))
+        for bus_id, rows in groupby(cursor, key=lambda row: row[0]):
+            points = [{"time":float(row[1]),"latitude":float(row[2]),"longitude":float(row[3]),"speed":float(row[4] or 0)} for row in rows]
+            if bus_id:
+                yield str(bus_id).strip().upper(), _clean_history(points)
+
+
+def _reservoir_add(pool, item, count, limit, rng):
+    if len(pool) < limit:
+        pool.append(item)
+    else:
+        slot = rng.randrange(count)
+        if slot < limit:
+            pool[slot] = item
+
+
 @retry_contention
-def _load_training_histories():
+def _load_training_samples():
+    """Use 24h of origins + 4h warmup, with bounded memory and time holdout.
+
+    Determine the split from actually available GPS timestamps so new
+    deployments can train before the entire archive has accumulated.
+    """
     connection = _connect()
     try:
         now = time.time()
-        cutoff = now - LOOKBACK_SECONDS
-        end = now + 120
-        if DATABASE_URL:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    SELECT bus_id, event_time, latitude, longitude, speed
-                    FROM bus_positions
-                    WHERE event_time >= %s AND event_time <= %s
-                    ORDER BY bus_id, event_time ASC, id ASC
-                    """,
-                    (cutoff, end),
-                )
-                rows = cursor.fetchall()
-        else:
-            rows = connection.execute(
-                """
-                SELECT bus_id, event_time, latitude, longitude, speed
-                FROM bus_positions
-                WHERE event_time >= ? AND event_time <= ?
-                ORDER BY bus_id, event_time ASC, id ASC
-                """,
-                (cutoff, end),
-            ).fetchall()
-
-        histories = {}
-        for row in rows:
-            bus_id = str(row[0] or "").strip().upper()
-            if not bus_id:
-                continue
-            histories.setdefault(bus_id, []).append({
-                "time": float(row[1]),
-                "latitude": float(row[2]),
-                "longitude": float(row[3]),
-                "speed": float(row[4] or 0.0),
-            })
-        return {bus_id: _clean_history(points) for bus_id, points in histories.items()}
+        start = now - LOOKBACK_SECONDS
+        marker = "%s" if DATABASE_URL else "?"
+        with closing(connection.cursor()) as cur:
+            if DATABASE_URL:
+                cur.execute("SET LOCAL statement_timeout = '60s'")
+            cur.execute(f"SELECT MIN(event_time), MAX(event_time) FROM bus_positions WHERE event_time >= {marker} AND event_time <= {marker}", (start,now))
+            oldest,newest = cur.fetchone()
+        if oldest is None or newest is None or newest <= oldest:
+            return [], [], 0, 0.0, now
+        # Fixed chronological split, no target crossing the holdout boundary.
+        cutoff = float(oldest) + .8 * (float(newest)-float(oldest))
+        train, validation = [], []
+        n_train = n_validation = total = 0
+        span = 0.0
+        rng = random.Random(42)
+        for bus_id, history in _iter_training_histories(connection, start-FORECAST_INPUT_HISTORY_SECONDS, now):
+            in_window = [p for p in history if p["time"] >= start]
+            if len(in_window)>1:
+                span=max(span,in_window[-1]["time"]-in_window[0]["time"])
+            for sample in build_training_samples({bus_id:history},origin_start=start,origin_end=now-HORIZON_SECONDS):
+                total+=1
+                if sample["time"] < cutoff:
+                    n_train+=1
+                    _reservoir_add(train,sample,n_train,MAX_TRAINING_SAMPLES,rng)
+                elif sample["origin_time"] >= cutoff:
+                    n_validation+=1
+                    _reservoir_add(validation,sample,n_validation,MAX_VALIDATION_SAMPLES,rng)
+        train.sort(key=lambda s:s["time"])
+        validation.sort(key=lambda s:s["time"])
+        return train,validation,total,span,cutoff
     finally:
         connection.close()
 
@@ -625,35 +655,26 @@ def train_forecast_model(force=False):
                     return {"status": "skipped_recently_trained", "active": True, "trained_at": trained_at}
 
         _training_phase = "loading_history"
-        histories = _load_training_histories()
-        span = max((points[-1]["time"] - points[0]["time"] for points in histories.values() if len(points) > 1), default=0.0)
+        training_samples, validation_samples, sample_count, span, cutoff = _load_training_samples()
         _training_phase = "building_samples"
-        samples = build_training_samples(histories)
 
-        if len(samples) < MIN_SAMPLES or span < MIN_HISTORY_SPAN_SECONDS:
-            _write_attempt("collecting_data", len(samples))
+        if sample_count < MIN_SAMPLES or span < MIN_HISTORY_SPAN_SECONDS:
+            _write_attempt("collecting_data", sample_count)
             return {
                 "status": "collecting_data",
                 "active": bool(artifact and artifact["model_payload"] is not None),
-                "samples": len(samples),
+                "samples": sample_count,
                 "minimum_samples": MIN_SAMPLES,
                 "history_span_minutes": round(span / 60.0, 1),
                 "minimum_history_minutes": MIN_HISTORY_SPAN_SECONDS // 60,
             }
 
-        unique_times = sorted({sample["time"] for sample in samples})
-        cutoff = unique_times[max(1, min(int(len(unique_times) * 0.8), len(unique_times) - 1))]
-        training_pool = [sample for sample in samples if sample["time"] < cutoff]
-        validation_pool = [sample for sample in samples if sample["origin_time"] >= cutoff]
-        training_samples = _even_sample(training_pool, MAX_TRAINING_SAMPLES)
-        validation_samples = _even_sample(validation_pool, MAX_VALIDATION_SAMPLES)
-
         if len(training_samples) < MIN_TRAINING_SAMPLES or len(validation_samples) < MIN_VALIDATION_SAMPLES:
-            _write_attempt("collecting_data", len(samples), len(training_samples), len(validation_samples))
+            _write_attempt("collecting_data", sample_count, len(training_samples), len(validation_samples))
             return {
                 "status": "collecting_data",
                 "active": bool(artifact and artifact["model_payload"] is not None),
-                "samples": len(samples),
+                "samples": sample_count,
                 "training_samples": len(training_samples),
                 "validation_samples": len(validation_samples),
             }
@@ -687,17 +708,19 @@ def train_forecast_model(force=False):
         evaluation["feature_version"] = FEATURE_VERSION
         evaluation["forecast_input_history_minutes"] = FORECAST_INPUT_HISTORY_MINUTES
         evaluation["training_history_minutes"] = FORECAST_TRAINING_HISTORY_MINUTES
+        evaluation["target_tolerance_seconds"] = TARGET_TOLERANCE_SECONDS
+        evaluation["training_sampling"] = "bounded_seeded_reservoir_chronological"
         evaluation["observed_history_span_minutes"] = round(span / 60.0, 1)
         evaluation["promoted"] = baseline_error > 0 and model_error <= baseline_error * 0.97
         if not evaluation["promoted"]:
             _write_attempt(
-                "not_promoted_baseline_better", len(samples), len(training_samples),
+                "not_promoted_baseline_better", sample_count, len(training_samples),
                 len(validation_samples), model_mae_km, baseline_mae_km, evaluation=evaluation,
             )
             return {
                 "status": "not_promoted_baseline_better",
                 "active": bool(artifact and artifact["model_payload"] is not None),
-                "samples": len(samples),
+                "samples": sample_count,
                 "training_samples": len(training_samples),
                 "validation_samples": len(validation_samples),
                 "model_mae_km": model_mae_km,
@@ -721,7 +744,7 @@ def train_forecast_model(force=False):
         pickle.dump(bundle, buffer, protocol=pickle.HIGHEST_PROTOCOL)
         payload = buffer.getvalue()
         _write_attempt(
-            "promoted", len(samples), len(training_samples), len(validation_samples),
+            "promoted", sample_count, len(training_samples), len(validation_samples),
             model_mae_km, baseline_mae_km, payload, evaluation=evaluation,
         )
 
@@ -733,7 +756,7 @@ def train_forecast_model(force=False):
         return {
             "status": "promoted",
             "active": True,
-            "samples": len(samples),
+            "samples": sample_count,
             "training_samples": len(training_samples),
             "validation_samples": len(validation_samples),
             "model_mae_km": model_mae_km,
@@ -833,6 +856,50 @@ def predict_three_minute(history, packet_heading=None, cached_only=False):
             "input_window_minutes": FORECAST_INPUT_HISTORY_MINUTES if version == FEATURE_VERSION else 45,
             "observed_history_span_minutes": round((cleaned[-1]["time"]-cleaned[0]["time"])/60,1),
             "observed_history_points": len(cleaned),
+            "origin_fix_time": current["time"],
+            "origin_latitude": latitude,
+            "origin_longitude": longitude,
+            "target_fix_time": current["time"] + HORIZON_SECONDS,
         }
     except Exception:
         return None
+
+
+def forecast_for_fix(bus, history, now=None):
+    """Publish only a forecast anchored to this exact genuine GPS packet."""
+    from services.gps_timestamp import parse_gps_timestamp
+    now = time.time() if now is None else now
+    fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
+    if (fix is None or not 0 <= now-fix <= 120 or bus.get("speed_valid") is False
+        or bus.get("is_stale") or bus.get("data_stale") or bus.get("snapshot_stale")
+        or bus.get("vehicle_status") == "no_signal"):
+        return None
+    points = _clean_history([p for p in history if p["time"] <= fix])
+    if len(points) < LAG_COUNT+1:
+        return None
+    last, previous = points[-1], points[-2]
+    try:
+        if (last["time"] != fix or abs(last["latitude"]-float(bus["latitude"])) > 1e-7
+            or abs(last["longitude"]-float(bus["longitude"])) > 1e-7
+            or abs(last["speed"]-float(bus["speed"])) > 1e-6):
+            return None
+    except (ValueError, TypeError, KeyError):
+        return None
+    dt = fix-previous["time"]
+    if not 0 < dt <= 180 or math.hypot(*_local_displacement(last,previous)) > 120*dt/3.6+50:
+        return None
+    heading=bus.get("gps_heading")
+    if heading is None:
+        heading=bus.get("heading")
+    return predict_three_minute(points,packet_heading=heading,cached_only=True)
+
+
+def forecast_matches_fix(forecast, bus, fix_time):
+    if not isinstance(forecast,dict) or fix_time is None:
+        return False
+    try:
+        return (forecast["origin_fix_time"] == fix_time
+                and abs(forecast["origin_latitude"]-float(bus["latitude"])) <= 1e-7
+                and abs(forecast["origin_longitude"]-float(bus["longitude"])) <= 1e-7)
+    except (KeyError,TypeError,ValueError):
+        return False
