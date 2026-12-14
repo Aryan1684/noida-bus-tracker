@@ -4,6 +4,7 @@ import threading
 import time
 from services.database_config import CONFIG
 from services.table_security import secure_tracker_table
+from services.db_concurrency import ML_SCHEMA_LOCK
 
 TABLE_COLUMNS = {
     "bus_positions": [
@@ -91,7 +92,7 @@ def migrate(source_url, target_url):
         with target.cursor() as dst:
             dst.execute("SET LOCAL statement_timeout = '60s'")
             dst.execute("SET LOCAL lock_timeout = '10s'")
-            dst.execute("SELECT pg_advisory_xact_lock(138244601)")
+            dst.execute("SELECT pg_advisory_xact_lock(%s)", (ML_SCHEMA_LOCK,))
             dst.execute("CREATE TABLE IF NOT EXISTS public.tracker_ml_migration (name TEXT PRIMARY KEY, completed_at TIMESTAMPTZ DEFAULT NOW())")
             dst.execute("ALTER TABLE public.tracker_ml_migration ENABLE ROW LEVEL SECURITY")
             dst.execute("REVOKE ALL ON public.tracker_ml_migration FROM PUBLIC")

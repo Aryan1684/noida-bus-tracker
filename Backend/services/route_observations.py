@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 from services.direction_service import ROUTES
 from services.gps_timestamp import parse_gps_timestamp
 from services.table_security import secure_tracker_table
+from services.db_concurrency import schema_lock, writer_lock, retry_contention, ROUTE_WRITE_LOCK
 
 BUCKET_SECONDS = 600
 WINDOW_SECONDS = 14 * 86400
@@ -125,6 +126,8 @@ def _ensure(connection,postgres):
     if _schema_ready and postgres:
         return
     with connection.cursor() if postgres else _sqlite_cursor(connection) as cur:
+        if postgres:
+            schema_lock(cur)
         cur.execute("""CREATE TABLE IF NOT EXISTS bus_route_observations (
             bus_id VARCHAR(80) NOT NULL, bucket BIGINT NOT NULL, catalogue_version VARCHAR(16) NOT NULL,
             route_id VARCHAR(80), reason VARCHAR(32) NOT NULL, provisional INTEGER NOT NULL,
@@ -158,6 +161,7 @@ def _insert(connection,rows,postgres):
     else:
         connection.executemany("INSERT OR IGNORE INTO bus_route_observations VALUES (?,?,?,?,?,?,?)",rows)
 
+@retry_contention
 def record_snapshot(buses):
     """Called only by the background collector, not customer requests."""
     from services.gps_service import get_direct_bus_histories
@@ -178,7 +182,10 @@ def record_snapshot(buses):
         try:
             postgres=bool(ml.DATABASE_URL)
             _ensure(conn,postgres)
-            _insert(conn,rows,postgres)
+            if postgres:
+                with conn.cursor() as cur:
+                    writer_lock(cur, ROUTE_WRITE_LOCK)
+            _insert(conn,sorted(rows, key=lambda r: r[:3]),postgres)
             if prune:
                 with conn.cursor() if postgres else _sqlite_cursor(conn) as cur:
                     cur.execute("DELETE FROM bus_route_observations WHERE bucket < "+("%s" if postgres else "?"),(int(now-RETENTION_SECONDS),))
@@ -220,6 +227,7 @@ def summarize(rows,now,first_bucket,version,families):
         "method":"Independent road geometry; sampled moving GPS fixes, not confirmed trips or schedules. Shared corridors and gaps remain unknown.",
         "buses":buses}
 
+@retry_contention
 def report(now=None):
     from services import ml_prediction_service as ml
     now=time.time() if now is None else now

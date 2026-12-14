@@ -1,11 +1,14 @@
 import math
 import os
 import sqlite3
+import threading
 import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from services.table_security import secure_tracker_table
+from services.db_concurrency import (schema_lock, writer_lock, retry_contention,
+    VALIDATION_LOG_LOCK, INGESTION_LOG_LOCK, GPS_WRITE_LOCK)
 from services.history_config import GPS_HISTORY_SECONDS
 from services.gps_timestamp import parse_gps_timestamp
 
@@ -26,6 +29,7 @@ MAX_VALIDATION_LOG_ROWS = 1000
 MAX_INGESTION_LOG_ROWS = 300
 MIN_MODEL_POINTS = 3
 _initialized = False
+_schema_lock = threading.Lock()
 
 
 def _connect():
@@ -42,117 +46,130 @@ def _connect():
         ensure_migrated()
         connection = psycopg.connect(DATABASE_URL, connect_timeout=8)
 
-        if not _initialized:
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS bus_positions (
-                        id BIGSERIAL PRIMARY KEY,
-                        bus_id VARCHAR(80) NOT NULL,
-                        source_timestamp TEXT NOT NULL DEFAULT '',
-                        event_time DOUBLE PRECISION NOT NULL,
-                        latitude DOUBLE PRECISION NOT NULL,
-                        longitude DOUBLE PRECISION NOT NULL,
-                        speed DOUBLE PRECISION,
-                        UNIQUE (bus_id, source_timestamp, latitude, longitude)
-                    )
-                    """
-                )
-                cursor.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
-                )
-                cursor.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
-                cursor.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS gps_validation_log (
-                        id BIGSERIAL PRIMARY KEY,
-                        recorded_at TEXT NOT NULL,
-                        bus_id VARCHAR(80),
-                        upstream_id TEXT,
-                        status VARCHAR(20) NOT NULL,
-                        reason TEXT NOT NULL,
-                        event_timestamp TEXT,
-                        latitude DOUBLE PRECISION,
-                        longitude DOUBLE PRECISION,
-                        details TEXT
-                    )
-                    """
-                )
-                cursor.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS ingestion_log (
-                        id BIGSERIAL PRIMARY KEY,
-                        recorded_at TEXT NOT NULL,
-                        buses_received INTEGER NOT NULL,
-                        buses_accepted INTEGER NOT NULL,
-                        buses_rejected INTEGER NOT NULL,
-                        avg_gps_age_seconds DOUBLE PRECISION,
-                        upstream_latency_ms DOUBLE PRECISION,
-                        anomalies_detected INTEGER NOT NULL DEFAULT 0
-                    )
-                    """
-                )
-                secure_tracker_table(cursor, "bus_positions")
-                secure_tracker_table(cursor, "gps_validation_log")
-                secure_tracker_table(cursor, "ingestion_log")
-            connection.commit()
-            _initialized = True
+        try:
+            with _schema_lock:
+                if not _initialized:
+                    with connection.cursor() as cursor:
+                        schema_lock(cursor)
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS bus_positions (
+                                id BIGSERIAL PRIMARY KEY,
+                                bus_id VARCHAR(80) NOT NULL,
+                                source_timestamp TEXT NOT NULL DEFAULT '',
+                                event_time DOUBLE PRECISION NOT NULL,
+                                latitude DOUBLE PRECISION NOT NULL,
+                                longitude DOUBLE PRECISION NOT NULL,
+                                speed DOUBLE PRECISION,
+                                UNIQUE (bus_id, source_timestamp, latitude, longitude)
+                            )
+                            """
+                        )
+                        cursor.execute(
+                            "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
+                        )
+                        cursor.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS gps_validation_log (
+                                id BIGSERIAL PRIMARY KEY,
+                                recorded_at TEXT NOT NULL,
+                                bus_id VARCHAR(80),
+                                upstream_id TEXT,
+                                status VARCHAR(20) NOT NULL,
+                                reason TEXT NOT NULL,
+                                event_timestamp TEXT,
+                                latitude DOUBLE PRECISION,
+                                longitude DOUBLE PRECISION,
+                                details TEXT
+                            )
+                            """
+                        )
+                        cursor.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS ingestion_log (
+                                id BIGSERIAL PRIMARY KEY,
+                                recorded_at TEXT NOT NULL,
+                                buses_received INTEGER NOT NULL,
+                                buses_accepted INTEGER NOT NULL,
+                                buses_rejected INTEGER NOT NULL,
+                                avg_gps_age_seconds DOUBLE PRECISION,
+                                upstream_latency_ms DOUBLE PRECISION,
+                                anomalies_detected INTEGER NOT NULL DEFAULT 0
+                            )
+                            """
+                        )
+                        secure_tracker_table(cursor, "bus_positions")
+                        secure_tracker_table(cursor, "gps_validation_log")
+                        secure_tracker_table(cursor, "ingestion_log")
+                    connection.commit()
+                    _initialized = True
+
+        except Exception:
+            connection.close()
+            raise
 
         return connection
 
     connection = sqlite3.connect(SQLITE_PATH, timeout=10)
 
-    if not _initialized:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS bus_positions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                bus_id TEXT NOT NULL,
-                source_timestamp TEXT NOT NULL DEFAULT '',
-                event_time REAL NOT NULL,
-                latitude REAL NOT NULL,
-                longitude REAL NOT NULL,
-                speed REAL,
-                UNIQUE (bus_id, source_timestamp, latitude, longitude)
-            )
-            """
-        )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
-        )
-        connection.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS gps_validation_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                recorded_at TEXT NOT NULL,
-                bus_id TEXT,
-                upstream_id TEXT,
-                status TEXT NOT NULL,
-                reason TEXT NOT NULL,
-                event_timestamp TEXT,
-                latitude REAL,
-                longitude REAL,
-                details TEXT
-            )
-            """
-        )
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS ingestion_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                recorded_at TEXT NOT NULL,
-                buses_received INTEGER NOT NULL,
-                buses_accepted INTEGER NOT NULL,
-                buses_rejected INTEGER NOT NULL,
-                avg_gps_age_seconds REAL,
-                upstream_latency_ms REAL,
-                anomalies_detected INTEGER NOT NULL DEFAULT 0
-            )
-            """
-        )
-        connection.commit()
-        _initialized = True
+    try:
+        with _schema_lock:
+            if not _initialized:
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS bus_positions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        bus_id TEXT NOT NULL,
+                        source_timestamp TEXT NOT NULL DEFAULT '',
+                        event_time REAL NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        speed REAL,
+                        UNIQUE (bus_id, source_timestamp, latitude, longitude)
+                    )
+                    """
+                )
+                connection.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_bus_positions_bus_time ON bus_positions(bus_id, event_time DESC)"
+                )
+                connection.execute("CREATE INDEX IF NOT EXISTS idx_bus_positions_event_time ON bus_positions(event_time)")
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS gps_validation_log (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        recorded_at TEXT NOT NULL,
+                        bus_id TEXT,
+                        upstream_id TEXT,
+                        status TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        event_timestamp TEXT,
+                        latitude REAL,
+                        longitude REAL,
+                        details TEXT
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ingestion_log (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        recorded_at TEXT NOT NULL,
+                        buses_received INTEGER NOT NULL,
+                        buses_accepted INTEGER NOT NULL,
+                        buses_rejected INTEGER NOT NULL,
+                        avg_gps_age_seconds REAL,
+                        upstream_latency_ms REAL,
+                        anomalies_detected INTEGER NOT NULL DEFAULT 0
+                    )
+                    """
+                )
+                connection.commit()
+                _initialized = True
+
+    except Exception:
+        connection.close()
+        raise
 
     return connection
 
@@ -193,6 +210,7 @@ def _insert_positions(connection, rows):
         )
 
 
+@retry_contention
 def record_validation_audit(validation):
     connection = _connect()
     recorded_at = datetime.now(timezone.utc).isoformat()
@@ -218,16 +236,19 @@ def record_validation_audit(validation):
     try:
         if not rows:
             return
+        rows = rows[-MAX_VALIDATION_LOG_ROWS:]
         if DATABASE_URL:
             with connection.cursor() as cursor:
+                writer_lock(cursor, VALIDATION_LOG_LOCK)
                 cursor.execute(
                     """
                     SELECT COUNT(*) FROM gps_validation_log
                     """
                 )
                 current_count = int(cursor.fetchone()[0] or 0)
-                if current_count + len(rows) > MAX_VALIDATION_LOG_ROWS:
-                    cursor.execute("TRUNCATE TABLE gps_validation_log")
+                excess = current_count + len(rows) - MAX_VALIDATION_LOG_ROWS
+                if excess > 0:
+                    cursor.execute("DELETE FROM gps_validation_log WHERE id IN (SELECT id FROM gps_validation_log ORDER BY id LIMIT %s)", (excess,))
                 cursor.executemany(
                     """
                     INSERT INTO gps_validation_log
@@ -242,7 +263,7 @@ def record_validation_audit(validation):
                 connection.execute("SELECT COUNT(*) FROM gps_validation_log").fetchone()[0] or 0
             )
             if current_count + len(rows) > MAX_VALIDATION_LOG_ROWS:
-                connection.execute("DELETE FROM gps_validation_log")
+                connection.execute("DELETE FROM gps_validation_log WHERE id IN (SELECT id FROM gps_validation_log ORDER BY id LIMIT ?)", (current_count + len(rows) - MAX_VALIDATION_LOG_ROWS,))
             connection.executemany(
                 """
                 INSERT INTO gps_validation_log
@@ -257,6 +278,7 @@ def record_validation_audit(validation):
         connection.close()
 
 
+@retry_contention
 def record_ingestion_log(
     recorded_at,
     buses_received,
@@ -280,10 +302,11 @@ def record_ingestion_log(
 
         if DATABASE_URL:
             with connection.cursor() as cursor:
+                writer_lock(cursor, INGESTION_LOG_LOCK)
                 cursor.execute("SELECT COUNT(*) FROM ingestion_log")
                 current_count = int(cursor.fetchone()[0] or 0)
                 if current_count + 1 > MAX_INGESTION_LOG_ROWS:
-                    cursor.execute("TRUNCATE TABLE ingestion_log")
+                    cursor.execute("DELETE FROM ingestion_log WHERE id IN (SELECT id FROM ingestion_log ORDER BY id LIMIT %s)", (current_count + 1 - MAX_INGESTION_LOG_ROWS,))
                 cursor.execute(
                     """
                     INSERT INTO ingestion_log
@@ -298,7 +321,7 @@ def record_ingestion_log(
                 connection.execute("SELECT COUNT(*) FROM ingestion_log").fetchone()[0] or 0
             )
             if current_count + 1 > MAX_INGESTION_LOG_ROWS:
-                connection.execute("DELETE FROM ingestion_log")
+                connection.execute("DELETE FROM ingestion_log WHERE id IN (SELECT id FROM ingestion_log ORDER BY id LIMIT ?)", (current_count + 1 - MAX_INGESTION_LOG_ROWS,))
             connection.execute(
                 """
                 INSERT INTO ingestion_log
@@ -393,6 +416,7 @@ def _is_plausible_transition(connection, bus_id, event_time, latitude, longitude
     )
 
 
+@retry_contention
 def load_latest_points(bus_ids):
     connection = _connect()
     points = {}
@@ -441,6 +465,7 @@ def load_latest_points(bus_ids):
 
 
 
+@retry_contention
 def load_recent_points(bus_ids, limit=10):
     connection = _connect()
     points = {}
@@ -492,6 +517,7 @@ def load_recent_points(bus_ids, limit=10):
 
     return points
 
+@retry_contention
 def record_positions(buses, cleanup=False):
     now = time.time()
     rows = []
@@ -517,8 +543,11 @@ def record_positions(buses, cleanup=False):
         return
     connection = _connect()
     try:
+        if DATABASE_URL:
+            with connection.cursor() as cursor:
+                writer_lock(cursor, GPS_WRITE_LOCK)
         if rows:
-            _insert_positions(connection, rows)
+            _insert_positions(connection, sorted(rows, key=lambda r: (r[0], r[2], r[1], r[3], r[4])))
         if cleanup:
             _prune_positions(connection, now=now)
         connection.commit()
@@ -526,6 +555,7 @@ def record_positions(buses, cleanup=False):
         connection.close()
 
 
+@retry_contention
 def load_histories(bus_ids=None):
     """Read all genuine fixes in the rolling window, optionally filtered by bus."""
     ids = None if bus_ids is None else sorted({str(b).strip().upper() for b in bus_ids if str(b).strip()})
