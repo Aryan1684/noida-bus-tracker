@@ -9,7 +9,7 @@ import time
 
 from services.table_security import secure_tracker_table
 from services import feedback_receipts, feedback_email, night_sleep
-from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES
+from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
 
@@ -1170,7 +1170,8 @@ def admin_fleet(
         "position_confidence_counts": confidence_counts,
         "buses": buses,
         "live_gps_collector_running": collector_running(),
-        "prediction_history_minutes": LIVE_HISTORY_MINUTES,
+        "prediction_history_minutes": ROUTE_PREDICTION_MINUTES,
+        "short_forecast_history_minutes": LIVE_HISTORY_MINUTES,
         "gps_storage_history_minutes": GPS_HISTORY_MINUTES,
     }
 
@@ -1338,7 +1339,7 @@ def _finite_bus_number(value):
         return None
 
 
-def _recent_bus_history(bus, stored_history):
+def _recent_bus_history(bus, stored_history, window_seconds=LIVE_HISTORY_SECONDS):
     age_seconds = _finite_bus_number(bus.get("gps_age_seconds"))
     sample_time = time.time()
     try:
@@ -1357,7 +1358,7 @@ def _recent_bus_history(bus, stored_history):
             point_speed = float(point["speed"])
         except (TypeError, ValueError, KeyError):
             continue
-        if (sample_time - LIVE_HISTORY_SECONDS <= point_time <= sample_time + 120
+        if (sample_time - window_seconds <= point_time <= sample_time + 120
             and -90 <= point_lat <= 90 and -180 <= point_lon <= 180 and 0 <= point_speed <= 120):
             history.append({"time": point_time, "latitude": point_lat, "longitude": point_lon, "speed": point_speed})
     return sorted(history, key=lambda point: point["time"]), sample_time
@@ -1468,7 +1469,11 @@ def _enrich_nearby_buses_with_history(buses):
         bus_id = str(bus.get("bus_id") or "").strip().upper()
         from services.gps_service import _parse_timestamp
         fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
-        history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time])
+        route_history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time], window_seconds=ROUTE_PREDICTION_SECONDS)
+        history = [point for point in route_history if point["time"] >= _sample_time - LIVE_HISTORY_SECONDS]
+        bus["route_context_window_minutes"] = ROUTE_PREDICTION_MINUTES
+        bus["route_context_points"] = len(route_history)
+        bus["route_context_span_minutes"] = round((route_history[-1]["time"] - route_history[0]["time"]) / 60, 1) if len(route_history) >= 2 else 0
         bus["history_points_used"] = len(history)
         bus["history_span_minutes"] = round((history[-1]["time"] - history[0]["time"]) / 60, 1) if len(history) >= 2 else 0
         bus["speed_history"] = [
@@ -1484,8 +1489,8 @@ def _enrich_nearby_buses_with_history(buses):
             bus["nearby_place_source"] = place["source"]
             bus["nearby_landmark"] = place.get("landmark")
 
-        if history:
-            movement = update_bus_history(bus, history)
+        if route_history:
+            movement = update_bus_history(bus, route_history)
             if movement:
                 bus.update(movement)
 

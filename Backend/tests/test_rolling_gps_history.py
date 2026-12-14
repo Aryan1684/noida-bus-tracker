@@ -26,8 +26,9 @@ class RollingHistoryTests(unittest.TestCase):
             self.assertEqual(len(gps.get_direct_bus_histories(["BUS"],limit=2)["BUS"]),2)
 
     def test_four_hour_retention_and_separate_live_window(self):
-        from services.history_config import GPS_HISTORY_MINUTES, LIVE_HISTORY_MINUTES
+        from services.history_config import GPS_HISTORY_MINUTES, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_MINUTES
         self.assertEqual(GPS_HISTORY_MINUTES,240)
+        self.assertEqual(ROUTE_PREDICTION_MINUTES,240)
         self.assertEqual(LIVE_HISTORY_MINUTES,45)
         db=sqlite3.connect(":memory:")
         self.addCleanup(db.close)

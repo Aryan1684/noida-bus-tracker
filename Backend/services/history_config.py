@@ -1,5 +1,8 @@
-"""Four-hour storage; preserve the existing 45-minute live prediction/API window."""
+"""Four-hour storage and destination context; short live payload/forecast window."""
 GPS_HISTORY_MINUTES = 240
 GPS_HISTORY_SECONDS = GPS_HISTORY_MINUTES * 60
 LIVE_HISTORY_MINUTES = 45
 LIVE_HISTORY_SECONDS = LIVE_HISTORY_MINUTES * 60
+
+ROUTE_PREDICTION_MINUTES = GPS_HISTORY_MINUTES
+ROUTE_PREDICTION_SECONDS = ROUTE_PREDICTION_MINUTES * 60

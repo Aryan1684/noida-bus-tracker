@@ -2,6 +2,7 @@ import math
 import json
 from pathlib import Path
 from utils.distance import calculate_distance
+from services.history_config import ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES
 
 MIN_MOVEMENT_KM = 0.08
 
@@ -424,8 +425,58 @@ def _history_movement_bearing(history):
     )
 
 
+def _route_context(history):
+    """Bounded independent road-family evidence across the last four hours.
+
+    Use at most one moving fix per five-minute bucket. Older observations
+    contribute weakly; recent exclusive matches outweigh earlier trips.
+    Never infer a direction from the historical family vote.
+    """
+    from services.route_observations import catalogue, distances
+    if not history:
+        return {}, {}
+    end = history[-1]["time"]
+    buckets = {}
+    for point in history:
+        age = end - point["time"]
+        if 0 <= age <= ROUTE_PREDICTION_SECONDS and _safe_speed(point.get("speed")) >= 3:
+            buckets[int(age // 300)] = point if int(age // 300) not in buckets or point["time"] > buckets[int(age // 300)]["time"] else buckets[int(age // 300)]
+    if not buckets:
+        return {}, {}
+    _, index, _ = catalogue()
+    weights, recent = {}, {}
+    total = 0.0
+    for point in buckets.values():
+        age = end - point["time"]
+        weight = 2 ** (-age / 2700.0)
+        total += weight
+        ranked = sorted((distance, family, provisional) for family, (distance, provisional) in distances(point["latitude"], point["longitude"], index).items())
+        if not ranked or ranked[0][0] > 100 or (len(ranked) > 1 and ranked[1][0] - ranked[0][0] < 60):
+            continue
+        _, family, provisional = ranked[0]
+        weights[family] = weights.get(family, 0.0) + weight * (0.65 if provisional else 1.0)
+        if age <= 1800:
+            recent[family] = recent.get(family, 0) + 1
+    return ({family: value / total for family, value in weights.items()} if total else {}), recent
+
+
+def _recent_motion_history(history):
+    """Current heading must not use disconnected fixes or an earlier trip."""
+    if not history:
+        return []
+    last = history[-1]["time"]
+    recent = [history[-1]]
+    for point in reversed(history[:-1]):
+        if last - point["time"] > 900 or recent[-1]["time"] - point["time"] > 180:
+            break
+        recent.append(point)
+    return list(reversed(recent))
+
+
 def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=None, history_points=None):
     candidates = []
+    context, recent_support = _route_context(history_points)
+    current_history = _recent_motion_history(list(history_points or []))
 
     for route in ROUTES:
         if not route_applies(bus_id, route):
@@ -444,7 +495,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         history_indices = []
 
         if history_points:
-            recent_points = list(history_points)[-10:]
+            recent_points = current_history[-10:]
 
             for point in recent_points:
                 best_index = None
@@ -516,15 +567,19 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
                 )
                 score += min(turn_change, 90) / 25
 
-            candidates.append(
-                (score, route, segment, difference)
-            )
+            # Context is a small tie-breaker, never a replacement for current
+            # road proximity and heading. Old-only evidence cannot resolve a
+            # genuinely ambiguous terminal.
+            base_score = score
+            if difference <= 55 and segment["distance"] <= 0.3:
+                score -= min(3.0, 3.0 * context.get(route["catalog_id"], 0.0))
+            candidates.append((score, route, segment, difference, base_score))
 
     if not candidates:
         return None
 
     candidates.sort(key=lambda item: item[0])
-    best_score, best_route, segment, difference = candidates[0]
+    best_score, best_route, segment, difference, best_base_score = candidates[0]
 
     if difference > 90 or segment["distance"] > 4.0:
         return None
@@ -542,10 +597,10 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
     terminal_stop = display_route_stop(best_route.get("terminal", route_stops[-1]), best_route["id"])
     destination_ambiguous = any(
         display_route_stop(candidate_route.get("terminal", candidate_route["points"][-1]), candidate_route["id"]) != terminal_stop
-        and score - best_score <= 2.5
+        and (score - best_score <= 2.5 or (candidate_base_score - best_base_score <= 2.5 and recent_support.get(best_route['catalog_id'], 0) < 2))
         and candidate_difference <= 35
         and difference <= 35
-        for score, candidate_route, candidate_segment, candidate_difference in candidates[1:]
+        for score, candidate_route, candidate_segment, candidate_difference, candidate_base_score in candidates[1:]
     )
     if best_route.get("alignment_unverified") or segment["index"] >= best_route.get("unverified_from_leg", len(route_stops)):
         confidence = "Low"
@@ -568,7 +623,10 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         "last_stop_confidence": confidence,
         "route": route_name,
         "route_confidence": confidence,
-        "route_distance_km": round(segment["distance"], 2)
+        "route_distance_km": round(segment["distance"], 2),
+        "route_context_window_minutes": ROUTE_PREDICTION_MINUTES,
+        "route_context_support": round(context.get(best_route["catalog_id"], 0.0), 3),
+        "route_context_recent_matches": recent_support.get(best_route["catalog_id"], 0),
     }
 
 
@@ -695,7 +753,11 @@ def update_bus_history(bus, history_points=None):
     if not bus_id:
         return None
 
-    history = list(history_points or [])
+    history = sorted(history_points or [], key=lambda p: p["time"])
+    if history:
+        cutoff = history[-1]["time"] - ROUTE_PREDICTION_SECONDS
+        history = [p for p in history if p["time"] >= cutoff]
+    motion_history = _recent_motion_history(history)
 
     packet_heading = moving_packet_heading(bus)
     if history and (history[-1]["latitude"], history[-1]["longitude"]) != (bus.get("latitude"), bus.get("longitude")):
@@ -728,7 +790,7 @@ def update_bus_history(bus, history_points=None):
     current_speed = _safe_speed(bus.get("speed"))
     current_status = str(bus.get("vehicle_status") or "").strip().lower()
 
-    previous_fix = history[-2] if len(history) >= 2 else last
+    previous_fix = motion_history[-2] if len(motion_history) >= 2 else last
     recent_distance_km = calculate_distance(
         previous_fix["latitude"],
         previous_fix["longitude"],
@@ -739,12 +801,14 @@ def update_bus_history(bus, history_points=None):
     recent_implied_speed = recent_distance_km / (recent_interval_seconds / 3600.0)
     movement_evidence = (
         current_speed >= 3
-        or movement_km >= MIN_MOVEMENT_KM
         or recent_distance_km >= 0.03
         or recent_implied_speed >= 3
     )
 
-    bearing = packet_heading if packet_heading is not None else _history_movement_bearing(history)
+    bearing = packet_heading if packet_heading is not None else _history_movement_bearing(motion_history)
+    if current_status in {'stationary', 'no_signal', 'offline', 'unavailable'} or bus.get('data_stale') or bus.get('is_stale') or bus.get('snapshot_stale'):
+        movement_evidence = False
+        bearing = None
 
     if not movement_evidence and (current_status == "stationary" or current_speed < 3):
         return {
@@ -789,9 +853,9 @@ def update_bus_history(bus, history_points=None):
 
     previous_bearing = None
 
-    if len(history) >= 3:
-        previous = history[-3]
-        middle = history[-2]
+    if len(motion_history) >= 3:
+        previous = motion_history[-3]
+        middle = motion_history[-2]
         previous_bearing = calculate_bearing(
             previous["latitude"],
             previous["longitude"],
@@ -830,7 +894,7 @@ def update_bus_history(bus, history_points=None):
             last["latitude"],
             last["longitude"],
             bearing,
-            history
+            motion_history
         )
         if destination_prediction:
             result.update(destination_prediction)
