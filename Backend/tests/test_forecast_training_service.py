@@ -21,7 +21,7 @@ class ForecastTrainingTests(unittest.TestCase):
     def test_training_samples_have_feature_shape_and_three_minute_targets(self):
         samples = build_training_samples({"TEST-BUS": make_history()})
         self.assertGreater(len(samples), 10)
-        self.assertEqual(len(samples[0]["features"]), 23)
+        self.assertEqual(len(samples[0]["features"]), 58)
         self.assertEqual(len(samples[0]["target"]), 2)
 
     def test_forecast_behind_current_heading_is_withheld(self):
@@ -76,6 +76,52 @@ class ForecastTrainingTests(unittest.TestCase):
         self.assertEqual(status["training_history_minutes"],240)
         self.assertIsNone(status["active_model_training_history_minutes"])
         self.assertTrue(status["active"])
+
+
+    def test_four_hour_features_causal_and_use_older_than_45_minutes(self):
+        from services import forecast_training_service as f
+        history = make_history(241)
+        changed = [dict(p) for p in history]
+        for p in changed[:150]:
+            p["speed"] = 45
+        a = f._feature_vector(history,240)
+        b = f._feature_vector(changed,240)
+        self.assertEqual(a[:44], b[:44])  # base + 5/15/45 minute windows
+        self.assertNotEqual(a[44:], b[44:])
+        self.assertEqual(a, f._feature_vector(history+make_history(10,start=history[-1]["time"]+60),240))
+        self.assertEqual(len(f._feature_vector(history,240,feature_version=1)),23)
+
+    def test_live_model_receives_same_features_as_training(self):
+        from services import forecast_training_service as f
+        history=make_history(241)
+        model=Mock()
+        model.predict.return_value=[(50,50)]
+        with patch.object(f,"_load_model",return_value={"model":model,"feature_version":2}):
+            result=f.predict_three_minute(history)
+        self.assertTrue(result["context_enabled"])
+        self.assertEqual(result["input_window_minutes"],240)
+        self.assertEqual(result["observed_history_span_minutes"],240)
+        self.assertEqual(model.predict.call_args.args[0][0],f._feature_vector(history,240))
+
+    def test_partial_context_does_not_fake_coverage_and_gaps_not_bridged(self):
+        from services import forecast_training_service as f
+        history=make_history(6)
+        history[0]["time"] -= 7200
+        features=f._long_context_features(history,5)
+        self.assertLess(features[-7],.02)
+        self.assertEqual(len(features),35)
+
+    def test_legacy_model_is_explicit_fallback(self):
+        from services import forecast_training_service as f
+        model=Mock()
+        model.predict.return_value=[(50,50)]
+        with patch.object(f,"_load_model",return_value={"model":model,"feature_version":1}):
+            result=f.predict_three_minute(make_history(241))
+        self.assertFalse(result["context_enabled"])
+        self.assertEqual(result["input_window_minutes"],45)
+        self.assertEqual(len(model.predict.call_args.args[0][0]),23)
+        self.assertTrue(f.feature_upgrade_due({"active":True,"model_version":1,"last_attempt_at":1},now=1000))
+        self.assertFalse(f.feature_upgrade_due({"active":True,"model_version":1,"last_attempt_at":900},now=1000))
 
 
 if __name__ == "__main__":
