@@ -426,17 +426,17 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
 
     # Forecast the new GPS packet before publishing it. Only the cached model
     # and local history are used; slow route/database enrichment cannot delay it.
-    from services.forecast_training_service import forecast_for_fix
+    from services.forecast_training_service import forecasts_for_fixes
+    forecast_started = time.perf_counter()
     forecast_histories = get_direct_bus_histories(latest)
+    forecasts = forecasts_for_fixes(buses, forecast_histories)
     for bus in buses:
-        try:
-            forecast = forecast_for_fix(bus, forecast_histories.get(bus["bus_id"], []))
-        except Exception:
-            forecast = None
+        forecast = forecasts.get(bus["bus_id"])
         bus["forecast_3m"] = forecast
         bus["forecast_3m_available"] = forecast is not None
         bus["forecast_sync_status"] = "synchronized" if forecast else "unavailable"
 
+    forecast_ms = (time.perf_counter() - forecast_started) * 1000
     checked_at = time.time()
 
     with _cache_lock:
@@ -445,6 +445,7 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
         _direct_feed_checked_at = checked_at
         _direct_feed_state = "available" if buses else "empty"
 
+    print(f"Forecast snapshot published: buses={len(buses)} forecasts={sum(b['forecast_3m_available'] for b in buses)} inference_ms={forecast_ms:.1f} published_at={checked_at:.3f}", flush=True)
     print(
         f"Raw MARGDARSHI GPS parsed: buses={len(buses)}; history-backed movement analysis follows",
         flush=True,
