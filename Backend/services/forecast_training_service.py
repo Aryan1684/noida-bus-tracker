@@ -796,31 +796,26 @@ def _load_model():
         return _model_cache
 
 
-def predict_three_minute(history, packet_heading=None, cached_only=False):
+def _prepare_forecast(history, bundle):
     cleaned = _clean_history(history or [])
     if len(cleaned) < LAG_COUNT + 1:
         return None
-
-    # A cache miss must not block a public bus request on PostgreSQL.
-    bundle = _model_cache if cached_only else _load_model()
-    if not bundle:
+    version = bundle.get("feature_version", LEGACY_FEATURE_VERSION)
+    cutoff = cleaned[-1]["time"] - FORECAST_INPUT_HISTORY_SECONDS
+    cleaned = [p for p in cleaned if p["time"] >= cutoff]
+    if len(cleaned) < LAG_COUNT + 1 or cleaned[-1]["time"] - cleaned[-2]["time"] > 180:
         return None
-
-    try:
-        version = bundle.get("feature_version", LEGACY_FEATURE_VERSION)
-        cutoff = cleaned[-1]["time"] - FORECAST_INPUT_HISTORY_SECONDS
-        cleaned = [p for p in cleaned if p["time"] >= cutoff]
+    if version == LEGACY_FEATURE_VERSION:
+        cleaned = [p for p in cleaned if p["time"] >= cleaned[-1]["time"]-2700]
         if len(cleaned) < LAG_COUNT + 1:
             return None
-        # Do not project from disconnected last fixes.
-        if cleaned[-1]["time"] - cleaned[-2]["time"] > 180:
-            return None
-        if version == LEGACY_FEATURE_VERSION:
-            # Preserve validated v1 during rollout, and label it explicitly.
-            cleaned = [p for p in cleaned if p["time"] >= cleaned[-1]["time"]-2700]
-            if len(cleaned) < LAG_COUNT + 1:
-                return None
-        north_m, east_m = [float(value) for value in bundle["model"].predict([_feature_vector(cleaned, len(cleaned) - 1, feature_version=version)])[0]]
+    return cleaned, version, _feature_vector(cleaned, len(cleaned) - 1, feature_version=version)
+
+
+def _format_forecast(prepared, prediction, bundle, packet_heading):
+    cleaned, version, _ = prepared
+    try:
+        north_m, east_m = [float(value) for value in prediction]
         current = cleaned[-1]
         latitude = current["latitude"]
         longitude = current["longitude"]
@@ -865,8 +860,22 @@ def predict_three_minute(history, packet_heading=None, cached_only=False):
         return None
 
 
-def forecast_for_fix(bus, history, now=None):
-    """Publish only a forecast anchored to this exact genuine GPS packet."""
+def predict_three_minute(history, packet_heading=None, cached_only=False):
+    bundle = _model_cache if cached_only else _load_model()
+    if not bundle:
+        return None
+    try:
+        prepared = _prepare_forecast(history, bundle)
+        if prepared is None:
+            return None
+        prediction = bundle["model"].predict([prepared[2]])[0]
+        return _format_forecast(prepared, prediction, bundle, packet_heading)
+    except Exception:
+        return None
+
+
+def _forecast_input_for_fix(bus, history, now=None):
+    """Validate genuine GPS origin before preparing model inputs."""
     from services.gps_timestamp import parse_gps_timestamp
     now = time.time() if now is None else now
     fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
@@ -891,7 +900,47 @@ def forecast_for_fix(bus, history, now=None):
     heading=bus.get("gps_heading")
     if heading is None:
         heading=bus.get("heading")
-    return predict_three_minute(points,packet_heading=heading,cached_only=True)
+    return points, heading
+
+
+def forecast_for_fix(bus, history, now=None):
+    """Publish only a forecast anchored to this exact genuine GPS packet."""
+    inputs = _forecast_input_for_fix(bus, history, now)
+    if inputs is None:
+        return None
+    points, heading = inputs
+    return predict_three_minute(points, packet_heading=heading, cached_only=True)
+
+
+def forecasts_for_fixes(buses, histories, now=None):
+    """One cached-model inference per GPS snapshot, not one per bus or user."""
+    bundle = _model_cache
+    if not bundle:
+        return {}
+    now = time.time() if now is None else now
+    ready = []
+    for bus in buses:
+        try:
+            bus_id = bus["bus_id"]
+            inputs = _forecast_input_for_fix(bus, histories.get(bus_id, []), now)
+            if inputs is None:
+                continue
+            points, heading = inputs
+            prepared = _prepare_forecast(points, bundle)
+            if prepared is not None:
+                ready.append((bus_id, prepared, heading))
+        except Exception:
+            continue
+    if not ready:
+        return {}
+    try:
+        predictions = bundle["model"].predict([prepared[2] for _, prepared, _ in ready])
+        if len(predictions) != len(ready):
+            return {}
+    except Exception:
+        return {}
+    return {bus_id: _format_forecast(prepared, prediction, bundle, heading)
+            for (bus_id, prepared, heading), prediction in zip(ready, predictions)}
 
 
 def forecast_matches_fix(forecast, bus, fix_time):
