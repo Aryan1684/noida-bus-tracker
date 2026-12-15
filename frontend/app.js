@@ -23,7 +23,7 @@ let busMarkers = [];
 let selectedBusId = null;
 let followedBusId = null;
 let refreshInterval = null;
-const nearbyPolling = NoidaTrafficPolling.createPollPolicy(10000);
+const nearbyPolling = NoidaTrafficPolling.createPollPolicy(5000);
 let lastNearbyKey = null, lastNearbySuccess = null, lastNearbyFailure = null;
 const nearbyKey = (location, radius) => JSON.stringify([location.lat, location.lon, String(radius)]);
 let enrichmentTimer = null;
@@ -658,7 +658,10 @@ function startAutoRefresh() {
 }
 document.addEventListener("visibilitychange", () => {
     if (document.hidden) { clearTimeout(refreshInterval); clearTimeout(enrichmentTimer); }
-    else if (confirmedLocation) startAutoRefresh();
+    else if (confirmedLocation) {
+        if (!isLoading && !nearbyPolling.remaining()) void loadNearbyBuses(confirmedLocation, true);
+        else startAutoRefresh();
+    }
 });
 
 async function refreshBuses() {
@@ -831,7 +834,7 @@ async function loadNearbyBuses(
             );
         } else {
             updateLocationMessage(
-                `${data.count} electric buses found within ${radius} km.` + (data.buses.some(bus => bus.enrichment_status === "pending") ? " Route and ML estimates are updating…" : "")
+                `${data.count} electric buses found within ${radius} km.` + (data.buses.some(bus => bus.enrichment_status === "pending") ? " Route estimates are updating…" : "")
             );
         }
 
@@ -1192,7 +1195,7 @@ function createBusCard(bus, rankIndex = 0) {
     const historyHtml = Number.isFinite(historyCount) && historyCount > 0
         ? "<span class='bus-meta'>History " + Math.round(historyCount) + " recent points</span>"
         : "";
-    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? "Route and ML estimates updating…" : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : "");
+    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? "Route estimates updating…" : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : "");
 
     card.innerHTML =
         "<div class='bus-card-top'>" +
@@ -2239,6 +2242,19 @@ function updateSelectedBusPanel(bus) {
         movementNode.textContent = Number.isFinite(historyCount) && historyCount >= 2
             ? "History " + Math.round(historyCount) + " points" + (Number.isFinite(historyMinutes) && historyMinutes > 0 ? " · " + historyMinutes.toFixed(1) + " min" : "")
             : "Collecting movement history";
+    }
+
+    const forecastNode = document.getElementById("selectedBusForecast");
+    if (forecastNode) {
+        const f = bus.forecast_3m;
+        const valid = bus.forecast_3m_available === true && !freshness.stale && f &&
+            Number.isFinite(f.latitude) && Number.isFinite(f.longitude) &&
+            Number.isFinite(f.origin_fix_time) && f.origin_fix_time === Number(bus.gps_fix_time) &&
+            Date.now() / 1000 - f.origin_fix_time <= 120;
+        forecastNode.textContent = valid
+            ? f.latitude.toFixed(5) + ", " + f.longitude.toFixed(5) + " · GPS " +
+                new Date(f.origin_fix_time * 1000).toLocaleTimeString("en-IN")
+            : "Unavailable for current GPS fix";
     }
 
     if (etaNode) {
