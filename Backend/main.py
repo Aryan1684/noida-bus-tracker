@@ -1284,7 +1284,25 @@ def _assemble_processed_buses():
                     bus["prediction_applied"] = False
                 result.append(bus)
             else:
-                result.append({**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"})
+                bus = {**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"}
+                # Resolve the current GPS location independently of expensive route matching.
+                if not (raw.get("snapshot_stale") or raw.get("data_stale") or raw.get("is_stale")):
+                    lat = _finite_bus_number(raw.get("latitude"))
+                    lon = _finite_bus_number(raw.get("longitude"))
+                    if lat is not None and lon is not None:
+                        place = _nearest_landmark_label(lat, lon)
+                        bus["nearby_place"] = place["label"]
+                    if processed and processed.get("enrichment_status") == "complete":
+                        from services.gps_timestamp import parse_gps_timestamp
+                        now = time.time()
+                        old_fix = parse_gps_timestamp(processed.get("gps_fix_time") or processed.get("source_timestamp") or processed.get("timestamp"), now)
+                        new_fix = parse_gps_timestamp(raw.get("gps_fix_time") or raw.get("source_timestamp") or raw.get("timestamp"), now)
+                        if (old_fix is not None and new_fix is not None and 0 <= now-old_fix <= 120
+                                and old_fix <= new_fix and not processed.get("data_stale") and not processed.get("is_stale")):
+                            next_stop = processed.get("likely_next_stop") or processed.get("likely_towards")
+                            if next_stop and str(next_stop).strip().lower() not in ("unknown", "unknownroute"):
+                                bus["previous_route_estimate"] = {"next_stop": str(next_stop), "origin_fix_time": old_fix}
+                result.append(bus)
         histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
         now = time.time()
         from services.gps_timestamp import parse_gps_timestamp
@@ -1313,6 +1331,14 @@ def _assemble_processed_buses():
             bus["forecast_3m"] = forecast
             bus["forecast_3m_available"] = forecast is not None
             bus["forecast_sync_status"] = "synchronized" if forecast else "unavailable"
+            previous = raw.get("previous_forecast_3m")
+            bus.pop("previous_forecast_3m", None)
+            if (forecast is None and isinstance(previous, dict) and fix_time is not None
+                    and not (bus.get("data_stale") or bus.get("is_stale") or bus.get("snapshot_stale"))
+                    and 0 <= now-fix_time <= 120):
+                origin = _finite_bus_number(previous.get("origin_fix_time"))
+                if origin is not None and origin <= fix_time and 0 <= now-origin <= 120:
+                    bus["previous_forecast_3m"] = previous
             bus["history_server_time"] = now
             bus["speed_history"] = [{k: point[k] for k in ("time", "speed", "latitude", "longitude")} for _, point in sorted(points.items()) if now-LIVE_HISTORY_SECONDS <= point["time"] <= now+120]
             bus["history_window_minutes"] = LIVE_HISTORY_MINUTES
