@@ -1285,13 +1285,7 @@ def _assemble_processed_buses():
                 result.append(bus)
             else:
                 bus = {**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"}
-                # Resolve the current GPS location independently of expensive route matching.
                 if not (raw.get("snapshot_stale") or raw.get("data_stale") or raw.get("is_stale")):
-                    lat = _finite_bus_number(raw.get("latitude"))
-                    lon = _finite_bus_number(raw.get("longitude"))
-                    if lat is not None and lon is not None:
-                        place = _nearest_landmark_label(lat, lon)
-                        bus["nearby_place"] = place["label"]
                     if processed and processed.get("enrichment_status") == "complete":
                         from services.gps_timestamp import parse_gps_timestamp
                         now = time.time()
@@ -1320,6 +1314,16 @@ def _assemble_processed_buses():
                 and lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180):
                 points[fix_time] = {"time": fix_time, "speed": speed, "latitude": lat, "longitude": lon}
             bus["gps_fix_time"] = fix_time
+            # A location label is independent of route/ML enrichment, including
+            # matched processed rows and last-known fixes.
+            place_label = str(bus.get("nearby_place") or "").strip()
+            if (not place_label or place_label.lower() in {"unknown", "gps location", "last known location",
+                    "nearby location being resolved", "nearby location is being resolved"}):
+                if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+                    place = _nearest_landmark_label(lat, lon)
+                    bus["nearby_place"] = place["label"]
+                    bus["nearby_place_source"] = place["source"]
+                    bus["nearby_landmark"] = place.get("landmark")
             # Raw publication owns the synchronized forecast. Never reuse an
             # estimate anchored to an older fix while enrichment catches up.
             raw = raw_by_id.get(bus["bus_id"], {})

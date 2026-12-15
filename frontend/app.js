@@ -1124,7 +1124,7 @@ function createBusCard(bus, rankIndex = 0) {
     const hasMatchedNextStop = Boolean(nextStopValue && (bus.route_path_id || bus.route_id) && bus.route_confidence);
     const rawDirection = String(bus.direction || "").trim();
     const cardinalDirection = /^(moving|stationary|unknown|direction unavailable)$/i.test(rawDirection) ? "" : rawDirection;
-    const currentPlace = String(bus.nearby_place || "").trim();
+    const currentPlace = currentBusPlace(bus);
     let directionHtml = "";
 
     if (isCurrentlyMoving) {
@@ -1133,7 +1133,7 @@ function createBusCard(bus, rankIndex = 0) {
             : hasMatchedNextStop ? "MOVING TOWARDS" : "CURRENTLY MOVING THROUGH";
         const directionText = hasMatchedNextStop
             ? nextStopValue
-            : [currentPlace, cardinalDirection].filter(Boolean).join(" · ") || "Nearby location being resolved";
+            : [currentPlace, cardinalDirection].filter(Boolean).join(" · ");
         directionHtml = "<div class='bus-direction'><span class='direction-arrow' style='transform:rotate(" + heading + "deg)'></span><div><small>" + directionLabel + "</small><strong>" + escapeHtml(directionText) + "</strong></div></div>";
     } else if (movementState === "no_signal") {
         directionHtml = "<div class='bus-direction'><span class='direction-wait' aria-hidden='true'></span><div><small>LAST KNOWN MOVEMENT</small><strong>" + escapeHtml(cardinalDirection || "No signal") + "</strong></div></div>";
@@ -1226,7 +1226,7 @@ function createBusCard(bus, rankIndex = 0) {
         lastStopHtml +
         nextStopHtml +
         "<div class='bus-meta-row'>" +
-            "<span class='bus-meta'>Location " + escapeHtml(String(bus.nearby_place || locationText)) + "</span>" +
+            "<span class='bus-meta'>Location " + escapeHtml(currentBusPlace(bus)) + "</span>" +
             "<span class='bus-meta'>Distance " + escapeHtml(distanceText) + "</span>" +
             "<span class='bus-meta'>Speed " + escapeHtml(speedText) + "</span>" +
             movementHtml +
@@ -1390,7 +1390,7 @@ function createPopupContent(bus) {
     const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude)
         ? latitude.toFixed(5) + ", " + longitude.toFixed(5)
         : "Unavailable";
-    const locationText = String(bus.nearby_place || bus.location_label || coordinates);
+    const locationText = currentBusPlace(bus);
     const rawDistance = bus && bus.distance_km;
     const distanceValue = rawDistance !== undefined && rawDistance !== null && rawDistance !== "" ? Number(rawDistance) : NaN;
     const distanceText = Number.isFinite(distanceValue)
@@ -2041,60 +2041,72 @@ async function showAddress(latitude, longitude) {
 }
 
 
-let selectedPlaceLookupToken = 0;
+const selectedPlaceCache = new Map();
+const selectedPlacePending = new Set();
+let lastSelectedPlaceLookupAt = 0;
+
+function busPlaceCell(bus) {
+    if (bus?.latitude == null || bus?.longitude == null || bus.latitude === "" || bus.longitude === "") return null;
+    const lat = Number(bus.latitude), lon = Number(bus.longitude);
+    return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+        ? lat.toFixed(3) + "," + lon.toFixed(3) : null;
+}
+
+function currentBusPlace(bus) {
+    const cached = selectedPlaceCache.get(busPlaceCell(bus));
+    const local = routeNetwork && routeHelpers
+        ? routeHelpers.visibleStopEntries(routeNetwork).map(([name,[longitude,latitude]])=>({name,latitude,longitude}))
+        : LOCAL_PLACES;
+    return NoidaTrafficPolling.busPlaceLabel(bus, local,
+        cached && Date.now() - cached.at < 300000 ? cached.label : null);
+}
 
 async function resolveSelectedBusPlace(bus) {
-    const token = ++selectedPlaceLookupToken;
-    const busId = String(bus && bus.bus_id || "");
     const placeNode = document.getElementById("selectedBusPlace");
     const coordinateNode = document.getElementById("selectedBusCoordinates");
-    const rawLatitude = bus && bus.latitude;
-    const rawLongitude = bus && bus.longitude;
-    const latitude = rawLatitude !== undefined && rawLatitude !== null && rawLatitude !== "" ? Number(rawLatitude) : NaN;
-    const longitude = rawLongitude !== undefined && rawLongitude !== null && rawLongitude !== "" ? Number(rawLongitude) : NaN;
-
-    if (coordinateNode) {
-        coordinateNode.textContent = Number.isFinite(latitude) && Number.isFinite(longitude)
-            ? "GPS fix " + latitude.toFixed(5) + ", " + longitude.toFixed(5)
-            : "GPS coordinates unavailable";
-    }
-
-    const fallback = String(bus && (bus.nearby_place || bus.location_label) || "").trim();
-    if (placeNode) placeNode.textContent = fallback || "Finding nearest landmark...";
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
-
+    const key = busPlaceCell(bus);
+    const latitude = Number(bus?.latitude), longitude = Number(bus?.longitude);
+    if (coordinateNode) coordinateNode.textContent = key
+        ? "GPS fix " + latitude.toFixed(5) + ", " + longitude.toFixed(5)
+        : "GPS coordinates unavailable";
+    if (placeNode) placeNode.textContent = currentBusPlace(bus);
+    // The label is already visible. Reverse lookup is an optional refinement,
+    // not a prerequisite for displaying the current location.
+    if (!key || getBusFreshness(bus).stale || bus.is_stale || bus.snapshot_stale ||
+        latitude < 28.10 || latitude > 28.80 || longitude < 77.20 || longitude > 77.75) return;
+    const cached = selectedPlaceCache.get(key);
+    if ((cached && Date.now() - cached.at < 300000) || selectedPlacePending.has(key) ||
+        Date.now() - lastSelectedPlaceLookupAt < 15000) return;
+    lastSelectedPlaceLookupAt = Date.now();
+    selectedPlacePending.add(key);
     try {
-        const response = await fetch(
+        const response = await fetchWithTimeout(
             API_BASE_URL + "/api/location-label?lat=" + encodeURIComponent(latitude) + "&lon=" + encodeURIComponent(longitude),
-            {cache:"no-store"}
+            {cache:"no-store"}, 10000
         );
         if (!response.ok) return;
         const data = await response.json();
-        if (
-            token !== selectedPlaceLookupToken ||
-            String(selectedBusId || "") !== busId
-        ) return;
-        if (placeNode && data.label) placeNode.textContent = String(data.label);
-        const selected = currentBuses.find(item => String(item.bus_id) === busId);
-        const selectedDirectionNode = document.getElementById("selectedBusDirection");
-        const selectedDirectionLabel = document.getElementById("selectedBusDirectionLabel");
-        const selectedNextStop = String(selected && (selected.likely_next_stop || selected.likely_towards) || "").trim();
-        const hasMatchedNextStop = Boolean(
-            selectedNextStop &&
-            selected && (selected.route_path_id || selected.route_id) &&
-            selected.route_confidence &&
-            /^(high|medium)$/i.test(String(selected.route_confidence))
-        );
-        if (selected && selectedDirectionNode && getBusMovementState(selected) === "moving" && !hasMatchedNextStop) {
+        const label = typeof data?.label === "string" ? data.label.trim() : "";
+        if (!label || data.source !== "reverse_geocoded") return;
+        selectedPlaceCache.set(key,{label,at:Date.now()});
+        if (selectedPlaceCache.size > 100) selectedPlaceCache.delete(selectedPlaceCache.keys().next().value);
+        const selected = currentBuses.find(item => String(item.bus_id) === String(selectedBusId));
+        if (!selected || busPlaceCell(selected) !== key || getBusFreshness(selected).stale) return;
+        const resolved = currentBusPlace(selected);
+        if (placeNode) placeNode.textContent = resolved;
+        const directionNode = document.getElementById("selectedBusDirection");
+        const nextStop = String(selected.likely_next_stop || selected.likely_towards || "").trim();
+        const matched = Boolean(nextStop && (selected.route_path_id || selected.route_id) &&
+            /^(high|medium)$/i.test(String(selected.route_confidence)));
+        if (directionNode && getBusMovementState(selected) === "moving" && !matched) {
             const direction = String(selected.direction || "").trim();
-            const safeDirection = /^(moving|stationary|unknown|direction unavailable)$/i.test(direction) ? "" : direction;
-            selectedDirectionNode.textContent = [String(data.label), safeDirection].filter(Boolean).join(" · ") || "Nearby location resolved";
-            if (selectedDirectionLabel) selectedDirectionLabel.textContent = "CURRENTLY MOVING THROUGH";
+            const safe = /^(moving|stationary|unknown|direction unavailable)$/i.test(direction) ? "" : direction;
+            directionNode.textContent = [resolved,safe].filter(Boolean).join(" · ");
         }
-    } catch (error) {
-        if (token === selectedPlaceLookupToken && placeNode && fallback) {
-            placeNode.textContent = fallback;
-        }
+    } catch (_) {
+        // Keep the immediate GPS/landmark label if the optional request fails.
+    } finally {
+        selectedPlacePending.delete(key);
     }
 }
 
@@ -2128,7 +2140,6 @@ function updateSelectedBusPanel(bus) {
     if (!panel) return;
 
     if (!bus) {
-        selectedPlaceLookupToken += 1;
         renderSelectedBusSpeedChart(null);
         panel.classList.add("hidden");
         return;
@@ -2159,7 +2170,7 @@ function updateSelectedBusPanel(bus) {
         !/unknownroute|^unknown$/i.test(nextStop)
     );
     const matchedNextStop = Boolean(hasRouteStop && /^(high|medium)$/i.test(String(bus.route_confidence)));
-    const place = String(bus.nearby_place || bus.location_label || "").trim();
+    const place = currentBusPlace(bus);
     const cardinalDirection = String(bus.direction || "").trim();
     const normalizedDirection = /^(moving|stationary|unknown|direction unavailable)$/i.test(cardinalDirection)
         ? ""
@@ -2201,7 +2212,7 @@ function updateSelectedBusPanel(bus) {
         directionNode.textContent = moving && matchedNextStop
             ? (freshness.stale ? "Last known towards " : "") + nextStop + (compactPlace ? " · Near " + compactPlace : "")
             : moving
-            ? [freshness.stale ? "Last seen near " + compactPlace : place, normalizedDirection].filter(Boolean).join(" · ") || "Nearby location is being resolved"
+            ? [freshness.stale ? "Last seen near " + compactPlace : place, normalizedDirection].filter(Boolean).join(" · ")
             : movementState === "stationary"
             ? compactPlace ? "Stationary near " + compactPlace : "Stationary"
             : normalizedDirection || "Direction unavailable";

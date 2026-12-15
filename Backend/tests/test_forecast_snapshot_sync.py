@@ -72,3 +72,18 @@ class ForecastSnapshotSyncTests(unittest.TestCase):
             self.assertEqual("previous_forecast_3m" in result, expected)
             self.assertIsNone(result["forecast_3m"])
             self.assertFalse(result["forecast_3m_available"])
+
+    def test_nearby_place_present_for_matching_pending_and_stale_fixes(self):
+        now = time.time()
+        raw = dict(bus_id="PLACE", depot_name="NOIDA ELECTRIC", latitude=28.60226, longitude=77.44936,
+                   speed=18.7, speed_valid=True, timestamp=now, gps_fix_time=now)
+        for stale, matches in ((False, True), (False, False), (True, False)):
+            current = dict(raw, is_stale=stale, data_stale=stale, snapshot_stale=stale)
+            old = dict(raw, enrichment_status="complete", nearby_place="Nearby location being resolved",
+                       timestamp=now if matches else now-30)
+            with patch("main.get_direct_snapshot_status",return_value={"state":"available"}),patch("main.get_cached_direct_live_buses",return_value=[current]),patch("main.get_noida_electric_buses",return_value=[old]):
+                bus = main._assemble_processed_buses()[0]
+            self.assertTrue(bus["nearby_place"])
+            self.assertNotIn("being resolved", bus["nearby_place"])
+            self.assertIn(bus["nearby_place_source"], ("route_landmark","area_fallback"))
+            self.assertEqual(bus["gps_fix_time"], now)
