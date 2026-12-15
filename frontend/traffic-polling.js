@@ -102,5 +102,34 @@
             ? now + (3600 - age - snapshot) * 1000 : Infinity;
     }
     function busVisible(bus, now = Date.now()) { return now < busVisibilityDeadline(bus, now); }
-    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback, busVisible, busVisibilityDeadline });
+    // A genuine GPS fix can always be displayed, even when reverse geocoding,
+    // route enrichment or a newer backend is unavailable.
+    function busPlaceLabel(bus, landmarks = [], cachedLabel = null) {
+        const clean = value => {
+            const label = String(value || "").trim();
+            return /^(unknown|unavailable|gps location|last known location|nearby location(?: is)? being resolved|finding nearest landmark\.*)$/i.test(label) ? "" : label;
+        };
+        const cached = clean(cachedLabel);
+        if (cached) return cached;
+        const supplied = clean(bus?.nearby_place);
+        if (supplied && bus?.nearby_place_source !== "area_fallback") return supplied;
+        const lat = bus?.latitude == null || bus.latitude === "" ? NaN : Number(bus.latitude);
+        const lon = bus?.longitude == null || bus.longitude === "" ? NaN : Number(bus.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+            return supplied || clean(bus?.location_label) || "GPS location unavailable";
+        }
+        let best = null, distance = 1.5;
+        for (const point of landmarks) {
+            const name = clean(point?.name);
+            const pLat = point?.latitude, pLon = point?.longitude;
+            if (!name || !Number.isFinite(pLat) || !Number.isFinite(pLon)) continue;
+            const km = Math.hypot((pLat-lat)*111.19,(pLon-lon)*111.19*Math.cos(lat*Math.PI/180));
+            if (km <= distance) { best = name; distance = km; }
+        }
+        if (best) return "Near " + best;
+        return supplied || clean(bus?.location_label) ||
+            (lat >= 28.58 && lat <= 28.66 && lon >= 77.36 && lon <= 77.47
+                ? "Greater Noida West (approx.)" : "GPS " + lat.toFixed(5) + ", " + lon.toFixed(5));
+    }
+    root.NoidaTrafficPolling = Object.freeze({ createPollPolicy, trackerError, responseError, describeFailure, shouldFallback, busVisible, busVisibilityDeadline, busPlaceLabel });
 })(globalThis);
