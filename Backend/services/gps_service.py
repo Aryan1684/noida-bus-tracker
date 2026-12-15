@@ -440,6 +440,19 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
     checked_at = time.time()
 
     with _cache_lock:
+        previous_by_id = {bus["bus_id"]: bus for bus in _direct_snapshot}
+        for bus in buses:
+            previous = previous_by_id.get(bus["bus_id"], {})
+            last = previous.get("forecast_3m") or previous.get("previous_forecast_3m")
+            if (not bus["forecast_3m_available"] and not bus.get("is_stale")
+                    and not bus.get("data_stale") and bus.get("vehicle_status") != "no_signal"
+                    and isinstance(last, dict)):
+                origin = last.get("origin_fix_time")
+                fix = bus.get("gps_fix_time")
+                if (isinstance(origin, (int, float)) and isinstance(fix, (int, float))
+                        and 0 <= checked_at - origin <= 120 and origin <= fix):
+                    # Separate historical estimate; never claim this matches the new fix.
+                    bus["previous_forecast_3m"] = last
         _direct_snapshot = copy.deepcopy(buses)
         _direct_snapshot_at = checked_at
         _direct_feed_checked_at = checked_at
@@ -490,6 +503,7 @@ def get_cached_direct_live_buses():
             bus["forecast_3m"] = None
             bus["forecast_3m_available"] = False
             bus["forecast_sync_status"] = "stale"
+            bus.pop("previous_forecast_3m", None)
         if snapshot_stale:
             bus["is_stale"] = True
             bus["data_stale"] = True
