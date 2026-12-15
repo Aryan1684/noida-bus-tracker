@@ -49,6 +49,17 @@ let favoriteBusIds = new Set(JSON.parse(localStorage.getItem("noidaBusFavorites"
 
 const API_BASE_URL = TRACKER_API;
 
+function recentEstimate(bus, estimate) {
+    const origin = estimate?.origin_fix_time;
+    const fix = Number(bus?.gps_fix_time);
+    const age = Date.now() / 1000 - origin;
+    return !bus?.data_stale && !bus?.is_stale && !bus?.snapshot_stale &&
+        Number.isFinite(origin) && Number.isFinite(fix) && origin <= fix &&
+        age >= 0 && age <= 120 ? estimate : null;
+}
+function estimateTime(estimate) {
+    return new Date(estimate.origin_fix_time * 1000).toLocaleTimeString("en-IN");
+}
 function getBusFreshness(bus) {
     const rawAge = bus && bus.gps_age_seconds;
     const ageSeconds = rawAge !== undefined && rawAge !== null && rawAge !== ""
@@ -1195,7 +1206,10 @@ function createBusCard(bus, rankIndex = 0) {
     const historyHtml = Number.isFinite(historyCount) && historyCount > 0
         ? "<span class='bus-meta'>History " + Math.round(historyCount) + " recent points</span>"
         : "";
-    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? "Route estimates updating…" : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : "");
+    const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
+    const previousForecast = recentEstimate(bus, bus.previous_forecast_3m);
+    const pendingLabel = previousRoute ? "Previous route estimate: " + previousRoute.next_stop + " · " + estimateTime(previousRoute) + " · updating" : "Route estimates updating…";
+    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : previousForecast ? "<p class='updated'>Previous ML forecast · " + escapeHtml(estimateTime(previousForecast)) + " · awaiting valid current estimate</p>" : "<p class='updated'>ML forecast unavailable for current GPS fix</p>");
 
     card.innerHTML =
         "<div class='bus-card-top'>" +
@@ -1396,9 +1410,12 @@ function createPopupContent(bus) {
         ? "<br>Upcoming route location: " + escapeHtml(nextStop) + (routeMatched ? "" : " · unconfirmed")
         : "<br>Upcoming route location: Not route-matched yet";
     const etaLine = "<br>ETA: " + escapeHtml(String(bus.eta_label || "Unavailable").replace(/^ETA:\s*/i, ""));
+    const previousForecast = recentEstimate(bus, bus.previous_forecast_3m);
     const forecast = bus.forecast_3m;
     const forecastLine = forecast && Number.isFinite(Number(forecast.latitude)) && Number.isFinite(Number(forecast.longitude))
         ? "<br>Model forecast (~3 min): " + Number(forecast.latitude).toFixed(5) + ", " + Number(forecast.longitude).toFixed(5) + " · " + escapeHtml(forecast.model_type || "ML model")
+        : previousForecast && Number.isFinite(previousForecast.latitude) && Number.isFinite(previousForecast.longitude)
+        ? "<br>Previous ML estimate: " + previousForecast.latitude.toFixed(5) + ", " + previousForecast.longitude.toFixed(5) + " · GPS " + escapeHtml(estimateTime(previousForecast))
         : "";
     const statusText = freshness.stale
         ? "Location update delayed"
@@ -2207,6 +2224,8 @@ function updateSelectedBusPanel(bus) {
             ? nextStop
             : hasRouteStop
             ? nextStop + " · low-confidence estimate"
+            : recentEstimate(bus, bus.previous_route_estimate)
+            ? "Previous estimate: " + bus.previous_route_estimate.next_stop + " · " + estimateTime(bus.previous_route_estimate) + " · updating"
             : "No route-matched stop yet";
     }
 
@@ -2254,7 +2273,12 @@ function updateSelectedBusPanel(bus) {
         forecastNode.textContent = valid
             ? f.latitude.toFixed(5) + ", " + f.longitude.toFixed(5) + " · GPS " +
                 new Date(f.origin_fix_time * 1000).toLocaleTimeString("en-IN")
-            : "Unavailable for current GPS fix";
+            : (() => {
+                const previous = recentEstimate(bus, bus.previous_forecast_3m);
+                return previous && Number.isFinite(previous.latitude) && Number.isFinite(previous.longitude)
+                    ? "Previous estimate: " + previous.latitude.toFixed(5) + ", " + previous.longitude.toFixed(5) + " · GPS " + estimateTime(previous) + " · updating"
+                    : "Unavailable for current GPS fix";
+            })();
     }
 
     if (etaNode) {

@@ -45,3 +45,30 @@ class ForecastSnapshotSyncTests(unittest.TestCase):
             for bus in buses[:2]:
                 self.assertTrue(f.forecast_matches_fix(batch[bus["bus_id"]], bus, now))
                 self.assertEqual(batch[bus["bus_id"]], f.forecast_for_fix(bus, histories[bus["bus_id"]], now=now))
+
+    def test_pending_route_retains_previous_estimate_without_replacing_current_fix(self):
+        now = time.time()
+        raw = dict(bus_id="SYNC", depot_name="NOIDA ELECTRIC", latitude=28.5, longitude=77.4,
+                   speed=20, speed_valid=True, timestamp=now, gps_fix_time=now)
+        old = dict(raw, timestamp=now-30, gps_fix_time=now-30, longitude=77.399,
+                   enrichment_status="complete", likely_next_stop="Botanical Garden")
+        with patch("main.get_direct_snapshot_status",return_value={"state":"available"}),patch("main.get_cached_direct_live_buses",return_value=[raw]),patch("main.get_noida_electric_buses",return_value=[old]):
+            bus = main._assemble_processed_buses()[0]
+        self.assertEqual(bus["enrichment_status"], "pending")
+        self.assertEqual(bus["longitude"], raw["longitude"])
+        self.assertEqual(bus["previous_route_estimate"]["next_stop"], "Botanical Garden")
+        self.assertNotIn("likely_next_stop", bus)
+        self.assertTrue(bus["nearby_place"])
+        self.assertFalse(bus["forecast_3m_available"])
+
+    def test_previous_forecast_is_not_marked_live_and_expires(self):
+        now = time.time()
+        raw = dict(bus_id="SYNC", depot_name="NOIDA ELECTRIC", latitude=28.5, longitude=77.4,
+                   speed=20, speed_valid=True, timestamp=now, gps_fix_time=now)
+        for age, expected in ((30, True), (121, False)):
+            bus = dict(raw, previous_forecast_3m={"origin_fix_time":now-age,"latitude":28.51,"longitude":77.41})
+            with patch("main.get_direct_snapshot_status",return_value={"state":"available"}),patch("main.get_cached_direct_live_buses",return_value=[bus]),patch("main.get_noida_electric_buses",return_value=[]):
+                result = main._assemble_processed_buses()[0]
+            self.assertEqual("previous_forecast_3m" in result, expected)
+            self.assertIsNone(result["forecast_3m"])
+            self.assertFalse(result["forecast_3m_available"])
