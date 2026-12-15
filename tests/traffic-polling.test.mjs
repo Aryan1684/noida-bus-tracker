@@ -127,3 +127,17 @@ test('hide at 60 minutes, restore on a new fix, never refresh old coordinates wi
     assert.equal(busVisible({...b,data_stale:true}, now+5000), false);
     assert.equal(busVisible({gps_age_seconds:3599,snapshot_age_seconds:1}, now), false);
 });
+
+test('five-second web polling stays staggered and preserves server backpressure', () => {
+    let now = 21000;
+    const p = create(5000, () => now, () => 0.4);
+    assert.equal(now + p.delay(), 22000);
+    now = 22500;
+    assert.equal(now + p.delay(), 27000);
+    p.observe(response(200, {'X-Tracker-Poll-After': '45'}));
+    assert.equal(p.delay(), 45000);
+    p.observe(response(200));
+    assert.equal(now + p.delay(), 27000);
+    p.observe(response(429, {'Retry-After': '30'}));
+    assert.ok(p.delay() >= p.remaining());
+});
