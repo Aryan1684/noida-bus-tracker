@@ -3,9 +3,9 @@
     "use strict";
     function createPollPolicy(normalMs, clock = Date.now, random = Math.random) {
         let failures = 0, cooldownUntil = 0, recommendedMs = normalMs;
-        // A common epoch grid, with a fixed per-client phase within each 10s cycle.
+        // A common epoch grid with a fixed per-client phase within each web polling cycle.
         // Spread network I/O across the cycle instead of a synchronized burst.
-        const phase = normalMs === 10000 ? Math.floor(random() * normalMs) : null;
+        const phase = [5000, 10000].includes(normalMs) ? Math.floor(random() * normalMs) : null;
         function fail(retryAfter) {
             failures = Math.min(failures + 1, 5);
             const seconds = Number(retryAfter);
