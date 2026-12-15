@@ -15,8 +15,8 @@ import {
 import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=13";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
-import "./traffic-polling.js?v=5";
-const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(10000);
+import "./traffic-polling.js?v=6";
+const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(5000);
 let pollTimer;
 function scheduleFleetPoll() {
     clearTimeout(pollTimer);
