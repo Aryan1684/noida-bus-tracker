@@ -141,3 +141,17 @@ test('five-second web polling stays staggered and preserves server backpressure'
     p.observe(response(429, {'Retry-After': '30'}));
     assert.ok(p.delay() >= p.remaining());
 });
+
+test('nearby location always renders independently of route enrichment and geocoding', () => {
+    const {busPlaceLabel} = globalThis.NoidaTrafficPolling;
+    const bus = {latitude:28.60226,longitude:77.44936,enrichment_status:'pending'};
+    const landmarks = [{name:'Mapped stop',latitude:28.602,longitude:77.450}];
+    assert.equal(busPlaceLabel(bus,landmarks),'Near Mapped stop');
+    assert.equal(busPlaceLabel({...bus,nearby_place:'Nearby location being resolved'},landmarks),'Near Mapped stop');
+    assert.equal(busPlaceLabel({...bus,nearby_place:'Near Actual stop'},landmarks),'Near Actual stop');
+    assert.equal(busPlaceLabel({...bus,nearby_place:'Greater Noida West',nearby_place_source:'area_fallback'},landmarks),'Near Mapped stop');
+    assert.equal(busPlaceLabel(bus,[]),'Greater Noida West (approx.)');
+    assert.equal(busPlaceLabel({latitude:28.4,longitude:77.6},[]),'GPS 28.40000, 77.60000');
+    assert.equal(busPlaceLabel(bus,landmarks,'Near Cached stop'),'Near Cached stop');
+    assert.equal(busPlaceLabel({latitude:null,longitude:null}), 'GPS location unavailable');
+});
