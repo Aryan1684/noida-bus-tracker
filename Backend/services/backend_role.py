@@ -39,7 +39,8 @@ HEAVY_ROUTES = REPORT_ROUTES | {
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_PUBLIC_RESPONSE_BYTES = 4 * 1024 * 1024
 _FORWARD_LIMIT = threading.BoundedSemaphore(6)
-_ADMIN_FORWARD_LIMIT = threading.BoundedSemaphore(1)
+_ADMIN_FORWARD_LIMIT = threading.BoundedSemaphore(4)
+_ADMIN_HEAVY_FORWARD_LIMIT = threading.BoundedSemaphore(1)
 _WORKER_HEAVY_LIMIT = threading.BoundedSemaphore(1)
 
 
@@ -92,7 +93,10 @@ def _unavailable():
 
 def _forward(method, path, query, headers, origin, token):
     admin = path.startswith("/api/admin/")
-    gate = _ADMIN_FORWARD_LIMIT if admin else _FORWARD_LIMIT
+    # Dashboard status cards load concurrently; keep expensive reports/training
+    # isolated so they cannot starve small health and ingestion requests.
+    gate = (_ADMIN_HEAVY_FORWARD_LIMIT if (method, path) in HEAVY_ROUTES
+            else _ADMIN_FORWARD_LIMIT if admin else _FORWARD_LIMIT)
     limit = MAX_RESPONSE_BYTES if admin else MAX_PUBLIC_RESPONSE_BYTES
     if not gate.acquire(blocking=False):
         return busy()

@@ -96,6 +96,27 @@ class RoleTests(unittest.TestCase):
             upstream.iter_content.return_value = [b"123", b"4"]
             self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
 
+    def test_heavy_admin_slot_does_not_starve_ingestion(self):
+        from services.backend_role import _ADMIN_HEAVY_FORWARD_LIMIT, _ADMIN_FORWARD_LIMIT
+        self.assertTrue(_ADMIN_HEAVY_FORWARD_LIMIT.acquire(blocking=False))
+        try:
+            with patch("services.backend_role.requests.request") as request:
+                upstream = request.return_value.__enter__.return_value
+                upstream.status_code = 200
+                upstream.headers = {}
+                upstream.iter_content.return_value = [b'{"ok":true}']
+                self.assertEqual(_forward("GET", "/api/admin/ingestion", [], {}, ORIGIN, TOKEN).status_code, 200)
+                self.assertEqual(_forward("POST", "/api/admin/forecast-model/train", [], {}, ORIGIN, TOKEN).status_code, 429)
+            for _ in range(4):
+                self.assertTrue(_ADMIN_FORWARD_LIMIT.acquire(blocking=False))
+            try:
+                self.assertEqual(_forward("GET", "/api/admin/ingestion", [], {}, ORIGIN, TOKEN).status_code, 429)
+            finally:
+                for _ in range(4):
+                    _ADMIN_FORWARD_LIMIT.release()
+        finally:
+            _ADMIN_HEAVY_FORWARD_LIMIT.release()
+
     def test_worker_failure_returns_503(self):
         import requests
         with patch("services.backend_role.requests.request", side_effect=requests.Timeout):
