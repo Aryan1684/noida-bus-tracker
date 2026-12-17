@@ -36,6 +36,12 @@ from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services.backend_role import BackendRoleMiddleware, read_config
+
+BACKEND_CONFIG = read_config()
+BACKEND_ROLE = BACKEND_CONFIG[0]
+if BACKEND_ROLE != "monolith" and not (DATABASE_CONFIG["ml"] and ANALYTICS_DATABASE_URL):
+    raise ValueError("Split backend requires shared PostgreSQL ML and analytics databases")
 
 from services.maptiler_standby import browser_config, geocode_get, geocode_key
 
@@ -245,6 +251,7 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
 
 app = FastAPI(title="Noida Electric Bus Tracker")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
 app.add_middleware(TrafficGuardMiddleware)
 
 app.add_middleware(
@@ -336,16 +343,20 @@ def _night_optimization_active():
 @app.on_event("startup")
 def startup_live_gps_collector():
     start_maintenance_status_refresh()
-    start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+    if BACKEND_ROLE != "api":
+        start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
-    traffic_history.start()
+    if BACKEND_ROLE != "processing":
+        traffic_history.start()
 
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
-    stop_collector()
+    if BACKEND_ROLE != "api":
+        stop_collector()
     stop_database_health()
-    traffic_history.shutdown()
+    if BACKEND_ROLE != "processing":
+        traffic_history.shutdown()
     _maintenance_refresh_stop.set()
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
