@@ -47,6 +47,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Check UX JavaScript syntax
         run: |
@@ -187,6 +189,18 @@ jobs:
             exit 1
           fi
           if test -f "$old_apk"; then
+            # A Git LFS pointer is not an APK. Materialize and verify the actual file.
+            if head -c 42 "$old_apk" | grep -q 'version https://git-lfs.github.com/spec/v1'; then
+              git lfs pull --include="$old_apk" --exclude=""
+            fi
+            python3 - "$old_apk" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=json.loads(Path("frontend/downloads/android.json").read_text())
+          assert p.stat().st_size == m["bytes"], "Previous APK size mismatch"
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == m["sha256"], "Previous APK checksum mismatch"
+          PY
             "$signer" verify --print-certs "$old_apk" > /tmp/old-cert.txt
             cat /tmp/old-cert.txt
             if ! diff -u <(grep 'certificate SHA-256 digest:' /tmp/old-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt); then

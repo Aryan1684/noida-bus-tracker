@@ -2,3 +2,6 @@
 
 # Netlify needs real bytes, not an LFS pointer, for the public beta APK.
 frontend/downloads/noida-bus-tracker.apk -filter -diff -merge -text
+
+# The migrated public download must also be stored as actual APK bytes.
+frontend/downloads/noida-bus-tracker-install.apk -filter -diff -merge -text
