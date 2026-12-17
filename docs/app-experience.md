@@ -5,3 +5,5 @@ Edit frontend/app-experience.json and deploy the website. The APK reads the fixe
 See docs/phonepe-store-release.md for signing continuity, separate store builds and submission. Website JSON is editable via repository/deployment, not a live admin editor yet.
 
 Update channels are configured via frontend/app-update-channels.json; null leaves the corresponding store button disabled. Only approved HTTPS store domains are accepted. Website builds keep direct APK updates; store builds do not sideload. New opted-in installations use secure UUIDs while previous IDs remain intact. A 3-minute foreground heartbeat contributes to daily IST, rolling 30-day and five-minute recent activity counts. No estimate of uninstalls or completed download counts is made.
+
+Admin channel statistics group selected-period activity by the reported build variant. A website APK could be shared elsewhere, so these counts are not app-store verified installs. Historical download click counts are retained; completed APK downloads require CDN/store logs and uninstalls require store reporting. Do not enable a mandatory update until signing continuity and the public download are verified.

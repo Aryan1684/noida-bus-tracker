@@ -1038,6 +1038,19 @@ def installation_activity_summary(first_opens, activity, now=None):
     }
 
 
+def _distribution_activity(rows):
+    # Latest known build channel per installation in the selected period.
+    by_id = {}
+    for row in sorted(rows, key=lambda r: _parse_time(r.get("event_time")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+        visitor = str(row.get("visitor_id") or "").strip()
+        if not visitor or visitor in by_id:
+            continue
+        channel = (row.get("metadata") or {}).get("distribution_channel")
+        by_id[visitor] = channel if channel in ("website", "phonepe", "play") else "unknown"
+    counts = Counter(by_id.values())
+    return [{"name": label, "count": counts[key]} for key,label in (("website","Website APK build"),("phonepe","PhonePe build"),("play","Play Store build"),("unknown","Earlier / unknown build"))]
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1130,6 +1143,7 @@ def mobile_dashboard(days=30, hours=None):
         "brands": _mobile_distribution(device_rows, "device_brand"),
         "manufacturers": _mobile_distribution(device_rows, "device_manufacturer"),
         "models": _phone_model_stats(first_opens, native_activity, days=days, hours=hours),
+        "distribution_builds": _distribution_activity(activity_rows),
         "android_versions": _mobile_distribution(device_rows, "android_version"),
         "app_versions": [
             {"name": name, "count": len(visitors)}

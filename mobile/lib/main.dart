@@ -397,9 +397,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   analyticsLastActivity=now;
   try {
+   final headers=await _appHeaders({'Content-Type':'application/json','Accept':'application/json'});
+   if(!analyticsEnabled||!mounted||(name=='app_heartbeat'&&_wasBackgrounded))return false;
    final response=await http.post(
     Uri.parse(api+'/api/analytics/event'),
-    headers: await _appHeaders({'Content-Type':'application/json','Accept':'application/json'}),
+    headers:headers,
     body:jsonEncode({
      'event_name':name,
      'path':name=='fleet_map_opened'?'/mobile/fleet':'/mobile',

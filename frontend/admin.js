@@ -360,6 +360,7 @@ function renderMobileAnalytics(data) {
     renderPhoneModels(data.models, data.period_label);
     tableRows("mobileAndroidTable", data.android_versions, "name");
     tableRows("mobileAppVersionTable", data.app_versions, "name");
+    tableRows("mobileDistributionTable", data.distribution_builds, "name");
     tableRows("mobileEventTable", data.event_breakdown, "name");
     tableRows("mobileInstallAreaTable", (data.install_areas || []).map(item => ({
         name: item.name + " · " + Number(item.latitude).toFixed(2) + ", " + Number(item.longitude).toFixed(2),

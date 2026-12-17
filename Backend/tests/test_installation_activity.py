@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timezone
-from services.analytics_service import installation_activity_summary,ALLOWED_EVENTS
+from services.analytics_service import installation_activity_summary,ALLOWED_EVENTS,_distribution_activity
 
 class InstallationActivityTest(unittest.TestCase):
     def test_unique_ids_and_ist_boundary(self):
@@ -13,3 +13,8 @@ class InstallationActivityTest(unittest.TestCase):
         self.assertEqual(result["recently_active_installations"],1)
         self.assertEqual(result["new_installations_today"],1)
         self.assertIn("app_heartbeat",ALLOWED_EVENTS)
+
+    def test_build_channel_counts_distinct_installations(self):
+        rows=[{"visitor_id":"a","event_time":"2026-12-17T12:00:00Z","metadata":{"distribution_channel":"phonepe"}},{"visitor_id":"a","event_time":"2026-12-17T11:00:00Z","metadata":{"distribution_channel":"website"}},{"visitor_id":"b","event_time":"2026-12-17T12:00:00Z","metadata":{}},{"visitor_id":"c","event_time":"2026-12-17T12:00:00Z","metadata":{"distribution_channel":"play"}}]
+        counts={row["name"]:row["count"] for row in _distribution_activity(rows)}
+        self.assertEqual(counts,{"Website APK build":0,"PhonePe build":1,"Play Store build":1,"Earlier / unknown build":1})
