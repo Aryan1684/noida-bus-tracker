@@ -3,6 +3,8 @@ import os, base64, pathlib, re
 keys=("SIGNING_KEYSTORE_B64","SIGNING_STORE_PASSWORD","SIGNING_KEY_ALIAS","SIGNING_KEY_PASSWORD")
 values=[os.environ.get(k,"") for k in keys]
 if not any(values):
+    if os.environ.get("SIGNING_REQUIRED") == "true":
+        raise SystemExit("Release publication blocked: configure all four persistent Android signing secrets first.")
     print("No persistent signing key configured; candidate build only.")
     raise SystemExit(0)
 if not all(values):

@@ -110,12 +110,13 @@ jobs:
               print(f"eligible={str(eligible).lower()}", file=out)
           PY
 
-      - name: Configure persistent release signing when available
+      - name: Configure protected release signing (publication only)
         env:
-          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          SIGNING_REQUIRED: ${{ steps.version.outputs.eligible }}
+          SIGNING_KEYSTORE_B64: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          SIGNING_STORE_PASSWORD: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          SIGNING_KEY_ALIAS: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          SIGNING_KEY_PASSWORD: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           python3 scripts/configure_android_signing.py
       - name: Build release APK (retry transient SDK failures)
@@ -197,6 +198,13 @@ jobs:
           mkdir -p /tmp/noida-phonepe
           cp build/app/outputs/flutter-apk/app-release.apk /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk
           cp /tmp/noida-website-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
+      - name: Verify PhonePe APK signature matches website build
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$signer" verify --print-certs /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk > /tmp/store-cert.txt
+          diff -u <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/store-cert.txt)
       - name: Upload PhonePe candidate artifact
         if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         uses: actions/upload-artifact@v4

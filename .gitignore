@@ -18,3 +18,9 @@ htmlcov/
 node_modules/
 .DS_Store
 Thumbs.db
+
+# Never commit Android signing material
+*.jks
+*.keystore
+**/key.properties
+**/ci-release.jks
