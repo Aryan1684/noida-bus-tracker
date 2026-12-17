@@ -39,12 +39,19 @@ try{
       assert.ok(a&&b&&a.y+a.height<=b.y+1,"Headline lines must not overlap "+width);
       assert.ok(b.x>=mast.x&&b.x+b.width<=mast.x+mast.width+1,"Christmas ride headline fits "+width);
       assert.equal(await title.locator(".season-title-accent").textContent(),"Christmas ride.");
-      const frost=page.getByRole("button",{name:"Toggle frosted winter appearance"});
+      const frost=page.getByRole("button",{name:"Toggle Frost Mode"});
       assert.equal(await frost.getAttribute("aria-pressed"),"true");
       await frost.click();assert.equal(await frost.getAttribute("aria-pressed"),"false");
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains("christmas-frost")),false);
-      assert.equal(await page.evaluate(()=>localStorage.getItem("noidaSeasonFrost")),"off");
+      assert.equal(await page.evaluate(()=>localStorage.getItem("noidaUnifiedFrost")),"off");
+      assert.equal(await page.locator(".christmas-toggle").count(),1);
+      assert.ok(await page.locator(".christmas-snow").evaluate(el=>el.hidden));
       await frost.click();assert.equal(await frost.getAttribute("aria-pressed"),"true");
+      assert.ok(await page.locator(".christmas-snow").evaluate(el=>el.hidden),"Reduced motion still wins over Frost Mode");
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.waitForFunction(()=>!document.querySelector(".christmas-snow").hidden);
+      await frost.click();assert.ok(await page.locator(".christmas-snow").evaluate(el=>el.hidden));
+      await frost.click();await page.emulateMedia({reducedMotion:"reduce"});
      }
      assert.equal(await page.locator("#placeSearch").count(),1);
     }
