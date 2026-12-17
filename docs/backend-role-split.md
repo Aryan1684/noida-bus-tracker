@@ -50,3 +50,7 @@ an empty or fresh fleet. The worker's existing stale-data behavior remains.
 Liveness is not readiness: /api/livez is cheap; /api/health checks GPS freshness
 on the processing service. API health aggregation and a durable last-known fleet
 fallback are follow-up work. A manual training POST is never automatically retried.
+
+## Primary load controls
+
+API forwarding caps public requests at six concurrent calls, four MiB per decoded public response, and one separate admin call at a time (eight MiB maximum). Excess requests receive 429 with Retry-After. This bounds proxy buffering, not total process RAM. Route observation reports and migration status live on the processing service. Optional OFFLOAD_ADMIN_REPORTS=1 on API moves analytics/mobile analytics dashboard reads to processing; event ingestion remains local. Leave this off until worker training/analytics peak memory is measured. The worker serializes expensive admin report/manual-training requests; automatic trainer can still overlap. Use /api/admin/backend-status and /api/admin/processing-status with the existing admin token to compare process RSS. RSS excludes other processes and is not the Render container memory metric. No automatic account switching.

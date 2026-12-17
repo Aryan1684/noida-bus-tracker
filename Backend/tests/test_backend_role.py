@@ -22,6 +22,9 @@ def make_app(role):
     @app.get("/api/analytics")
     def analytics():
         return {"local": True}
+    @app.get("/api/admin/analytics")
+    def report():
+        return {"local_report": True}
     @app.post("/api/admin/forecast-model/train")
     def train():
         return {"trained": True}
@@ -71,6 +74,26 @@ class RoleTests(unittest.TestCase):
             self.assertNotIn("cookie", request.call_args.kwargs["headers"])
             self.assertEqual(request.call_args.kwargs["headers"]["x-admin-token"], "admin")
             upstream.status_code = 302
+            self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
+
+    def test_admin_report_offload_is_opt_in_and_authenticated(self):
+        with patch.dict("os.environ", {"OFFLOAD_ADMIN_REPORTS": "0", "ADMIN_TOKEN": "admin"}):
+            with patch("services.backend_role._forward") as forward:
+                self.assertEqual(make_app("api").get("/api/admin/analytics").json(), {"local_report": True})
+                forward.assert_not_called()
+        with patch.dict("os.environ", {"OFFLOAD_ADMIN_REPORTS": "1", "ADMIN_TOKEN": "admin"}):
+            client = make_app("api")
+            with patch("services.backend_role._forward", return_value=JSONResponse({"remote": True})) as forward:
+                self.assertEqual(client.get("/api/admin/analytics").status_code, 401)
+                forward.assert_not_called()
+                self.assertEqual(client.get("/api/admin/analytics", headers={"x-admin-token": "admin"}).json(), {"remote": True})
+                forward.assert_called_once()
+
+    def test_public_proxy_body_limit(self):
+        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.request") as request:
+            upstream = request.return_value.__enter__.return_value
+            upstream.status_code = 200
+            upstream.iter_content.return_value = [b"123", b"4"]
             self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
 
     def test_worker_failure_returns_503(self):

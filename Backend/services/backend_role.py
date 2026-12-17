@@ -10,6 +10,7 @@ import requests
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from services.analytics_service import verify_admin_token
 
 TOKEN_HEADER = "x-tracker-worker-token"
 WORKER_ROUTES = {
@@ -22,9 +23,46 @@ WORKER_ROUTES = {
     ("GET", "/api/admin/forecast-model/progress"),
     ("POST", "/api/admin/forecast-model/train"),
     ("GET", "/api/admin/ingestion"),
+    ("GET", "/api/admin/processing-status"),
+    ("GET", "/api/admin/route-observations"),
+    ("GET", "/api/admin/database-migration"),
+}
+# Admin dashboards can be moved only after measuring the worker's peak RAM.
+REPORT_ROUTES = {
+    ("GET", "/api/admin/analytics"),
+    ("GET", "/api/admin/mobile-analytics"),
+}
+HEAVY_ROUTES = REPORT_ROUTES | {
+    ("GET", "/api/admin/route-observations"),
+    ("POST", "/api/admin/forecast-model/train"),
 }
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
-_FORWARD_LIMIT = threading.BoundedSemaphore(16)
+MAX_PUBLIC_RESPONSE_BYTES = 4 * 1024 * 1024
+_FORWARD_LIMIT = threading.BoundedSemaphore(6)
+_ADMIN_FORWARD_LIMIT = threading.BoundedSemaphore(1)
+_WORKER_HEAVY_LIMIT = threading.BoundedSemaphore(1)
+
+
+def offload_reports(env=None):
+    env = os.environ if env is None else env
+    return (env.get("OFFLOAD_ADMIN_REPORTS") or "").lower().strip() in {"1", "true", "yes"}
+
+
+def busy():
+    return JSONResponse({"detail": {"code": "processing_busy",
+        "message": "Processing is busy. Please retry shortly."}}, status_code=429,
+        headers={"Retry-After": "5", "Cache-Control": "no-store"})
+
+
+def process_rss_bytes():
+    try:
+        with open("/proc/self/status", encoding="ascii") as status:
+            for line in status:
+                if line.startswith("VmRSS:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        pass
+    return None
 
 
 def read_config(env=None):
@@ -53,8 +91,11 @@ def _unavailable():
 
 
 def _forward(method, path, query, headers, origin, token):
-    if not _FORWARD_LIMIT.acquire(blocking=False):
-        return _unavailable()
+    admin = path.startswith("/api/admin/")
+    gate = _ADMIN_FORWARD_LIMIT if admin else _FORWARD_LIMIT
+    limit = MAX_RESPONSE_BYTES if admin else MAX_PUBLIC_RESPONSE_BYTES
+    if not gate.acquire(blocking=False):
+        return busy()
     try:
         outbound = {"Accept": "application/json", TOKEN_HEADER: token}
         for key in ("user-agent", "x-app-version", "x-app-platform", "origin"):
@@ -70,9 +111,9 @@ def _forward(method, path, query, headers, origin, token):
                 return _unavailable()
             chunks = bytearray()
             for chunk in upstream.iter_content(chunk_size=65536):
-                chunks.extend(chunk)
-                if len(chunks) > MAX_RESPONSE_BYTES:
+                if len(chunks) + len(chunk) > limit:
                     return _unavailable()
+                chunks.extend(chunk)
             result_headers = {"Cache-Control": "no-store"}
             for key in ("content-type", "retry-after", "x-tracker-poll-after"):
                 if key in upstream.headers:
@@ -81,20 +122,22 @@ def _forward(method, path, query, headers, origin, token):
     except requests.RequestException:
         return _unavailable()
     finally:
-        _FORWARD_LIMIT.release()
+        gate.release()
 
 
 class BackendRoleMiddleware:
     def __init__(self, app, config):
         self.app = app
         self.role, self.origin, self.token = config
+        self.offload_reports = offload_reports()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or self.role == "monolith":
             return await self.app(scope, receive, send)
         request = Request(scope)
         path, method = request.url.path, request.method
-        selected = (method, path) in WORKER_ROUTES
+        route = (method, path)
+        selected = route in WORKER_ROUTES or (route in REPORT_ROUTES and (self.role == "processing" or self.offload_reports))
         if self.role == "processing":
             # Only a cheap liveness check is public; fleet and admin routes need
             # the server-to-server credential in addition to normal admin auth.
@@ -104,7 +147,16 @@ class BackendRoleMiddleware:
             if not selected or not secrets.compare_digest(provided.encode(), self.token.encode()):
                 response = JSONResponse({"detail": "Not found"}, status_code=404)
                 return await response(scope, receive, send)
+            if route in HEAVY_ROUTES:
+                if not _WORKER_HEAVY_LIMIT.acquire(blocking=False):
+                    return await busy()(scope, receive, send)
+                try:
+                    return await self.app(scope, receive, send)
+                finally:
+                    _WORKER_HEAVY_LIMIT.release()
         elif selected:
+            if path.startswith("/api/admin/") and not verify_admin_token(request.headers.get("x-admin-token")):
+                return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
             # Fail closed on an accidental self-proxy loop.
             if TOKEN_HEADER in request.headers:
                 return await _unavailable()(scope, receive, send)

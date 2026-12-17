@@ -35,7 +35,7 @@ from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
-from services.backend_role import BackendRoleMiddleware, read_config
+from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import start_collector_guard
 
 BACKEND_CONFIG = read_config()
@@ -949,6 +949,17 @@ def map_config():
 async def api_health():
     details = _health_details()
     return {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+
+
+@app.get("/api/admin/backend-status")
+@app.get("/api/admin/processing-status")
+def admin_backend_status(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return JSONResponse({"role": BACKEND_ROLE, "rss_bytes": process_rss_bytes(),
+                         "local_collector_running": collector_running(),
+                         "offload_admin_reports": BACKEND_ROLE == "api" and offload_reports()},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/admin/health")
