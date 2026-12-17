@@ -1,7 +1,7 @@
 {
-  "latest_version": "0.0.0",
+  "latest_version": "2.1.16",
   "minimum_version": "2.0.2",
-  "message": "A new Noida Bus Tracker update is available.",
+  "message": "\u26a0\ufe0f **Mandatory Update Required**\n\nUninstall the old app and download the latest APK from https://noidabus.netlify.app/ to continue using our services.",
   "download_url": "https://noidabus.netlify.app/android-update.html",
   "published_version": "2.1.16",
   "published_sha256": "ff4c2ce240509270f508b2a7156cfdecc87d7abc6600f5af653ff395085fc447",
