@@ -304,7 +304,10 @@ jobs:
               # Keep the original APK in Git history but do not serve it at a new public URL.
               (root/"frontend/downloads/noida-bus-tracker.apk").unlink(missing_ok=True)
               index = root / "frontend/index.html"
-              index.write_text(index.read_text().replace('href="/downloads/noida-bus-tracker.apk" download="noida-bus-tracker.apk"', 'href="/android-update.html"'))
+              html = index.read_text()
+              for old in ('data-beta-download href="/downloads/noida-bus-tracker.apk" download="noida-bus-tracker.apk"', 'data-beta-download href="/android-update.html"', 'data-beta-download href="/downloads/noida-bus-tracker.apk"'):
+                  html = html.replace(old, 'data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk"')
+              index.write_text(html)
           path.write_text(json.dumps(release, indent=2)+"\n")
           pubspec = root / "mobile/pubspec.yaml"
           pubspec.write_text(re.sub(r"^version: .+$", f"version: {version}+{number}", pubspec.read_text(), count=1, flags=re.M))

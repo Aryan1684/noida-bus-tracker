@@ -627,7 +627,7 @@ def android_download_handoff(v: str | None = Query(default=None, max_length=32))
     except Exception:
         pass
     live = _website_release()
-    return RedirectResponse(WEBSITE_ANDROID_GUIDE if live and live.get("migration") else WEBSITE_ANDROID_APK, status_code=307,
+    return RedirectResponse(WEBSITE_ANDROID_INSTALL_APK if live and live.get("migration") else WEBSITE_ANDROID_APK, status_code=307,
                             headers={"Cache-Control": "no-store"})
 
 

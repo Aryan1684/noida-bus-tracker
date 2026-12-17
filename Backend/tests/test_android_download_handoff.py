@@ -14,7 +14,7 @@ class DownloadHandoffTests(unittest.TestCase):
         record.assert_called_once_with("apk_download_requested",path="/downloads",source="web",metadata={"requested_version":"2.1.16"})
         self.assertEqual(r.status_code,307)
 
-    def test_after_migration_redirects_to_guide(self):
+    def test_after_migration_redirects_to_direct_apk(self):
         with patch.object(main,"record_event"), patch.object(main,"_website_release",return_value={"migration":True}):
             r=main.android_download_handoff("2.1.16")
-        self.assertEqual(r.headers["location"],main.WEBSITE_ANDROID_GUIDE)
+        self.assertEqual(r.headers["location"],main.WEBSITE_ANDROID_INSTALL_APK)
