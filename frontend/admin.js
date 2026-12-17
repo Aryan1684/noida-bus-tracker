@@ -101,6 +101,7 @@ function renderAudienceDownloads(data, period, mobile) {
     set("downloadClicks",data?.apk_download_clicks);
     set("downloadVisitors",data?.unique_download_visitors);
     set("downloadTotal",data?.apk_download_clicks_all_time);
+    if(document.getElementById("downloadHandoffs"))set("downloadHandoffs",data?.apk_download_handoffs_all_time);
     set("downloadUniqueTotal",data?.unique_download_visitors_all_time);
     const versions=document.getElementById("downloadVersions");
     if(Array.isArray(data?.download_versions)&&data.download_versions.length){versions.innerHTML=data.download_versions.map(v=>`<div class="platform-row"><div><strong>${esc(v.version)}</strong><small>${Number(v.clicks)||0} clicks</small></div><div><b>${Number(v.unique_visitors)||0}</b><small>unique visitors</small></div></div>`).join("");}else emptyState(versions,"No recorded version-specific downloads yet.");
@@ -345,7 +346,8 @@ function renderPhoneModels(items, period) {
 function renderMobileAnalytics(data) {
     document.getElementById("mobileAnalyticsStatus").textContent =
         data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
-    document.getElementById("mobileInstalls").textContent = data.tracked_first_opens_all_time ?? "0";
+    document.getElementById("mobileInstalls").textContent = data.observed_installations_all_time ?? data.tracked_first_opens_all_time ?? "—";
+    for(const [id,key] of [["mobileDau","daily_active_installations"],["mobileMau","monthly_active_installations"],["mobileNewToday","new_installations_today"],["mobileOnline","recently_active_installations"]]){const el=document.getElementById(id);if(el)el.textContent=data[key]??"—";}
     document.getElementById("mobileActive").textContent = data.active_installations ?? "0";
     document.getElementById("mobileSessions").textContent = data.active_sessions ?? "0";
     document.getElementById("mobileOpens").textContent = data.app_opens ?? "0";
@@ -359,6 +361,7 @@ function renderMobileAnalytics(data) {
     renderPhoneModels(data.models, data.period_label);
     tableRows("mobileAndroidTable", data.android_versions, "name");
     tableRows("mobileAppVersionTable", data.app_versions, "name");
+    tableRows("mobileDistributionTable", data.distribution_builds, "name");
     tableRows("mobileEventTable", data.event_breakdown, "name");
     tableRows("mobileInstallAreaTable", (data.install_areas || []).map(item => ({
         name: item.name + " · " + Number(item.latitude).toFixed(2) + ", " + Number(item.longitude).toFixed(2),

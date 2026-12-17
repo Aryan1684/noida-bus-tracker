@@ -11,15 +11,16 @@
         return false;
     }
     function showLink(assetUrl) {
+        const guide=assetUrl==="/android-update.html";
         links.forEach(link => {
             link.href = assetUrl;
-            link.download = "noida-bus-tracker.apk";
+            if(guide)link.removeAttribute("download");else link.download = "noida-bus-tracker.apk";
             link.removeAttribute("aria-disabled");
-            link.textContent = "↓ Download Android APK";
+            link.textContent = guide ? "↓ Android download & update guide" : "↓ Download Android APK";
         });
     }
     function showRelease(release) {
-        const assetUrl = url + "?v=" + encodeURIComponent(release.version) + "&sha=" + release.sha256;
+        const assetUrl = release.apk_path==="/downloads/noida-bus-tracker-install.apk" ? "/android-update.html" : url + "?v=" + encodeURIComponent(release.version) + "&sha=" + release.sha256;
         showLink(assetUrl);
         const size = (release.bytes / 1000000).toFixed(1);
         status.forEach(node => { node.textContent = "Android beta v" + release.version + " · " + size + " MB · Free"; });
@@ -30,6 +31,7 @@
         const link=event.target?.closest?.("[data-beta-download]");
         if(!link || event.defaultPrevented || link.getAttribute?.("aria-disabled")==="true") return;
         try {
+        if(lastRelease?.apk_path==="/downloads/noida-bus-tracker-install.apk")return;
         let handoff = link.parentElement?.querySelector(".apk-handoff");
         if (!handoff) {
             handoff = document.createElement("div");
@@ -43,7 +45,8 @@
         retry.href = link.href;
         retry.download = "noida-bus-tracker.apk";
         retry.textContent = "try the download again";
-        handoff.append(retry, document.createTextNode(". The browser controls download progress."));
+        handoff.append(retry, document.createTextNode(". The browser controls download progress. "));
+        const counted=document.createElement("a");counted.href="https://noida-bus-tracker.onrender.com/api/android-download?v="+encodeURIComponent(lastRelease?.version||"unknown");counted.textContent="Alternative download";handoff.append(counted);
         } catch (_) {}
         try {
             window.noidaBusAnalytics?.track?.("apk_download_clicked", {
@@ -55,7 +58,8 @@
     // The APK is committed with its manifest and verified by the release workflow.
     // Browser HEAD requests can fail due to network/cache/proxy behavior, so they
     // must not gate downloads. The static HTML link also works without JavaScript.
-    showLink(url);
+    const fallback=Array.from(links).some(link=>link.getAttribute?.("href")==="/android-update.html")?"/android-update.html":url;
+    showLink(fallback);
     async function syncRelease() {
         if (running || !links.length) return;
         running = true;
@@ -77,7 +81,7 @@
                 status.forEach(node => { node.textContent += " · Last checked"; });
                 hashes.forEach(node => { node.textContent = "Last checked: " + lastRelease.sha256 + " — refresh manifest before verifying a new download"; });
             } else {
-                showLink(url);
+                showLink(fallback);
                 hashes.forEach(node => { node.textContent = "Unavailable — check release manifest before installing"; });
                 status.forEach(node => { node.textContent = "Android beta · Free · Version check unavailable"; });
             }

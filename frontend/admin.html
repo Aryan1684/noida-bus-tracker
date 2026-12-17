@@ -146,6 +146,7 @@
       <div><span>Unique download visitors</span><b id="downloadVisitors">—</b><small>Distinct visitor IDs in the period</small></div>
       <div><span>Unique download visitors · all time</span><b id="downloadUniqueTotal">—</b><small>One count per stored visitor or installation ID</small></div>
       <div><span>Total tracked download clicks</span><b id="downloadTotal">—</b><small>All recorded history</small></div>
+      <div><span>Server download handoffs</span><b id="downloadHandoffs">—</b><small>Alternative download requests, not completed APK downloads</small></div>
       <div><span>Observed Android installations · all time</span><b id="downloadObservedInstalls">—</b><small>Distinct native installation IDs seen; not verified download completions</small></div>
        <div><span>Installations with reported phone model</span><b id="downloadModelInstalls">—</b><small>Distinct observed installations reporting a device model</small></div>
        <div><span>Distinct reported phone models</span><b id="downloadModelTypes">—</b><small>Model types, not number of phones</small></div>
@@ -158,7 +159,11 @@
     <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
     <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
     <div class="cards mobile-summary">
-      <div><span>Tracked first opens · all time</span><b id="mobileInstalls">—</b></div>
+      <div><span>Observed installations · all time</span><b id="mobileInstalls">—</b></div>
+      <div><span>Active today · IST</span><b id="mobileDau">—</b></div>
+      <div><span>Active · last 30 days</span><b id="mobileMau">—</b></div>
+      <div><span>New first opens today · IST</span><b id="mobileNewToday">—</b></div>
+      <div><span>Recently active · last 5 min</span><b id="mobileOnline">—</b><small>Estimated, not exact online connections</small></div>
       <div><span>Active installations · selected period</span><b id="mobileActive">—</b></div>
       <div><span>Usage sessions</span><b id="mobileSessions">—</b></div>
       <div><span>App opens</span><b id="mobileOpens">—</b></div>
@@ -182,6 +187,7 @@
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">ANDROID</span><h2>Android versions</h2></div></div><div id="mobileAndroidTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>App versions</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">DISTRIBUTION</span><h2>Active installations by build channel</h2></div></div><div id="mobileDistributionTable" class="table"></div><p>Build channel is not proof of the actual installation source. Store-console installs and uninstall statistics are not available here.</p></section>
   </section>
 
   <section class="cols">
@@ -324,6 +330,6 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=39"></script>
+<script src="admin.js?v=41"></script>
 </body>
 </html>

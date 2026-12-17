@@ -59,3 +59,19 @@
   Cache-Control: no-cache, must-revalidate
 /christmas.css
   Cache-Control: no-cache, must-revalidate
+
+/app-experience.json
+  Cache-Control: no-store
+
+/app-update-channels.json
+  Cache-Control: no-store
+
+/downloads/noida-bus-tracker-install.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="noida-bus-tracker.apk"
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff
+/android-update.html
+  Cache-Control: no-store
+/android-update.js
+  Cache-Control: no-store

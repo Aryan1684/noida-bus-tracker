@@ -10,6 +10,23 @@ on:
     branches: [main]
     paths:
       - 'mobile/release-request.json'
+  workflow_call:
+    inputs:
+      signed_candidate:
+        description: 'Build an explicitly requested signed preview without publishing'
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+      NETLIFY_BUILD_HOOK:
+        required: false
   workflow_dispatch:
     inputs:
       publish_release:
@@ -33,7 +50,7 @@ jobs:
 
       - name: Check UX JavaScript syntax
         run: |
-          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js; do
+          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js frontend/christmas.js; do
             if [ -f "$file" ]; then node --check "$file"; fi
           done
 
@@ -51,9 +68,10 @@ jobs:
         run: |
           dest=mobile/android/app/src/main/assets/fleet
           mkdir -p "$dest/assets" "$dest/vendor"
-          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json} "$dest/"
-          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg} "$dest/assets/"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json,christmas.js,christmas.css} "$dest/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg,christmas-hat.svg,christmas-bus.svg,christmas-night.svg,newyear-hat.svg,newyear-bus.svg,newyear-night.svg,season-pines.svg} "$dest/assets/"
           cp frontend/assets/noida-network.json mobile/assets/noida-network.json
+          cp frontend/app-experience.json mobile/assets/app-experience.json
           for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
           done
@@ -72,13 +90,13 @@ jobs:
 
       - name: Test startup and reduced motion
         working-directory: mobile
-        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart test/app_experience_test.dart test/update_channels_test.dart
 
       - name: Determine next release version
         id: version
         shell: bash
         env:
-          MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+          MANUAL_PUBLISH: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/christmas-launch-dec17-preview' && inputs.signed_candidate) }}
           REQUESTED_PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           python3 - <<'PY'
@@ -109,6 +127,15 @@ jobs:
               print(f"eligible={str(eligible).lower()}", file=out)
           PY
 
+      - name: Configure protected release signing (approved candidates and publication)
+        env:
+          SIGNING_REQUIRED: ${{ steps.version.outputs.eligible }}
+          SIGNING_KEYSTORE_B64: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
+          SIGNING_STORE_PASSWORD: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          SIGNING_KEY_ALIAS: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          SIGNING_KEY_PASSWORD: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: |
+          python3 scripts/configure_android_signing.py
       - name: Build release APK (retry transient SDK failures)
         if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         working-directory: mobile
@@ -130,6 +157,49 @@ jobs:
             sleep 15
           done
 
+      - name: Check signing continuity and store readiness
+        id: signing
+        env:
+          MIGRATION_SIGNER: ${{ vars.ANDROID_MIGRATION_CERT_SHA256 }}
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          "$signer" verify --print-certs "$apk" > /tmp/new-cert.txt
+          cat /tmp/new-cert.txt
+          old_apk=frontend/downloads/noida-bus-tracker.apk
+          if test -f frontend/downloads/noida-bus-tracker-install.apk; then old_apk=frontend/downloads/noida-bus-tracker-install.apk; fi
+          new_digest="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/new-cert.txt | head -1)"
+          [[ "$new_digest" =~ ^[a-f0-9]{64}$ ]]
+          echo "digest=$new_digest" >> "$GITHUB_OUTPUT"
+          migration=false
+          if [ "${{ steps.version.outputs.eligible }}" = "true" ] && ! test -f "$old_apk"; then
+            echo "::error::Previous public APK missing; cannot verify signing continuity."
+            exit 1
+          fi
+          if test -f "$old_apk"; then
+            "$signer" verify --print-certs "$old_apk" > /tmp/old-cert.txt
+            cat /tmp/old-cert.txt
+            if ! diff -u <(grep 'certificate SHA-256 digest:' /tmp/old-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt); then
+              echo "::warning::Signing certificate changed. Existing installations cannot update in place."
+              if [ "${{ steps.version.outputs.eligible }}" = "true" ]; then
+                old_digest="$(sed -n 's/.*certificate SHA-256 digest: //p' /tmp/old-cert.txt | head -1)"
+                if [ "$old_apk" = frontend/downloads/noida-bus-tracker.apk ] && [ "$old_digest" = 7247b1f38950ea2d5bc290e0e1b577c591932ac373fb5bd97058301952cc1a3e ] && [ "$new_digest" = "$MIGRATION_SIGNER" ] && ! grep -qi 'CN=Android Debug' /tmp/new-cert.txt; then
+                  migration=true
+                else
+                  echo "::error::Signing mismatch: only the explicitly approved one-time migration is permitted."
+                  exit 1
+                fi
+              fi
+            fi
+          fi
+          if grep -qi 'CN=Android Debug' /tmp/new-cert.txt; then
+            echo "::warning::Debug signing is not suitable for PhonePe Appstore."
+            if [ "${{ steps.version.outputs.eligible }}" = "true" ]; then exit 1; fi
+          fi
+          echo "migration=$migration" >> "$GITHUB_OUTPUT"
       - name: Verify packaged fleet assets and APK size
         if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         run: |
@@ -150,6 +220,35 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build PhonePe Appstore APK with store-managed update messaging
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        working-directory: mobile
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD: ${{ steps.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/noida-website-apk
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/noida-website-apk/app-release.apk
+          flutter build apk --release --dart-define=APP_DISTRIBUTION=phonepe --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
+          mkdir -p /tmp/noida-phonepe
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk
+          cp /tmp/noida-website-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
+      - name: Verify PhonePe APK signature matches website build
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$signer" verify --print-certs /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk > /tmp/store-cert.txt
+          diff -u <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/store-cert.txt)
+      - name: Upload PhonePe candidate artifact
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        uses: actions/upload-artifact@v4
+        with:
+          name: noida-bus-tracker-phonepe-candidate
+          path: /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish direct website APK and version manifest
         id: publish
         if: github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))
@@ -157,6 +256,8 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          SIGNING_MIGRATION: ${{ steps.signing.outputs.migration }}
+          SIGNER_SHA256: ${{ steps.signing.outputs.digest }}
         run: |
           set -euo pipefail
           APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
@@ -167,7 +268,7 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin main
             # Backend-only changes need not cancel a valid app build.
-            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css 'frontend/fleet-*.mjs' frontend/coach-model.mjs frontend/fleet-routes.js frontend/route-colors.mjs frontend/traffic-polling.js frontend/departure.css frontend/api-config.js frontend/map-provider.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg .github/workflows/mobile-build.yml; then
+            if ! git diff --quiet "$GITHUB_SHA" origin/main -- mobile/lib mobile/android mobile/assets mobile/pubspec.yaml frontend/fleet.html frontend/fleet-map.css 'frontend/fleet-*.mjs' frontend/coach-model.mjs frontend/fleet-routes.js frontend/route-colors.mjs frontend/traffic-polling.js frontend/departure.css frontend/api-config.js frontend/map-provider.js frontend/site-status.js frontend/analytics.js frontend/manifest.json frontend/assets/noida-network.json frontend/assets/noida-bus-tracker-mark.svg frontend/christmas.js frontend/christmas.css frontend/assets/christmas-hat.svg frontend/assets/christmas-bus.svg frontend/assets/christmas-night.svg frontend/assets/newyear-hat.svg frontend/assets/newyear-bus.svg frontend/assets/newyear-night.svg frontend/assets/season-pines.svg .github/workflows/mobile-build.yml; then
               echo "App or web inputs changed; the newer build must publish instead."
               exit 0
             fi
@@ -175,9 +276,10 @@ jobs:
             export PUBLISH
             git worktree add --detach "$PUBLISH" origin/main
             mkdir -p "$PUBLISH/frontend/downloads"
-            cp "$APK" "$PUBLISH/frontend/downloads/noida-bus-tracker.apk"
+            export APK
+            # Publish the file, manifest and legacy redirect in the same Git commit.
             if ! python3 - <<'PY'
-          import json, os, re, sys
+          import json, os, re, sys, shutil
           from pathlib import Path
           root = Path(os.environ["PUBLISH"])
           version = os.environ["VERSION"]
@@ -187,13 +289,28 @@ jobs:
           key = lambda v: tuple(map(int, v.split(".")))
           if key(previous["version"]) >= key(version) or int(previous.get("build_number", 0)) >= number:
               sys.exit(2)
-          release = {"version":version,"build_number":number,"bytes":int(os.environ["BYTES"]),"sha256":os.environ["SHA256"]}
+          migrating = os.environ.get("SIGNING_MIGRATION") == "true"
+          migrated = previous.get("signing_migration_from") == "2.1.15"
+          direct = "/downloads/noida-bus-tracker-install.apk" if migrating or migrated else "/downloads/noida-bus-tracker.apk"
+          release = {"version":version,"build_number":number,"bytes":int(os.environ["BYTES"]),"sha256":os.environ["SHA256"],"signer_sha256":os.environ["SIGNER_SHA256"]}
+          shutil.copyfile(os.environ["APK"], root / ("frontend"+direct))
+          if migrating or migrated:
+              release.update(apk_path=direct, signing_migration_from="2.1.15")
+              redirects = root / "frontend/_redirects"
+              rule = "/downloads/noida-bus-tracker.apk /android-update.html 302!"
+              existing = redirects.read_text()
+              if rule not in existing:
+                  redirects.write_text(rule+"\n"+existing)
+              # Keep the original APK in Git history but do not serve it at a new public URL.
+              (root/"frontend/downloads/noida-bus-tracker.apk").unlink(missing_ok=True)
+              index = root / "frontend/index.html"
+              index.write_text(index.read_text().replace('href="/downloads/noida-bus-tracker.apk" download="noida-bus-tracker.apk"', 'href="/android-update.html"'))
           path.write_text(json.dumps(release, indent=2)+"\n")
           pubspec = root / "mobile/pubspec.yaml"
           pubspec.write_text(re.sub(r"^version: .+$", f"version: {version}+{number}", pubspec.read_text(), count=1, flags=re.M))
           policy_path = root / "mobile/app_version.json"
           policy = json.loads(policy_path.read_text())
-          policy.update(latest_version="0.0.0", published_version=version, published_sha256=os.environ["SHA256"], published_bytes=int(os.environ["BYTES"]), download_url="https://noidabus.netlify.app/downloads/noida-bus-tracker.apk")
+          policy.update(latest_version="0.0.0", published_version=version, published_sha256=os.environ["SHA256"], published_bytes=int(os.environ["BYTES"]), download_url="https://noidabus.netlify.app"+("/android-update.html" if migrating or migrated else direct))
           policy_path.write_text(json.dumps(policy, indent=2)+"\n")
           PY
             then
@@ -205,8 +322,9 @@ jobs:
               cd "$PUBLISH"
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add -f frontend/downloads/noida-bus-tracker.apk frontend/downloads/android.json mobile/app_version.json mobile/pubspec.yaml
-              test "$(git cat-file -s :frontend/downloads/noida-bus-tracker.apk)" = "$BYTES"
+              git add -A -f frontend/downloads frontend/_redirects frontend/index.html mobile/app_version.json mobile/pubspec.yaml
+              direct="$(python3 -c 'import json; print(json.load(open("frontend/downloads/android.json")).get("apk_path","/downloads/noida-bus-tracker.apk"))')"
+              test "$(git cat-file -s ":frontend$direct")" = "$BYTES"
               git commit -m "Publish Android beta $VERSION to website"
               git push origin HEAD:main
             ) && { echo "published=true" >> "$GITHUB_OUTPUT"; git worktree remove --force "$PUBLISH"; exit 0; }
@@ -276,8 +394,13 @@ jobs:
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error --max-time 15 -H 'Cache-Control: no-cache' "$base/android.json?check=$(date +%s)" -o "$manifest" &&
               python3 scripts/verify_android_release.py "$manifest"; then
-              if curl --fail --silent --show-error --max-time 180 -H 'Cache-Control: no-cache' "$base/noida-bus-tracker.apk?v=$EXPECTED_VERSION&sha=$EXPECTED_SHA" -o "$actual" &&
+              direct="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("apk_path","/downloads/noida-bus-tracker.apk"))' "$manifest")"
+              if [[ "$direct" != "/downloads/noida-bus-tracker.apk" && "$direct" != "/downloads/noida-bus-tracker-install.apk" ]]; then exit 1; fi
+              if curl --fail --silent --show-error --max-time 180 -H 'Cache-Control: no-cache' "https://noidabus.netlify.app$direct?v=$EXPECTED_VERSION&sha=$EXPECTED_SHA" -o "$actual" &&
                 test "$(sha256sum "$actual" | cut -d ' ' -f 1)" = "$EXPECTED_SHA"; then
+                if [ "$direct" = "/downloads/noida-bus-tracker-install.apk" ]; then
+                  curl -fsSL --max-time 20 "$base/noida-bus-tracker.apk" | grep -q "Android update guide"
+                fi
                 echo "Verified production APK and manifest for $EXPECTED_VERSION (build $EXPECTED_BUILD)"
                 exit 0
               fi

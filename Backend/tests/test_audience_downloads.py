@@ -21,6 +21,7 @@ class AudienceDownloadTests(unittest.TestCase):
             (today, "web", "/", "web-1", "page_view"),
             (today, "installed_app", "/", "web-1", "app_open"),
             (today, "web", "/", "web-2", "apk_download_clicked"),
+            (today, "web", "/downloads", None, "apk_download_requested"),
             (today, "web", "/", "web-2", "apk_download_clicked"),
             (today, "android", "/mobile", "app-1", "app_open"),
             (today, "android", "/mobile/fleet", "app-1", "fleet_map_opened"),
@@ -37,6 +38,7 @@ class AudienceDownloadTests(unittest.TestCase):
         self.assertEqual(summary["apk_download_clicks"], 2)
         self.assertEqual(summary["unique_download_visitors"], 1)
         self.assertEqual(summary["apk_download_clicks_all_time"], 3)
+        self.assertEqual(summary["apk_download_handoffs_all_time"], 1)
         self.assertEqual(summary["unique_download_visitors_all_time"], 2)
         self.assertEqual(summary["download_versions"], [{"version": "unknown", "clicks": 3, "unique_visitors": 2}])
         self.assertEqual(summary["first_download_event_at"], old)

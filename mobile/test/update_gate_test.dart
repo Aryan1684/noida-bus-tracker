@@ -14,7 +14,7 @@ void main() {
       onUpdate:()=>updates++, onClose:()=>closes++)));
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Update now'));
+    await tester.tap(find.byKey(const Key('direct-update')));
     expect(updates,1);
     expect(find.textContaining('2.1.0'),findsOneWidget);
     await tester.tap(find.text('Close app'));

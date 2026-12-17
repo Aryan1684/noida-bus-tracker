@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from fastapi import FastAPI, Query, HTTPException, Header, Response
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -99,6 +99,8 @@ def _release_version_policy():
 
 WEBSITE_ANDROID_MANIFEST = "https://noidabus.netlify.app/downloads/android.json"
 WEBSITE_ANDROID_APK = "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk"
+WEBSITE_ANDROID_INSTALL_APK = "https://noidabus.netlify.app/downloads/noida-bus-tracker-install.apk"
+WEBSITE_ANDROID_GUIDE = "https://noidabus.netlify.app/android-update.html"
 _website_release_lock = threading.Lock()
 _website_release_cache = {"checked_at": 0.0, "release": None}
 
@@ -119,6 +121,8 @@ def _website_release(force=False):
                 and type(data.get("bytes")) is int and 0 < data["bytes"] < 150000000
                 and type(data.get("build_number")) is int and data["build_number"] > 0):
                 release = {key: data[key] for key in ("version","sha256","bytes","build_number")}
+                if data.get("apk_path") == "/downloads/noida-bus-tracker-install.apk" and data.get("signing_migration_from") == "2.1.15":
+                    release["migration"] = True
         except (requests.RequestException, ValueError, TypeError):
             pass
         _website_release_cache.update(checked_at=time.monotonic(), release=release)
@@ -136,7 +140,7 @@ def _verified_download_version():
     if not _release_ready(release, live):
         raise HTTPException(status_code=409, detail="Website APK is not synchronized with the latest published release. No notice or new forced update was sent.")
     try:
-        response = requests.head(WEBSITE_ANDROID_APK + "?v=" + live["version"] + "&sha=" + live["sha256"],
+        response = requests.head((WEBSITE_ANDROID_INSTALL_APK if live.get("migration") else WEBSITE_ANDROID_APK) + "?v=" + live["version"] + "&sha=" + live["sha256"],
                                  headers={"Cache-Control":"no-cache","Accept-Encoding":"identity"},
                                  allow_redirects=True, timeout=5)
         response.raise_for_status()
@@ -166,7 +170,7 @@ def _get_mobile_version_policy():
             "minimum_version": minimum, "required_versions": targets,
             "target_version": target_version, "notice_version": notice,
             "notice_message": settings.get("android_notice_message") if notice else None,
-            "download_url": WEBSITE_ANDROID_APK,
+            "download_url": WEBSITE_ANDROID_GUIDE if live and live.get("migration") else WEBSITE_ANDROID_APK,
             "message": f"Install Android version {minimum} or later to continue.",
             "published_version": release["latest_version"],
             "website_version": live["version"] if live else None,
@@ -295,13 +299,13 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
     if (getattr(request, "method", "GET") != "OPTIONS"
             and path.startswith("/api/") and not path.startswith("/api/admin/")
-            and path not in {"/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
+            and path not in {"/api/android-download", "/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
             and _unsupported_android_request(request)):
         # Legacy clients already understand the maintenance response envelope.
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version",
+        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings(raw=True)
@@ -612,6 +616,19 @@ def public_android_version(response: Response, x_app_version: str | None = Heade
     if x_app_version in policy["required_versions"] and _version_tuple(policy["target_version"]) > _version_tuple(policy["minimum_version"]):
         policy["minimum_version"] = policy["target_version"]
     return {key: policy[key] for key in ("latest_version","minimum_version","notice_version","notice_message","download_url","message")}
+
+
+@app.get("/api/android-download")
+def android_download_handoff(v: str | None = Query(default=None, max_length=32)):
+    # Aggregate redirect requests only, not completed downloads.
+    try:
+        record_event("apk_download_requested", path="/downloads", source="web",
+                     metadata={"requested_version": v if v and re.fullmatch(r"\d+\.\d+\.\d+", v) else "unknown"})
+    except Exception:
+        pass
+    live = _website_release()
+    return RedirectResponse(WEBSITE_ANDROID_GUIDE if live and live.get("migration") else WEBSITE_ANDROID_APK, status_code=307,
+                            headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/admin/android-version")

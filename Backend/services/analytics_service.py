@@ -20,6 +20,8 @@ SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite
 ALLOWED_EVENTS = {
     "app_open",
     "first_open",
+    "app_heartbeat",
+    "apk_download_requested",
     "page_view",
     "routes_opened",
     "fleet_map_opened",
@@ -428,6 +430,14 @@ def record_event(
         "coarse_lat": coarse_lat,
         "coarse_lon": coarse_lon,
     }
+
+    # First-open acknowledgement must represent a committed write, not a queued event.
+    if event_name == "first_open":
+        try:
+            return _write_event(**payload)
+        except Exception as error:
+            print(f"First-open write failed: {type(error).__name__}", flush=True)
+            return False
 
     with _event_worker_lock:
         if _event_worker is None or not _event_worker.is_alive():
@@ -1001,6 +1011,46 @@ def _installation_evidence(first_opens, activity):
             "model_reported_installations_all_time": len(modeled_ids)}
 
 
+def installation_activity_summary(first_opens, activity, now=None):
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(INDIA_TIMEZONE).replace(hour=0, minute=0, second=0, microsecond=0)
+    last_seen = {}
+    first_seen = {}
+    for row in first_opens:
+        visitor = str(row.get("visitor_id") or "").strip()
+        stamp = _parse_time(row.get("event_time"))
+        if visitor and stamp and stamp <= now and (visitor not in first_seen or stamp < first_seen[visitor]):
+            first_seen[visitor] = stamp
+    for visitor, raw_time in activity:
+        stamp = _parse_time(raw_time)
+        if visitor and stamp and stamp <= now and (visitor not in last_seen or stamp > last_seen[visitor]):
+            last_seen[visitor] = stamp
+    for visitor, stamp in first_seen.items():
+        if visitor not in last_seen or stamp > last_seen[visitor]:
+            last_seen[visitor] = stamp
+    return {
+        "daily_active_installations": sum(stamp >= today for stamp in last_seen.values()),
+        "monthly_active_installations": sum(stamp >= now - timedelta(days=30) for stamp in last_seen.values()),
+        "recently_active_installations": sum(stamp >= now - timedelta(minutes=5) for stamp in last_seen.values()),
+        "new_installations_today": sum(stamp >= today for stamp in first_seen.values()),
+        "activity_as_of": now.isoformat(),
+        "online_window_minutes": 5,
+    }
+
+
+def _distribution_activity(rows):
+    # Latest known build channel per installation in the selected period.
+    by_id = {}
+    for row in sorted(rows, key=lambda r: _parse_time(r.get("event_time")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+        visitor = str(row.get("visitor_id") or "").strip()
+        if not visitor or visitor in by_id:
+            continue
+        channel = (row.get("metadata") or {}).get("distribution_channel")
+        by_id[visitor] = channel if channel in ("website", "phonepe", "play") else "unknown"
+    counts = Counter(by_id.values())
+    return [{"name": label, "count": counts[key]} for key,label in (("website","Website APK build"),("phonepe","PhonePe build"),("play","Play Store build"),("unknown","Earlier / unknown build"))]
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1078,6 +1128,7 @@ def mobile_dashboard(days=30, hours=None):
         "window_days": days if hours is None else None,
         "tracked_first_opens_all_time": len(install_ids),
         **installation_evidence,
+        **installation_activity_summary(first_opens, native_activity),
         "tracked_first_opens_in_window": len(period_install_ids),
         "active_installations": len(active_install_ids),
         "active_sessions": len(active_sessions),
@@ -1085,13 +1136,14 @@ def mobile_dashboard(days=30, hours=None):
         "first_opens_in_window": event_counts["first_open"],
         "feature_events": sum(
             count for name, count in event_counts.items()
-            if name not in {"app_open", "first_open"}
+            if name not in {"app_open", "first_open", "app_heartbeat"}
         ),
         "total_events": len(activity_rows),
         "daily": _traffic_series(activity_rows, days=days, hours=hours),
         "brands": _mobile_distribution(device_rows, "device_brand"),
         "manufacturers": _mobile_distribution(device_rows, "device_manufacturer"),
         "models": _phone_model_stats(first_opens, native_activity, days=days, hours=hours),
+        "distribution_builds": _distribution_activity(activity_rows),
         "android_versions": _mobile_distribution(device_rows, "android_version"),
         "app_versions": [
             {"name": name, "count": len(visitors)}
@@ -1108,7 +1160,7 @@ def mobile_dashboard(days=30, hours=None):
         "install_areas": install_areas[:100],
         "tracked_installs_with_area": installs_with_area,
         "install_events_seen": len(first_opens),
-        "tracking_note": "First opens count installation instances first observed after this analytics feature is released. This is not an exact Play Store install count or a count of unique physical phones. Area is an approximate IP-derived area at first app open, not GPS install location.",
+        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. New app usage analytics is opt-in; recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
     }
 
 
@@ -1149,6 +1201,7 @@ def audience_download_summary(days=30, hours=None, now=None):
         WHERE {time_expr} >= {bound} AND {time_expr} <= {bound}
           AND event_name NOT IN ('location_demand','search_area_demand')
     """
+    requests_query = f"""SELECT count(*) FROM analytics_events WHERE event_name = 'apk_download_requested' AND {time_expr} <= {bound}"""
     history = f"""SELECT count(*), min(event_time), count(DISTINCT NULLIF(trim(visitor_id),'')) FROM analytics_events
         WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}"""
     version_expr = "metadata->>'app_version'" if DATABASE_URL else "json_extract(metadata, '$.app_version')"
@@ -1165,10 +1218,13 @@ def audience_download_summary(days=30, hours=None, now=None):
                 total, first, unique_total = cursor.fetchone()
                 cursor.execute(versions_query, (end,))
                 versions = cursor.fetchall()
+                cursor.execute(requests_query, (end,))
+                handoffs = cursor.fetchone()[0]
         else:
             values = connection.execute(query, (start, end)).fetchone()
             total, first, unique_total = connection.execute(history, (end,)).fetchone()
             versions = connection.execute(versions_query, (end,)).fetchall()
+            handoffs = connection.execute(requests_query, (end,)).fetchone()[0]
     finally:
         connection.close()
     return {
@@ -1177,6 +1233,7 @@ def audience_download_summary(days=30, hours=None, now=None):
         "apk_download_clicks": int(values[2]),
         "unique_download_visitors": int(values[3]),
         "apk_download_clicks_all_time": int(total),
+        "apk_download_handoffs_all_time": int(handoffs),
         "unique_download_visitors_all_time": int(unique_total),
         "download_versions": [{"version": version, "clicks": int(clicks), "unique_visitors": int(unique)} for version, clicks, unique in versions],
         "first_download_event_at": first.isoformat() if hasattr(first, "isoformat") else first,

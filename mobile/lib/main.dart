@@ -1,4 +1,5 @@
 import 'route_catalogue.dart';
+import 'app_experience.dart';
 import 'feedback_rating.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
@@ -33,21 +34,50 @@ Future<void> main() async {
 }
 
 class App extends StatefulWidget { const App({super.key}); @override State<App> createState()=>_AppState(); }
-class _AppState extends State<App> {
+class _AppState extends State<App> with WidgetsBindingObserver {
   String palette='Mint Transit';
   bool dark=false;
   bool preferencesReady=false;
+  AppExperience experience=AppExperience.empty;
+  SeasonalEvent? event;
+  bool frost=true, _experienceBusy=false;
+  Timer? _experienceTimer;
+  DateTime? _lastExperienceFetch;
+  Future<void> _refreshExperience({bool force=false}) async {
+    if(_experienceBusy)return;
+    final now=DateTime.now();
+    final next=experience.active(now);
+    if(mounted&&next!=event)setState(()=>event=next);
+    if(!force&&_lastExperienceFetch!=null&&now.difference(_lastExperienceFetch!)<const Duration(minutes:5))return;
+    _experienceBusy=true;_lastExperienceFetch=now;
+    try{final value=await fetchExperience();if(mounted)setState((){experience=value;event=value.active(DateTime.now());});}catch(_){}finally{_experienceBusy=false;}
+  }
+  Future<void> _toggleFrost() async {
+    final next=!frost;
+    await (await SharedPreferences.getInstance()).setBool(frostPreference,next);
+    if(mounted)setState(()=>frost=next);
+  }
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.resumed){unawaited(_refreshExperience(force:true));_experienceTimer??=Timer.periodic(const Duration(seconds:30),(_)=>_refreshExperience());}
+    else if(state==AppLifecycleState.paused||state==AppLifecycleState.hidden){_experienceTimer?.cancel();_experienceTimer=null;}
+  }
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);_experienceTimer?.cancel();super.dispose();}
   @override
-  void initState(){super.initState();_restore();}
+  void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_restore();_experienceTimer=Timer.periodic(const Duration(seconds:30),(_)=>_refreshExperience());}
   Future<void> _restore() async {
     try{
       final prefs=await SharedPreferences.getInstance();
       final saved=prefs.getString('app_palette');
+      AppExperience initial=AppExperience.empty;
+      try{initial=AppExperience.parse(await rootBundle.loadString('assets/app-experience.json'));}catch(_){}
+      try{final cached=prefs.getString(experienceCache);if(cached!=null)initial=AppExperience.parse(cached);}catch(_){}
       if(mounted)setState((){
         if(appPalettes.containsKey(saved))palette=saved!;
         dark=prefs.getBool('theme_dark')??false;
+        frost=prefs.getBool(frostPreference)??true;
+        experience=initial;event=initial.active(DateTime.now());
       });
-    }catch(_){}finally{if(mounted)setState(()=>preferencesReady=true);}
+    }catch(_){}finally{if(mounted){setState(()=>preferencesReady=true);unawaited(_refreshExperience(force:true));}}
   }
   Future<void> _choose(String value) async {
     if(!await (await SharedPreferences.getInstance()).setString('app_palette',value))throw StateError('Save failed');
@@ -60,9 +90,9 @@ class _AppState extends State<App> {
   }
   @override
   Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
-    themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette),
-    darkTheme:transitTheme(Brightness.dark,palette),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:Home(
-      dark:dark,toggle:_toggle,palette:palette,choose:_choose))));
+    themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette,seasonalColor:frost?event?.color:null),
+    darkTheme:transitTheme(Brightness.dark,palette,seasonalColor:frost?event?.color:null),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:Home(
+      dark:dark,toggle:_toggle,palette:palette,choose:_choose,event:event,frost:frost,toggleFrost:_toggleFrost,slots:experience.slots))));
 }
 
 class Home extends StatefulWidget {
@@ -70,13 +100,83 @@ class Home extends StatefulWidget {
   final Future<void> Function() toggle;
   final String palette;
   final Future<void> Function(String) choose;
-  const Home({super.key,required this.dark,required this.toggle,required this.palette,required this.choose});
+  final SeasonalEvent? event;
+  final bool frost;
+  final Future<void> Function()? toggleFrost;
+  final List<ExperienceSlot> slots;
+  const Home({super.key,required this.dark,required this.toggle,required this.palette,required this.choose,this.event,this.frost=true,this.toggleFrost,this.slots=const []});
   @override State<Home> createState()=>_HomeState();
 }
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
+ bool analyticsEnabled=false, _analyticsInitialized=false, _analyticsPrompt=true;
+ bool webSleeping=false,_sleepChecking=false;
+ int? webWakeAt;
+ Timer? _sleepTimer, _heartbeatTimer;
+ bool _heartbeatBusy=false;
+ String _uuid(){final random=math.Random.secure();final b=List<int>.generate(16,(_)=>random.nextInt(256));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
+ Future<void> _heartbeat() async {
+   if(!mounted||!analyticsEnabled||_wasBackgrounded||_heartbeatBusy)return;
+   _heartbeatBusy=true;try{await _sendAnalytics('app_heartbeat');}finally{_heartbeatBusy=false;}
+ }
+ Future<void> _setAnalytics(bool enabled) async {
+   final prefs=await SharedPreferences.getInstance();
+   await prefs.setBool('optional_app_analytics_v1',enabled);
+   if(!mounted)return;
+   setState((){analyticsEnabled=enabled;_analyticsPrompt=false;});
+   if(enabled){await _initAnalytics();}else{analyticsDeviceMetadata={};_analyticsInitialized=false;}
+ }
+ Future<void> _checkWebSleep() async {
+   if(_sleepChecking||_wasBackgrounded)return;
+   _sleepChecking=true;
+   try{
+     final r=await http.get(Uri.parse('$api/api/web-status'),headers:await _appHeaders({'Cache-Control':'no-cache'})).timeout(const Duration(seconds:5));
+     if(r.statusCode!=200)return;
+     final data=jsonDecode(r.body);if(data is! Map)return;
+     final active=data['enabled']==true&&data['kind']=='sleep';
+     final expiry=data['expires_at'];final wake=active&&expiry is num?expiry.toInt():null;
+     if(!mounted)return;
+     final changed=webSleeping!=active;
+     if(changed||webWakeAt!=wake)setState((){webSleeping=active;webWakeAt=wake;});
+     if(changed&&!active){_toast('Fleet Map is awake. Normal GPS updates are back.');if(_autoEnabled&&!maintenanceMode)unawaited(_load(auto:true));}
+   }catch(_){}finally{_sleepChecking=false;}
+ }
+ String get _wakeLabel {
+   if(webWakeAt==null)return 'when the nightly schedule ends';
+   final ist=DateTime.fromMillisecondsSinceEpoch(webWakeAt!,isUtc:true).add(const Duration(hours:5,minutes:30));
+   final hour=ist.hour%12==0?12:ist.hour%12;
+   return '$hour:${ist.minute.toString().padLeft(2,'0')} ${ist.hour<12?'AM':'PM'} IST';
+ }
+ Future<void> _sleepNotice() async {
+   if(!mounted)return;
+   final festive=widget.event;
+   await showDialog<void>(context:context,builder:(c)=>AlertDialog(
+     icon:Icon(festive?.effect=='snow'?Icons.ac_unit:Icons.nightlight_round,size:48,color:festive?.color),
+     title:Text(festive?.sleepTitle.isNotEmpty==true?festive!.sleepTitle:'Even electric buses need a nap.'),
+     content:Column(mainAxisSize:MainAxisSize.min,children:[Text(festive?.sleepMessage.isNotEmpty==true?festive!.sleepMessage:'The Fleet Map is taking its nightly break. Nearby Buses remains available.'),const SizedBox(height:14),Text('Fleet Map returns at $_wakeLabel',style:const TextStyle(fontWeight:FontWeight.w800)),const SizedBox(height:8),const Text('GPS refresh is slower overnight. Normal updates resume automatically.')]),
+     actions:[FilledButton(onPressed:()=>Navigator.pop(c),child:const Text('Continue with Nearby Buses'))]));
+ }
+ Future<void> _feedbackHistory() async {
+   final prefs=await SharedPreferences.getInstance();
+   final refs=(prefs.getStringList('feedback_receipts_v1')??[]).where((v)=>RegExp(r'^[a-f0-9]{32}$').hasMatch(v)).take(20).toList();
+   if(!mounted)return;
+   await showModalBottomSheet<void>(context:context,showDragHandle:true,isScrollControlled:true,builder:(c)=>SafeArea(child:SizedBox(height:MediaQuery.of(c).size.height*.55,child:Column(children:[
+     Text('My feedback',style:Theme.of(c).textTheme.titleLarge),const SizedBox(height:8),
+     if(refs.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('Your submitted feedback references will appear here.')),
+     Expanded(child:ListView(children:[for(final ref in refs)ListTile(leading:const Icon(Icons.receipt_long),title:Text('Reference ${ref.substring(0,8)}…'),subtitle:const Text('View latest status'),onTap:()=>launchUrl(Uri.parse('$experienceOrigin/community.html#$ref'),mode:LaunchMode.externalApplication),trailing:IconButton(tooltip:'Copy reference',onPressed:()=>Clipboard.setData(ClipboardData(text:ref)),icon:const Icon(Icons.copy)))])),
+     TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Done'))
+   ]))));
+ }
+ Future<void> _prepareAnalyticsIdentity() async {
+   final prefs=await SharedPreferences.getInstance();
+   analyticsVisitorId=prefs.getString('analytics_visitor_id');
+   if(analyticsVisitorId==null||analyticsVisitorId!.isEmpty){
+     analyticsVisitorId=_uuid();
+     await prefs.setString('analytics_visitor_id',analyticsVisitorId!);
+   }
+ }
  bool shareGpsArea = false;
  bool interactionHaptics=false, alertSound=false, alertVibration=true;
  String routeSource='Loading route catalogue…';
@@ -89,6 +189,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    if (!mounted) return;
    setState(() => shareGpsArea = enabled);
    await (await SharedPreferences.getInstance()).setBool(_gpsAreaPreference, enabled);
+   if(enabled)await _prepareAnalyticsIdentity();
  }
  late String analyticsSessionId;
  String analyticsAppVersion='1.1.0';
@@ -113,8 +214,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
- @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initAnalytics();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();search.dispose();super.dispose();}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();unawaited(_checkWebSleep());_sleepTimer=Timer.periodic(const Duration(seconds:30),(_)=>_checkWebSleep());_heartbeatTimer=Timer.periodic(const Duration(minutes:3),(_)=>_heartbeat());maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_sleepTimer?.cancel();_heartbeatTimer?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -128,6 +229,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if (state == AppLifecycleState.resumed && _wasBackgrounded) {
     _wasBackgrounded = false;
     _pruneExpiredBuses();
+    unawaited(_checkWebSleep());
+    unawaited(_checkForUpdate());
     unawaited(_loadRoutes());
     if (analyticsVisitorId != null) unawaited(_recordAppOpen());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
@@ -146,8 +249,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     alertSound=prefs.getBool('nearby_alert_sound')??false;
     alertVibration=prefs.getBool('nearby_alert_vibration')??true;
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
+    analyticsEnabled=prefs.getBool('optional_app_analytics_v1')??false;
+    _analyticsPrompt=!prefs.containsKey('optional_app_analytics_v1');
   });
 
+  if(shareGpsArea||analyticsEnabled)await _prepareAnalyticsIdentity();
+  if(analyticsEnabled)unawaited(_initAnalytics());
   if (!dontShowNotice) {
     await Future.delayed(const Duration(milliseconds: 700));
     if (mounted && !dontShowNotice) {
@@ -234,11 +341,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  Future<void> _initAnalytics() async {
+  if(!analyticsEnabled||_analyticsInitialized)return;
+  _analyticsInitialized=true;
   try {
    final prefs=await SharedPreferences.getInstance();
    analyticsVisitorId=prefs.getString('analytics_visitor_id');
    if(analyticsVisitorId==null||analyticsVisitorId!.isEmpty){
-    analyticsVisitorId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
+    analyticsVisitorId=_uuid();
     await prefs.setString('analytics_visitor_id',analyticsVisitorId!);
    }
    final info=await PackageInfo.fromPlatform();
@@ -281,16 +390,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  Future<bool> _sendAnalytics(String name,[Map<String,Object>? parameters]) async {
   final visitor=analyticsVisitorId;
-  if(visitor==null||visitor.isEmpty)return false;
+  if(!analyticsEnabled||visitor==null||visitor.isEmpty)return false;
   final now=DateTime.now();
   if(analyticsLastActivity==null||now.difference(analyticsLastActivity!)>const Duration(minutes:30)){
    analyticsSessionId=now.microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
   }
   analyticsLastActivity=now;
   try {
+   final headers=await _appHeaders({'Content-Type':'application/json','Accept':'application/json'});
+   if(!analyticsEnabled||!mounted||(name=='app_heartbeat'&&_wasBackgrounded))return false;
    final response=await http.post(
     Uri.parse(api+'/api/analytics/event'),
-    headers: await _appHeaders({'Content-Type':'application/json','Accept':'application/json'}),
+    headers:headers,
     body:jsonEncode({
      'event_name':name,
      'path':name=='fleet_map_opened'?'/mobile/fleet':'/mobile',
@@ -304,7 +415,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      'metadata':{
       ...analyticsDeviceMetadata,
       'install_id':visitor,
-      if(parameters!=null)...parameters,
+      'distribution_channel':distributionChannel,
+      if(parameters!=null)...Map<String,Object>.fromEntries(parameters.entries.where((e)=>e.key!='place')),
      },
     }),
    ).timeout(const Duration(seconds:5));
@@ -345,9 +457,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = data['download_url']?.toString() ?? '';
     final updateUri = Uri.tryParse(rawUrl);
+    final channels=await UpdateChannels.fetch();
+    if(!mounted)return;
     final validUpdateUri = updateUri != null &&
         updateUri.scheme == 'https' &&
-        updateUri.host.isNotEmpty;
+        updateUri.host=='noidabus.netlify.app' && const {'/downloads/noida-bus-tracker.apk','/downloads/noida-bus-tracker-install.apk','/android-update.html'}.contains(updateUri.path);
 
     await showDialog<void>(
       context: context,
@@ -360,7 +474,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
+            child: SingleChildScrollView(child:Padding(
               padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -383,7 +497,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 22),
                   Text(
-                    'A better ride starts here',
+                    'Your next ride just got better',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -394,7 +508,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Noida Bus Tracker version $latest is ready to install.',
+                    storeDistribution?'Noida Bus Tracker $latest is available. Check your app store for the reviewed update.':'Noida Bus Tracker version $latest is ready to install.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Color(0xFFD3D9D0),
@@ -468,7 +582,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                       ),
-                      onPressed: () async {
+                      onPressed: storeDistribution?null:() async {
                         if (!validUpdateUri) {
                           await Clipboard.setData(ClipboardData(text: rawUrl));
                           if (dialogContext.mounted) {
@@ -496,18 +610,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           }
                         }
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.download_rounded, size: 21),
-                          SizedBox(width: 9),
-                          Text('Update Now'),
+                          const Icon(Icons.download_rounded, size: 21),
+                          const SizedBox(width: 9),
+                          const Text('Update directly'),
                           SizedBox(width: 8),
                           Icon(Icons.north_east_rounded, size: 17),
                         ],
                       ),
                     ),
                   ),
+                  const SizedBox(height:8),UpdateStoreButtons(channels:channels),
                   ...[
                     const SizedBox(height: 7),
                     TextButton(
@@ -517,7 +632,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ],
                 ],
               ),
-            ),
+            )),
           ),
         ),
       ),
@@ -741,10 +856,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Future<void> _openFleet() async {
   if(_openingFleet)return;
   _openingFleet=true;
+  await _checkWebSleep();
+  if(!mounted){_openingFleet=false;return;}
+  if(webSleeping){_openingFleet=false;await _sleepNotice();return;}
   _toast('Opening Fleet Map…');
   unawaited(_analytics('fleet_map_opened'));
   try {
-    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open');
+    final event=widget.event;
+    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'analytics':analyticsEnabled,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
   } catch (_) {
     if (mounted) _toast('The fleet map could not open. Please try again.');
   } finally {_openingFleet=false;}
@@ -1349,7 +1468,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
 
  Future<void> _recordSearchArea(double lat,double lon) async {
-  if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
+  if(!analyticsEnabled||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
   double cell(double v)=>(v/.05).round()*5/100;
   try {
     await http.post(Uri.parse(api+'/api/analytics/search-area'),
@@ -1650,6 +1769,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   unawaited(_tactile());
                   final reference=data['reference']?.toString();
                   final trackable=reference!=null&&RegExp(r'^[a-f0-9]{32}$').hasMatch(reference);
+                  if(trackable){try{final prefs=await SharedPreferences.getInstance();final refs=<String>[reference!,...(prefs.getStringList('feedback_receipts_v1')??[]).where((r)=>r!=reference)];await prefs.setStringList('feedback_receipts_v1',refs.take(20).toList());}catch(_){}}
+                  if(!mounted)return;
                   final ack=data['acknowledgement']=='accepted'
                     ? 'Confirmation email accepted for delivery. Check your inbox or spam folder.'
                     : 'Confirmation email not confirmed. Your feedback was accepted; no need to submit again.';
@@ -1699,6 +1820,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _settings() {
   unawaited(_analytics('settings_opened'));
   var currentDark = widget.dark;
+  var analytics=analyticsEnabled;
+  var frostOn=widget.frost;
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
   var areaEnabled = shareGpsArea;
@@ -1728,6 +1851,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if(widget.event!=null)SwitchListTile(secondary:const Icon(Icons.ac_unit),title:const Text('Seasonal effects'),subtitle:const Text('Frost, colours and decorative animation'),value:frostOn,onChanged:(value) async {await widget.toggleFrost?.call();if(sheetContext.mounted)setSheetState(()=>frostOn=value);}),
+                SwitchListTile(secondary:const Icon(Icons.insights_outlined),title:const Text('Share usage analytics'),subtitle:const Text('Optional app events, app version and device model. No contacts, messages or precise location.'),value:analytics,onChanged:(value) async {try{await _setAnalytics(value);if(sheetContext.mounted)setSheetState(()=>analytics=value);}catch(_){_toast('Could not save analytics preference');}}),
+                ListTile(leading:const Icon(Icons.receipt_long),title:const Text('My feedback'),subtitle:const Text('Track previous feedback'),onTap:(){Navigator.pop(sheetContext);_feedbackHistory();}),
                 ListTile(
                   leading: Icon(
                     currentDark
@@ -1929,13 +2055,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: RefreshIndicator(
+    body: SeasonalViewport(event:widget.event,enabled:widget.frost,child:RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 900;
           final content = <Widget>[
-            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
+            if(webSleeping)...[Card(child:ListTile(leading:const Icon(Icons.nightlight_round),title:Text(widget.event?.sleepTitle.isNotEmpty==true?widget.event!.sleepTitle:'Fleet Map is sleeping'),subtitle:Text('Nearby Buses available · wakes $_wakeLabel'),trailing:const Icon(Icons.info_outline),onTap:_sleepNotice)),const SizedBox(height:8)],
+            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null,event:widget.event,effects:widget.frost,onToggle:()=>widget.toggleFrost?.call()),
+            if(_analyticsPrompt)Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Help improve the tracker',style:TextStyle(fontWeight:FontWeight.w800)),const Text('Optional usage events and device model help identify reliability issues. Tracking works with either choice.'),Wrap(spacing:10,children:[FilledButton(onPressed:()=>_setAnalytics(true),child:const Text('Share analytics')),TextButton(onPressed:()=>_setAnalytics(false),child:const Text('No thanks'))])]))),
+            for(final slot in widget.slots)...[const SizedBox(height:10),Card(child:ListTile(leading:Icon(slot.kind=='support'?Icons.volunteer_activism_outlined:slot.kind=='sponsor'?Icons.campaign_outlined:Icons.info_outline),title:Text(slot.kind=='sponsor'?'Sponsored · ${slot.title}':slot.title),subtitle:Text(slot.body),trailing:slot.path.isEmpty?null:const Icon(Icons.open_in_new),onTap:slot.path.isEmpty?null:()=>_openWebsitePage(slot.path)))],
             const SizedBox(height: 14),
             RouteReveal(milliseconds: 420, child: _searchCard()),
             const SizedBox(height: 12),
@@ -1980,15 +2109,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           );
         },
       ),
-    ),
+    )),
   );
 }
+
+ SeasonalEvent? get _activeDecor => widget.frost?widget.event:null;
+ BorderSide _seasonBorder(BuildContext context)=>BorderSide(color:_activeDecor==null?Colors.transparent:Color.alphaBlend(_activeDecor!.color.withValues(alpha:.65),Theme.of(context).colorScheme.surface),width:1.5);
 
  Widget _locationCard() {
   return Card(
     elevation: 0,
     margin: EdgeInsets.zero,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24),side:_seasonBorder(context)),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       child: Column(
@@ -2000,10 +2132,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8E6FF),
+                  color: _activeDecor==null?const Color(0xFFE8E6FF):Theme.of(context).colorScheme.primaryContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.my_location_rounded, color: Color(0xFF5845AA)),
+                child: Icon(Icons.my_location_rounded, color: _activeDecor==null?const Color(0xFF5845AA):Theme.of(context).colorScheme.onPrimaryContainer),
               ),
               const SizedBox(width: 12),
               const Expanded(
@@ -2042,6 +2174,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             width: double.infinity,
             height: 52,
             child: FilledButton.icon(
+              style:_activeDecor==null?null:FilledButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.primary,foregroundColor:Theme.of(context).colorScheme.onPrimary),
               onPressed: locating ? null : _location,
               icon: locating
                   ? const TransitLoader(label: 'Finding your location', compact: true)
@@ -2189,7 +2322,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   return Card(
     elevation: 0,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(24),side:_seasonBorder(context),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -2232,6 +2365,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 message: 'Use my location',
                 child: IconButton(
                   onPressed: _location,
+                  style:_activeDecor==null?null:IconButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.primaryContainer,foregroundColor:Theme.of(context).colorScheme.onPrimaryContainer),
                   icon: const Icon(Icons.my_location),
                 ),
               ),
@@ -2360,8 +2494,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     shape:RoundedRectangleBorder(
       borderRadius:BorderRadius.circular(20),
       side:BorderSide(
-        color:isSelected?Theme.of(context).colorScheme.primary:Theme.of(context).dividerColor,
-        width:isSelected?1.5:1,
+        color:isSelected?Theme.of(context).colorScheme.primary:_activeDecor!=null?_seasonBorder(context).color:Theme.of(context).dividerColor,
+        width:isSelected?2:1.2,
       ),
     ),
     child:InkWell(
@@ -2381,7 +2515,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     color:Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius:BorderRadius.circular(15),
                   ),
-                  child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS')),
+                  child:Stack(children:[Positioned.fill(child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS'))),if(_activeDecor!=null)Positioned(top:1,right:1,child:Icon(_activeDecor!.effect=='snow'?Icons.ac_unit:Icons.auto_awesome,size:13,color:Theme.of(context).colorScheme.primary))]),
                 ),
                 const SizedBox(width:12),
                 Expanded(
