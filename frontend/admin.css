@@ -291,3 +291,14 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 .activity-event{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:10px 0;border-bottom:1px solid var(--admin-border,#dce1e8);font-size:13px;overflow-wrap:anywhere}
 .activity-event small{display:block;color:var(--admin-muted,#69717d);font-size:11px;margin-top:4px}
 .activity-event>div:last-child{text-align:right}
+
+/* Seasonal schedule editor stays within the dashboard on small screens. */
+#seasonalThemePanel,#seasonalForm{min-width:0;max-width:100%}
+#seasonalThemePanel .maintenance-duration{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:start}
+#seasonalThemePanel .maintenance-duration>label{min-width:0;margin:0}
+#seasonalThemePanel input,#seasonalThemePanel select,#seasonalThemePanel textarea{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;margin-top:6px}
+#seasonalThemePanel input:not([type=color]){height:44px;border:1px solid #d5e2dd;border-radius:9px;padding:8px;background:#fff}
+#seasonalThemePanel input[type=color]{height:44px;border:1px solid #d5e2dd;border-radius:9px;padding:4px;background:#fff}
+#seasonalThemePanel .maintenance-actions>button{flex:1 1 140px;min-width:0;white-space:normal}
+#seasonalThemePanel .panel-head{flex-wrap:wrap;overflow-wrap:anywhere}
+@media(max-width:620px){#seasonalThemePanel .maintenance-duration{grid-template-columns:minmax(0,1fr)}}
