@@ -302,3 +302,8 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 #seasonalThemePanel .maintenance-actions>button{flex:1 1 140px;min-width:0;white-space:normal}
 #seasonalThemePanel .panel-head{flex-wrap:wrap;overflow-wrap:anywhere}
 @media(max-width:620px){#seasonalThemePanel .maintenance-duration{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep device names and per-installation app version distributions readable. */
+.model-table th:first-child{width:27%}.model-table th:nth-child(2){width:12%}.model-table th:nth-child(3){width:14%}.model-table th:nth-child(4){width:24%}.model-table th:nth-child(5){width:23%}
+.model-version{display:block;white-space:normal;overflow-wrap:anywhere;font-weight:650;font-variant-numeric:tabular-nums;margin-bottom:5px}.model-version small{display:inline;font-weight:400;margin-left:3px}
+.model-table-wrap .model-table{min-width:440px}
