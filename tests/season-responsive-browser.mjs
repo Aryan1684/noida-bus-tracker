@@ -23,7 +23,8 @@ try{
     await page.locator(".christmas-greeting").waitFor({state:"attached"});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),theme+" "+path+" "+width+" horizontal overflow");
     const banner=await page.locator(".christmas-greeting").boundingBox();
-    assert.ok(banner&&banner.x>=-1&&banner.x+banner.width<=width+1,"Banner fits "+path+" "+width);
+    assert.ok(banner&&banner.x>=-1&&banner.x+banner.width<=width+1,"Inline seasonal controls fit "+path+" "+width);
+     assert.ok(await page.locator(".season-inline").evaluate(el=>!!el.closest(".finder-mast,.explorer-head,.content")),"No separate greeting card");
     if(sleep){
      await page.waitForFunction(()=>document.getElementById("countdown").textContent!=="--:--:--");
      const timer=await page.locator("#countdown").boundingBox(),clock=await page.locator(".clock").boundingBox();
@@ -50,6 +51,8 @@ try{
       assert.ok(await page.locator(".christmas-snow").evaluate(el=>el.hidden),"Reduced motion still wins over Frost Mode");
       await page.emulateMedia({reducedMotion:"no-preference"});
       await page.waitForFunction(()=>!document.querySelector(".christmas-snow").hidden);
+       const snow=await page.locator(".christmas-snow").boundingBox();assert.ok(snow&&Math.abs(snow.x)<=1&&Math.abs(snow.y)<=1&&snow.width>=width-1&&snow.height>=height-1,"Snow covers viewport");
+       assert.ok(await page.locator(".christmas-snow").evaluate(el=>getComputedStyle(el).pointerEvents==="none"&&el.children.length>=48),"Snow does not intercept controls");
       await frost.click();assert.ok(await page.locator(".christmas-snow").evaluate(el=>el.hidden));
       await frost.click();await page.emulateMedia({reducedMotion:"reduce"});
      }
