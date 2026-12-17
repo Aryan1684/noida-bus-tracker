@@ -58,7 +58,7 @@
     // The APK is committed with its manifest and verified by the release workflow.
     // Browser HEAD requests can fail due to network/cache/proxy behavior, so they
     // must not gate downloads. The static HTML link also works without JavaScript.
-    const fallback=links.some?.(link=>link.getAttribute?.("href")==="/android-update.html")?"/android-update.html":url;
+    const fallback=Array.from(links).some(link=>link.getAttribute?.("href")==="/android-update.html")?"/android-update.html":url;
     showLink(fallback);
     async function syncRelease() {
         if (running || !links.length) return;

@@ -158,6 +158,10 @@ jobs:
           [[ "$new_digest" =~ ^[a-f0-9]{64}$ ]]
           echo "digest=$new_digest" >> "$GITHUB_OUTPUT"
           migration=false
+          if [ "${{ steps.version.outputs.eligible }}" = "true" ] && ! test -f "$old_apk"; then
+            echo "::error::Previous public APK missing; cannot verify signing continuity."
+            exit 1
+          fi
           if test -f "$old_apk"; then
             "$signer" verify --print-certs "$old_apk" > /tmp/old-cert.txt
             cat /tmp/old-cert.txt

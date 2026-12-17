@@ -1,9 +1,11 @@
 (function(){
   "use strict";
-  const oldPath="/downloads/noida-bus-tracker.apk", newPath="/downloads/noida-bus-tracker-install.apk";
+  const newPath="/downloads/noida-bus-tracker-install.apk";
   const byId=id=>document.getElementById(id);
   function migrationRelease(data){
-    return data && /^\d+\.\d+\.\d+$/.test(data.version) && Number.isSafeInteger(data.bytes) && data.bytes>0 && data.bytes<150000000 && /^[a-f0-9]{64}$/.test(data.sha256) && data.apk_path===newPath && data.signing_migration_from==="2.1.15" && /^[a-f0-9]{64}$/.test(data.signer_sha256||"") && data.signer_sha256!=="7247b1f38950ea2d5bc290e0e1b577c591932ac373fb5bd97058301952cc1a3e";
+    const v=String(data?.version||"").split(".").map(Number);
+    const newer=v.length===3&&(v[0]>2||v[0]===2&&(v[1]>1||v[1]===1&&v[2]>15));
+    return data && newer && /^\d+\.\d+\.\d+$/.test(data.version) && Number.isSafeInteger(data.bytes) && data.bytes>0 && data.bytes<150000000 && /^[a-f0-9]{64}$/.test(data.sha256) && data.apk_path===newPath && data.signing_migration_from==="2.1.15" && /^[a-f0-9]{64}$/.test(data.signer_sha256||"") && data.signer_sha256!=="7247b1f38950ea2d5bc290e0e1b577c591932ac373fb5bd97058301952cc1a3e";
   }
   async function check(){
     byId("pending").hidden=false;byId("ready").hidden=true;byId("releaseStatus").textContent="Checking the available release…";byId("apkLink").removeAttribute("href");
