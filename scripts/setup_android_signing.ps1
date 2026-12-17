@@ -66,6 +66,12 @@ try {
     Set-Secret 'ANDROID_KEYSTORE_PASSWORD' (Plain $sp)
     Set-Secret 'ANDROID_KEY_ALIAS' $Alias
     Set-Secret 'ANDROID_KEY_PASSWORD' (Plain $kp)
+    if (!$matches) {
+        if ((Read-Host 'Type APPROVE REINSTALL MIGRATION to authorize this specific new certificate (no release yet)') -ceq 'APPROVE REINSTALL MIGRATION') {
+            & gh variable set ANDROID_MIGRATION_CERT_SHA256 --repo $repo --body $sha
+            if ($LASTEXITCODE -ne 0) { throw 'Could not configure the migration certificate.' }
+        }
+    }
     Write-Host 'GitHub signing secrets configured. No release or update notification was triggered.'
     if (!$matches) { Write-Warning 'Publication remains blocked by the certificate mismatch guard until an explicit migration is approved.' }
     elseif ($Alias -eq 'androiddebugkey') { Write-Warning 'Old debug key recovered; store-ready release still requires a production signing migration.' }

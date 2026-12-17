@@ -461,7 +461,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(!mounted)return;
     final validUpdateUri = updateUri != null &&
         updateUri.scheme == 'https' &&
-        updateUri.host=='noidabus.netlify.app' && updateUri.path=='/downloads/noida-bus-tracker.apk';
+        updateUri.host=='noidabus.netlify.app' && const {'/downloads/noida-bus-tracker.apk','/downloads/noida-bus-tracker-install.apk','/android-update.html'}.contains(updateUri.path);
 
     await showDialog<void>(
       context: context,

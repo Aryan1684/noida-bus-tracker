@@ -129,9 +129,9 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
       onUpdate: () async {
         if(storeDistribution){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open your app store to check for the required update.')));return;}
         try {
-          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
+          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/android-update.html'),
               mode:LaunchMode.externalApplication)) {
-            if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Download requested. Open the APK in your browser downloads and follow the installation prompts.')));
+            if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Update guide opened. Follow the instructions for your installed version.')));
             return;
           }
         } catch (_) {}
