@@ -46,6 +46,7 @@ LAG_COUNT = 4
 
 _model_cache = None
 _model_cache_checked_at = 0.0
+_model_cache_artifact_at = None
 _model_cache_lock = threading.Lock()
 _training_lock = threading.Lock()
 _training_phase = "idle"
@@ -120,15 +121,17 @@ def _initialize_schema(connection):
 
 
 @retry_contention
-def _read_artifact():
+def _read_artifact(include_payload=True):
+    # Status/eligibility reads need only existence, never the serialized forest.
+    payload_column = 'model_payload' if include_payload else 'CASE WHEN model_payload IS NOT NULL THEN 1 ELSE NULL END'
     connection = _connect()
     try:
         _ensure_schema(connection)
         if DATABASE_URL:
             with connection.cursor() as cursor:
                 cursor.execute(
-                    """
-                    SELECT model_payload, model_trained_at, training_samples,
+                    f"""
+                    SELECT {payload_column}, model_trained_at, training_samples,
                            validation_samples, model_mae_km, baseline_mae_km,
                            last_attempt_at, last_attempt_status, last_attempt_samples,
                            last_attempt_model_mae_km, last_attempt_baseline_mae_km, last_evaluation_json, model_evaluation_json
@@ -140,8 +143,8 @@ def _read_artifact():
                 row = cursor.fetchone()
         else:
             row = connection.execute(
-                """
-                SELECT model_payload, model_trained_at, training_samples,
+                f"""
+                SELECT {payload_column}, model_trained_at, training_samples,
                        validation_samples, model_mae_km, baseline_mae_km,
                        last_attempt_at, last_attempt_status, last_attempt_samples,
                        last_attempt_model_mae_km, last_attempt_baseline_mae_km, last_evaluation_json, model_evaluation_json
@@ -175,7 +178,7 @@ def _read_artifact():
 
 def forecast_model_status():
     try:
-        artifact = _read_artifact()
+        artifact = _read_artifact(include_payload=False)
     except Exception as error:
         return {
             "status": "storage_unavailable",
@@ -621,7 +624,7 @@ def train_forecast_model(force=False):
 
     try:
         _training_phase = "checking_artifact"
-        artifact = _read_artifact()
+        artifact = _read_artifact(include_payload=False)
         now = time.time()
         if not force and artifact:
             last_attempt_at = float(artifact["last_attempt_at"] or 0.0)
@@ -748,9 +751,10 @@ def train_forecast_model(force=False):
             model_mae_km, baseline_mae_km, payload, evaluation=evaluation,
         )
 
-        global _model_cache, _model_cache_checked_at
+        global _model_cache, _model_cache_checked_at, _model_cache_artifact_at
         with _model_cache_lock:
             _model_cache = bundle
+            _model_cache_artifact_at = None
             _model_cache_checked_at = time.monotonic()
 
         return {
@@ -778,20 +782,33 @@ def train_forecast_model(force=False):
 
 
 def _load_model():
-    global _model_cache, _model_cache_checked_at
+    global _model_cache, _model_cache_checked_at, _model_cache_artifact_at
     now = time.monotonic()
     with _model_cache_lock:
         if now - _model_cache_checked_at < MODEL_CACHE_SECONDS:
             return _model_cache
         try:
-            artifact = _read_artifact()
-            if not artifact or artifact["model_payload"] is None:
+            metadata = _read_artifact(include_payload=False)
+            if not metadata or metadata["model_payload"] is None:
                 _model_cache = None
-            else:
-                bundle = pickle.loads(bytes(artifact["model_payload"]))
-                _model_cache = bundle if bundle.get("feature_version") in (LEGACY_FEATURE_VERSION, FEATURE_VERSION) else None
+                _model_cache_artifact_at = None
+            elif _model_cache is None or _model_cache_artifact_at is None or metadata["model_trained_at"] != _model_cache_artifact_at:
+                artifact = _read_artifact()
+                if artifact and artifact["model_payload"] is not None:
+                    bundle = pickle.loads(bytes(artifact["model_payload"]))
+                    if bundle.get("feature_version") in (LEGACY_FEATURE_VERSION, FEATURE_VERSION):
+                        _model_cache = bundle
+                        _model_cache_artifact_at = artifact["model_trained_at"]
+                    else:
+                        _model_cache = None
+                        _model_cache_artifact_at = None
+                else:
+                    _model_cache = None
+                    _model_cache_artifact_at = None
         except Exception:
+            # Preserve the existing behavior on artifact read errors.
             _model_cache = None
+            _model_cache_artifact_at = None
         _model_cache_checked_at = now
         return _model_cache
 
