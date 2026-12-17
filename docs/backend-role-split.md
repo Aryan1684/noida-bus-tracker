@@ -23,8 +23,13 @@ API: BACKEND_ROLE=api, TRACKER_WORKER_URL=https://your-processing-host.example,
 TRACKER_WORKER_TOKEN=<strong random secret>.
 Processing: BACKEND_ROLE=processing, TRACKER_WORKER_TOKEN=<same secret>.
 Use one process per service. Do not run two live collectors against the same
-production database. The split does not yet implement a distributed collector
-lease, shared fleet cache or standby snapshot replication.
+production database. Processing mode acquires a PostgreSQL session advisory lock before starting any
+collector. A guarded monolith can opt in with ENABLE_COLLECTOR_GUARD=1. Use a
+direct/session-mode ML database connection, not a transaction pooler. Loss of
+the session/lock terminates the process. This is not write fencing and does not
+protect old unguarded code; stop old collectors explicitly. A guarded rolling
+deploy may fail if the previous process is still running, so use stop/start.
+Shared fleet cache and standby snapshot replication remain follow-up work.
 
 ## Rollout gates
 
