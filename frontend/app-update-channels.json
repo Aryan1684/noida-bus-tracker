@@ -1,5 +1,15 @@
 {
   "schema": 1,
   "phonepe_url": null,
-  "play_url": null
+  "play_url": null,
+  "required_notice": {
+    "version": "2.1.16",
+    "message": "A new version is required to keep using Noida Bus Tracker. Update now to continue accessing live bus tracking, route information and other services.",
+    "features": [
+      "Christmas and New Year themes with full-screen effects",
+      "Improved Nearby Buses and Fleet Map interface",
+      "Remote seasonal theme controls",
+      "Permanent signing for smoother future updates"
+    ]
+  }
 }

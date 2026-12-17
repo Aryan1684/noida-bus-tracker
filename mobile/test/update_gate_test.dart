@@ -17,6 +17,7 @@ void main() {
     await tester.tap(find.byKey(const Key('direct-update')));
     expect(updates,1);
     expect(find.textContaining('2.1.0'),findsOneWidget);
+    await tester.ensureVisible(find.text('Close app'));
     await tester.tap(find.text('Close app'));
     expect(closes,1);
   });
