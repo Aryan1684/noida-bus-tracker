@@ -1,4 +1,5 @@
 {
   "version": "2.1.16",
-  "reason": "User-approved Christmas Edition launch, permanent signing migration and build 34"
+  "replace_build": 34,
+  "reason": "Replace existing Christmas Edition APK with update-screen polish; retain public version and notification policy"
 }
