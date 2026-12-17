@@ -34,11 +34,41 @@ class UpdateStoreButtons extends StatelessWidget{
     try{if(await launchUrl(url,mode:LaunchMode.externalApplication))return;}catch(_){}
     if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open the store. Please try again.')));
   }
-  @override Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-    OutlinedButton.icon(key:const Key('phonepe-update'),onPressed:channels.phonepe==null?null:()=>_open(context,channels.phonepe!),icon:const Icon(Icons.storefront_outlined),label:Text(channels.phonepe==null?'PhonePe Appstore · Coming soon':'Update from PhonePe Appstore',textAlign:TextAlign.center)),
-    const SizedBox(height:4),
-    OutlinedButton.icon(key:const Key('play-update'),onPressed:channels.play==null?null:()=>_open(context,channels.play!),icon:const Icon(Icons.shop_outlined),label:Text(channels.play==null?'Play Store · Coming soon':'Update from Play Store',textAlign:TextAlign.center)),
-  ]);
+  @override Widget build(BuildContext context) {
+    final colors=Theme.of(context).colorScheme;
+    Widget store(String key,String name,IconData icon,Uri? url) => Opacity(
+      opacity:url==null?0.60:1.0,
+      child:OutlinedButton.icon(
+        key:Key(key),
+        onPressed:url==null?null:()=>_open(context,url),
+        style:OutlinedButton.styleFrom(
+          minimumSize:const Size(0,48),
+          disabledForegroundColor:colors.onSurface,
+          side:BorderSide(color:colors.outlineVariant),
+          shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+        ),
+        icon:Icon(icon),
+        label:Text(name,textAlign:TextAlign.center),
+      ),
+    );
+    final available=<Widget>[
+      if(channels.play!=null)store('play-update','Google Play Store',Icons.shop_outlined,channels.play),
+      if(channels.phonepe!=null)store('phonepe-update','PhonePe Appstore',Icons.storefront_outlined,channels.phonepe),
+    ];
+    final pending=<Widget>[
+      if(channels.play==null)store('play-update','Google Play Store',Icons.shop_outlined,null),
+      if(channels.phonepe==null)store('phonepe-update','PhonePe Appstore',Icons.storefront_outlined,null),
+    ];
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      for(final button in available)...[button,const SizedBox(height:6)],
+      if(pending.isNotEmpty)...[
+        const SizedBox(height:6),
+        Text('Coming Soon',textAlign:TextAlign.center,style:TextStyle(color:colors.onSurfaceVariant,fontWeight:FontWeight.w700,fontSize:12,letterSpacing:.4)),
+        const SizedBox(height:7),
+        for(final button in pending)...[button,const SizedBox(height:6)],
+      ],
+    ]);
+  }
 }
 
 bool needsAndroidUpdate(String installed, String minimum) {
@@ -129,9 +159,9 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
       onUpdate: () async {
         if(storeDistribution){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open your app store to check for the required update.')));return;}
         try {
-          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/android-update.html'),
+          if (await launchUrl(Uri.parse('https://noidabus.netlify.app/${needsAndroidUpdate(installed ?? '0.0.0','2.1.16')?'android-update.html':'downloads/noida-bus-tracker-install.apk'}'),
               mode:LaunchMode.externalApplication)) {
-            if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Update guide opened. Follow the instructions for your installed version.')));
+            if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(needsAndroidUpdate(installed ?? '0.0.0','2.1.16')?'Update guide opened. Follow the instructions for your installed version.':'Download requested. Open the APK from your browser downloads.')));
             return;
           }
         } catch (_) {}
@@ -153,7 +183,7 @@ class RequiredUpdateNotice extends StatelessWidget {
         Image.asset('assets/brand.png',width:72,height:72),
         const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height:10),Text('Install Noida Bus Tracker $minimum or later to continue.',textAlign:TextAlign.center),
-        const SizedBox(height:22),SizedBox(width:double.infinity,child:FilledButton.icon(key:const Key('direct-update'),onPressed:storeDistribution?null:onUpdate,icon:const Icon(Icons.download),label:const Text('Update directly'))),
+        const SizedBox(height:22),SizedBox(width:double.infinity,child:FilledButton.icon(key:const Key('direct-update'),onPressed:storeDistribution?null:onUpdate,icon:const Icon(Icons.download),label:const Text('Direct Download'))),
         const SizedBox(height:8),UpdateStoreButtons(channels:channels),
         TextButton(onPressed:onClose,child:const Text('Close app')),
       ]))))));

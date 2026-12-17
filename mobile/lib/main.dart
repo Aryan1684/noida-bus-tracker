@@ -456,7 +456,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
     final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = data['download_url']?.toString() ?? '';
-    final updateUri = Uri.tryParse(rawUrl);
+    final updateUri = Uri.tryParse(rawUrl == 'https://noidabus.netlify.app/android-update.html' && !needsAndroidUpdate(info.version,'2.1.16') ? 'https://noidabus.netlify.app/downloads/noida-bus-tracker-install.apk' : rawUrl);
     final channels=await UpdateChannels.fetch();
     if(!mounted)return;
     final validUpdateUri = updateUri != null &&
@@ -615,14 +615,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         children: [
                           const Icon(Icons.download_rounded, size: 21),
                           const SizedBox(width: 9),
-                          const Text('Update directly'),
+                          const Text('Direct Download'),
                           SizedBox(width: 8),
                           Icon(Icons.north_east_rounded, size: 17),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height:8),UpdateStoreButtons(channels:channels),
+                  const SizedBox(height:8),Theme(data:ThemeData.dark(useMaterial3:true),child:UpdateStoreButtons(channels:channels)),
                   ...[
                     const SizedBox(height: 7),
                     TextButton(
