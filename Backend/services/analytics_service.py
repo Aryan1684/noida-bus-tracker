@@ -1201,6 +1201,7 @@ def audience_download_summary(days=30, hours=None, now=None):
         WHERE {time_expr} >= {bound} AND {time_expr} <= {bound}
           AND event_name NOT IN ('location_demand','search_area_demand')
     """
+    requests_query = f"""SELECT count(*) FROM analytics_events WHERE event_name = 'apk_download_requested' AND {time_expr} <= {bound}"""
     history = f"""SELECT count(*), min(event_time), count(DISTINCT NULLIF(trim(visitor_id),'')) FROM analytics_events
         WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}"""
     version_expr = "metadata->>'app_version'" if DATABASE_URL else "json_extract(metadata, '$.app_version')"
@@ -1217,10 +1218,13 @@ def audience_download_summary(days=30, hours=None, now=None):
                 total, first, unique_total = cursor.fetchone()
                 cursor.execute(versions_query, (end,))
                 versions = cursor.fetchall()
+                cursor.execute(requests_query, (end,))
+                handoffs = cursor.fetchone()[0]
         else:
             values = connection.execute(query, (start, end)).fetchone()
             total, first, unique_total = connection.execute(history, (end,)).fetchone()
             versions = connection.execute(versions_query, (end,)).fetchall()
+            handoffs = connection.execute(requests_query, (end,)).fetchone()[0]
     finally:
         connection.close()
     return {
@@ -1229,6 +1233,7 @@ def audience_download_summary(days=30, hours=None, now=None):
         "apk_download_clicks": int(values[2]),
         "unique_download_visitors": int(values[3]),
         "apk_download_clicks_all_time": int(total),
+        "apk_download_handoffs_all_time": int(handoffs),
         "unique_download_visitors_all_time": int(unique_total),
         "download_versions": [{"version": version, "clicks": int(clicks), "unique_visitors": int(unique)} for version, clicks, unique in versions],
         "first_download_event_at": first.isoformat() if hasattr(first, "isoformat") else first,
