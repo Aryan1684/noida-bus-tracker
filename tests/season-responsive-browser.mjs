@@ -34,7 +34,18 @@ try{
     if(path==="index.html"){
      const art=await page.locator(".christmas-bus-art").boundingBox(),mast=await page.locator(".finder-mast").boundingBox();
      assert.ok(art&&mast&&art.x>=mast.x-1&&art.x+art.width<=mast.x+mast.width+1,"Hero art fits "+width);
-     if(theme==="christmas-2026"){const countdown=page.locator(".season-countdown");assert.ok(await countdown.isVisible());assert.equal(await countdown.textContent(),day==="2026-12-17"?"8 days to Christmas":"Merry Christmas!");}
+     if(theme==="christmas-2026"){const countdown=page.locator(".season-countdown");assert.ok(await countdown.isVisible());assert.equal(await countdown.textContent(),day==="2026-12-17"?"8 days to Christmas":"Merry Christmas!");
+      const title=page.locator("#finder-title"),a=await title.locator(".season-title-line").boundingBox(),b=await title.locator(".season-title-accent").boundingBox();
+      assert.ok(a&&b&&a.y+a.height<=b.y+1,"Headline lines must not overlap "+width);
+      assert.ok(b.x>=mast.x&&b.x+b.width<=mast.x+mast.width+1,"Christmas ride headline fits "+width);
+      assert.equal(await title.locator(".season-title-accent").textContent(),"Christmas ride.");
+      const frost=page.getByRole("button",{name:"Toggle frosted winter appearance"});
+      assert.equal(await frost.getAttribute("aria-pressed"),"true");
+      await frost.click();assert.equal(await frost.getAttribute("aria-pressed"),"false");
+      assert.equal(await page.evaluate(()=>document.documentElement.classList.contains("christmas-frost")),false);
+      assert.equal(await page.evaluate(()=>localStorage.getItem("noidaSeasonFrost")),"off");
+      await frost.click();assert.equal(await frost.getAttribute("aria-pressed"),"true");
+     }
      assert.equal(await page.locator("#placeSearch").count(),1);
     }
     if(path==="fleet.html"){
