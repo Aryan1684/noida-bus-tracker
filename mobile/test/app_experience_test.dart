@@ -23,4 +23,14 @@ void main(){
     await tester.tap(find.text('Festive effects OFF'));await tester.pump();
     expect(toggled,true);expect(tester.takeException(),isNull);
   });
+  testWidgets('viewport effects do not intercept existing controls', (tester) async {
+    var taps=0;
+    final holiday=SeasonalEvent.parse(event())!;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SeasonalViewport(event:holiday,enabled:true,child:Center(child:FilledButton(onPressed:()=>taps++,child:const Text('Use current location')))))));
+    await tester.pump(const Duration(milliseconds:100));
+    await tester.tap(find.text('Use current location'));
+    expect(taps,1);
+    expect(tester.takeException(),isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

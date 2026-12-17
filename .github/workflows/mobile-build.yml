@@ -10,6 +10,23 @@ on:
     branches: [main]
     paths:
       - 'mobile/release-request.json'
+  workflow_call:
+    inputs:
+      signed_candidate:
+        description: 'Build an explicitly requested signed preview without publishing'
+        type: boolean
+        default: false
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
+      ANDROID_KEY_ALIAS:
+        required: false
+      ANDROID_KEY_PASSWORD:
+        required: false
+      NETLIFY_BUILD_HOOK:
+        required: false
   workflow_dispatch:
     inputs:
       publish_release:
@@ -33,7 +50,7 @@ jobs:
 
       - name: Check UX JavaScript syntax
         run: |
-          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js; do
+          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js frontend/christmas.js; do
             if [ -f "$file" ]; then node --check "$file"; fi
           done
 
@@ -79,7 +96,7 @@ jobs:
         id: version
         shell: bash
         env:
-          MANUAL_PUBLISH: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release }}
+          MANUAL_PUBLISH: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_release) || (github.event_name == 'push' && github.ref == 'refs/heads/christmas-launch-dec17-preview' && inputs.signed_candidate) }}
           REQUESTED_PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           python3 - <<'PY'
@@ -110,7 +127,7 @@ jobs:
               print(f"eligible={str(eligible).lower()}", file=out)
           PY
 
-      - name: Configure protected release signing (publication only)
+      - name: Configure protected release signing (approved candidates and publication)
         env:
           SIGNING_REQUIRED: ${{ steps.version.outputs.eligible }}
           SIGNING_KEYSTORE_B64: ${{ steps.version.outputs.eligible == 'true' && secrets.ANDROID_KEYSTORE_BASE64 || '' }}
