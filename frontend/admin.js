@@ -13,23 +13,8 @@ function auth() {
     };
 }
 
-async function request(path) {
-    let response;
-    try {
-        response = await fetch(API + path, {
-            headers: auth(),
-            cache: "no-store"
-        });
-    } catch (_) {
-        throw new Error("Cannot reach the analytics API. Check the connection and backend status.");
-    }
-    if (response.status === 401) throw new Error("Invalid admin token.");
-    if (!response.ok) throw new Error("Request failed: HTTP " + response.status);
-    try {
-        return await response.json();
-    } catch (_) {
-        throw new Error("The analytics API returned an unreadable response.");
-    }
+async function request(path, {recovery=false, onRetry=()=>{}}={}) {
+    return window.NoidaAdminApi.get(API+path,auth(),{recovery,onRetry});
 }
 
 function esc(value) {
@@ -1013,26 +998,30 @@ document.getElementById("trafficRefresh").onclick = () => {loadTraffic();loadTra
 setInterval(loadTraffic, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadTraffic(); });
 
-function login() {
-    const value = document.getElementById("token").value.trim();
-    if (!value) {
-        document.getElementById("loginStatus").textContent = "Enter the admin token.";
-        return;
-    }
-    sessionStorage.setItem(KEY, value);
-    token = value;
-    request("/api/admin/analytics?period=7d").then(() => {
-        document.getElementById("login").hidden = true;
-        document.getElementById("dash").hidden = false;
+async function login() {
+    const input=document.getElementById("token"),button=document.getElementById("loginBtn"),status=document.getElementById("loginStatus");
+    if(button.disabled)return;
+    const value=input.value.trim();
+    if(!value){status.textContent="Enter the admin token.";return;}
+    button.disabled=true;
+    status.textContent="Connecting securely to the backend…";
+    token=value;
+    try {
+        // Authenticate with a lightweight protected endpoint, not a full analytics aggregation.
+        await request("/api/admin/maintenance",{recovery:true,onRetry:()=>{status.textContent="Backend is reconnecting. Retrying automatically…";}});
+        sessionStorage.setItem(KEY,value);
+        document.getElementById("login").hidden=true;
+        document.getElementById("dash").hidden=false;
+        status.textContent="";
         loadTraffic();
         load();
         androidVersionPolicy(false);
         loadMaintenance();
-    }).catch(error => {
-        sessionStorage.removeItem(KEY);
-        token = "";
-        document.getElementById("loginStatus").textContent = error.message;
-    });
+    }catch(error){
+        if(error.status===401){sessionStorage.removeItem(KEY);token="";}
+        else token=sessionStorage.getItem(KEY)||"";
+        status.textContent=error.message;
+    }finally{button.disabled=false;}
 }
 
 document.getElementById("loginBtn").onclick = login;
