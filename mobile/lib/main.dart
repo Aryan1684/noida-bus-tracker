@@ -114,7 +114,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool analyticsEnabled=false, _analyticsInitialized=false, _analyticsPrompt=true;
  bool webSleeping=false,_sleepChecking=false;
  int? webWakeAt;
- Timer? _sleepTimer;
+ Timer? _sleepTimer, _heartbeatTimer;
+ bool _heartbeatBusy=false;
+ String _uuid(){final random=math.Random.secure();final b=List<int>.generate(16,(_)=>random.nextInt(256));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
+ Future<void> _heartbeat() async {
+   if(!mounted||!analyticsEnabled||_wasBackgrounded||_heartbeatBusy)return;
+   _heartbeatBusy=true;try{await _sendAnalytics('app_heartbeat');}finally{_heartbeatBusy=false;}
+ }
  Future<void> _setAnalytics(bool enabled) async {
    final prefs=await SharedPreferences.getInstance();
    await prefs.setBool('optional_app_analytics_v1',enabled);
@@ -167,7 +173,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final prefs=await SharedPreferences.getInstance();
    analyticsVisitorId=prefs.getString('analytics_visitor_id');
    if(analyticsVisitorId==null||analyticsVisitorId!.isEmpty){
-     analyticsVisitorId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
+     analyticsVisitorId=_uuid();
      await prefs.setString('analytics_visitor_id',analyticsVisitorId!);
    }
  }
@@ -208,8 +214,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  double radius=5; bool loading=false,locating=false,movePin=false,stops=false,showRoutes=false,following=false,permissionBlocked=false,dontShowNotice=false,nearbyAlerts=false; String? error,selected,followed; String locationLabel='Use your current location'; DateTime? refreshed;
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
- @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();unawaited(_checkWebSleep());_sleepTimer=Timer.periodic(const Duration(seconds:30),(_)=>_checkWebSleep());maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_sleepTimer?.cancel();search.dispose();super.dispose();}
+ @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();unawaited(_checkWebSleep());_sleepTimer=Timer.periodic(const Duration(seconds:30),(_)=>_checkWebSleep());_heartbeatTimer=Timer.periodic(const Duration(minutes:3),(_)=>_heartbeat());maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_sleepTimer?.cancel();_heartbeatTimer?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -341,7 +347,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final prefs=await SharedPreferences.getInstance();
    analyticsVisitorId=prefs.getString('analytics_visitor_id');
    if(analyticsVisitorId==null||analyticsVisitorId!.isEmpty){
-    analyticsVisitorId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
+    analyticsVisitorId=_uuid();
     await prefs.setString('analytics_visitor_id',analyticsVisitorId!);
    }
    final info=await PackageInfo.fromPlatform();
@@ -407,6 +413,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      'metadata':{
       ...analyticsDeviceMetadata,
       'install_id':visitor,
+      'distribution_channel':distributionChannel,
       if(parameters!=null)...Map<String,Object>.fromEntries(parameters.entries.where((e)=>e.key!='place')),
      },
     }),
@@ -448,9 +455,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = data['download_url']?.toString() ?? '';
     final updateUri = Uri.tryParse(rawUrl);
+    final channels=await UpdateChannels.fetch();
+    if(!mounted)return;
     final validUpdateUri = updateUri != null &&
         updateUri.scheme == 'https' &&
-        updateUri.host.isNotEmpty;
+        updateUri.host=='noidabus.netlify.app' && updateUri.path=='/downloads/noida-bus-tracker.apk';
 
     await showDialog<void>(
       context: context,
@@ -463,7 +472,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Padding(
+            child: SingleChildScrollView(child:Padding(
               padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -571,8 +580,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                       ),
-                      onPressed: () async {
-                        if(storeDistribution){Navigator.pop(dialogContext);_toast('Open PhonePe Appstore and check Noida Bus Tracker for an update.');return;}
+                      onPressed: storeDistribution?null:() async {
                         if (!validUpdateUri) {
                           await Clipboard.setData(ClipboardData(text: rawUrl));
                           if (dialogContext.mounted) {
@@ -605,13 +613,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         children: [
                           const Icon(Icons.download_rounded, size: 21),
                           const SizedBox(width: 9),
-                          Text(storeDistribution?'Check app store':'Update Now'),
+                          const Text('Update directly'),
                           SizedBox(width: 8),
                           Icon(Icons.north_east_rounded, size: 17),
                         ],
                       ),
                     ),
                   ),
+                  const SizedBox(height:8),UpdateStoreButtons(channels:channels),
                   ...[
                     const SizedBox(height: 7),
                     TextButton(
@@ -621,7 +630,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ],
                 ],
               ),
-            ),
+            )),
           ),
         ),
       ),

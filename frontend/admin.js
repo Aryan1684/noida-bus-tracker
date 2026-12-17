@@ -345,7 +345,8 @@ function renderPhoneModels(items, period) {
 function renderMobileAnalytics(data) {
     document.getElementById("mobileAnalyticsStatus").textContent =
         data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
-    document.getElementById("mobileInstalls").textContent = data.tracked_first_opens_all_time ?? "0";
+    document.getElementById("mobileInstalls").textContent = data.observed_installations_all_time ?? data.tracked_first_opens_all_time ?? "—";
+    for(const [id,key] of [["mobileDau","daily_active_installations"],["mobileMau","monthly_active_installations"],["mobileNewToday","new_installations_today"],["mobileOnline","recently_active_installations"]]){const el=document.getElementById(id);if(el)el.textContent=data[key]??"—";}
     document.getElementById("mobileActive").textContent = data.active_installations ?? "0";
     document.getElementById("mobileSessions").textContent = data.active_sessions ?? "0";
     document.getElementById("mobileOpens").textContent = data.app_opens ?? "0";

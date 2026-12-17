@@ -8,7 +8,38 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-const storeDistribution = String.fromEnvironment('APP_DISTRIBUTION') == 'phonepe';
+const distributionChannel = String.fromEnvironment('APP_DISTRIBUTION',defaultValue:'website');
+const storeDistribution = distributionChannel=='phonepe'||distributionChannel=='play';
+class UpdateChannels {
+  final Uri? phonepe,play;
+  const UpdateChannels({this.phonepe,this.play});
+  static Uri? _link(Object? value,Set<String> hosts){
+    final url=value is String?Uri.tryParse(value):null;
+    return url!=null&&url.scheme=='https'&&hosts.contains(url.host)&&url.userInfo.isEmpty&&!url.hasFragment?url:null;
+  }
+  static Future<UpdateChannels> fetch() async {
+    try{
+      final r=await http.get(Uri.parse('https://noidabus.netlify.app/app-update-channels.json'),headers:{'Cache-Control':'no-cache'}).timeout(const Duration(seconds:3));
+      if(r.statusCode!=200||r.bodyBytes.length>4096)return const UpdateChannels();
+      final data=jsonDecode(r.body);
+      if(data is! Map||data['schema']!=1)return const UpdateChannels();
+      return UpdateChannels(phonepe:_link(data['phonepe_url'],{'phonepeappstore.com','www.phonepeappstore.com','indusappstore.com','www.indusappstore.com','app.indusappstore.com'}),play:_link(data['play_url'],{'play.google.com'}));
+    }catch(_){return const UpdateChannels();}
+  }
+}
+class UpdateStoreButtons extends StatelessWidget{
+  final UpdateChannels channels;
+  const UpdateStoreButtons({super.key,this.channels=const UpdateChannels()});
+  Future<void> _open(BuildContext context,Uri url) async{
+    try{if(await launchUrl(url,mode:LaunchMode.externalApplication))return;}catch(_){}
+    if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not open the store. Please try again.')));
+  }
+  @override Widget build(BuildContext context)=>Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+    OutlinedButton.icon(key:const Key('phonepe-update'),onPressed:channels.phonepe==null?null:()=>_open(context,channels.phonepe!),icon:const Icon(Icons.storefront_outlined),label:Text(channels.phonepe==null?'PhonePe Appstore · Coming soon':'Update from PhonePe Appstore',textAlign:TextAlign.center)),
+    const SizedBox(height:4),
+    OutlinedButton.icon(key:const Key('play-update'),onPressed:channels.play==null?null:()=>_open(context,channels.play!),icon:const Icon(Icons.shop_outlined),label:Text(channels.play==null?'Play Store · Coming soon':'Update from Play Store',textAlign:TextAlign.center)),
+  ]);
+}
 
 bool needsAndroidUpdate(String installed, String minimum) {
   final have = installed.split('.'), need = minimum.split('.');
@@ -33,6 +64,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
   bool checking = false, ready = false;
   String? requiredVersion;
   String? installed;
+  UpdateChannels channels=const UpdateChannels();
 
   @override
   void initState() {
@@ -76,6 +108,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
         headers: {'Cache-Control':'no-cache','X-App-Version':installed!}).timeout(const Duration(seconds:5));
       if (response.statusCode == 200) {
         final minimum = jsonDecode(response.body)['minimum_version'];
+        final links=await UpdateChannels.fetch();if(mounted)setState(()=>channels=links);
         if (minimum is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(minimum)) {
           _apply(minimum);
           await prefs.setString(cacheKey, minimum);
@@ -92,9 +125,9 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
   Widget build(BuildContext context) {
     if (!ready) return const Scaffold(body:Center(child:TransitLoader(label: 'Checking app version…')));
     if (requiredVersion == null) return widget.child;
-    return RequiredUpdateNotice(minimum: requiredVersion!, onClose: SystemNavigator.pop,
+    return RequiredUpdateNotice(minimum: requiredVersion!, channels:channels,onClose: SystemNavigator.pop,
       onUpdate: () async {
-        if(storeDistribution){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open PhonePe Appstore to check for the required update.')));return;}
+        if(storeDistribution){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open your app store to check for the required update.')));return;}
         try {
           if (await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
               mode:LaunchMode.externalApplication)) {
@@ -111,7 +144,8 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
 class RequiredUpdateNotice extends StatelessWidget {
   final String minimum;
   final VoidCallback onUpdate, onClose;
-  const RequiredUpdateNotice({super.key, required this.minimum, required this.onUpdate, required this.onClose});
+  final UpdateChannels channels;
+  const RequiredUpdateNotice({super.key, required this.minimum, required this.onUpdate, required this.onClose,this.channels=const UpdateChannels()});
   @override
   Widget build(BuildContext context) => PopScope(canPop:false, child:Scaffold(
     body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(28),
@@ -119,7 +153,8 @@ class RequiredUpdateNotice extends StatelessWidget {
         Image.asset('assets/brand.png',width:72,height:72),
         const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height:10),Text('Install Noida Bus Tracker $minimum or later to continue.',textAlign:TextAlign.center),
-        const SizedBox(height:22),FilledButton.icon(onPressed:onUpdate,icon:const Icon(Icons.download),label:Text(storeDistribution?'Check app store':'Update now')),
+        const SizedBox(height:22),SizedBox(width:double.infinity,child:FilledButton.icon(key:const Key('direct-update'),onPressed:storeDistribution?null:onUpdate,icon:const Icon(Icons.download),label:const Text('Update directly'))),
+        const SizedBox(height:8),UpdateStoreButtons(channels:channels),
         TextButton(onPressed:onClose,child:const Text('Close app')),
       ]))))));
 }

@@ -20,6 +20,8 @@ SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite
 ALLOWED_EVENTS = {
     "app_open",
     "first_open",
+    "app_heartbeat",
+    "apk_download_requested",
     "page_view",
     "routes_opened",
     "fleet_map_opened",
@@ -428,6 +430,14 @@ def record_event(
         "coarse_lat": coarse_lat,
         "coarse_lon": coarse_lon,
     }
+
+    # First-open acknowledgement must represent a committed write, not a queued event.
+    if event_name == "first_open":
+        try:
+            return _write_event(**payload)
+        except Exception as error:
+            print(f"First-open write failed: {type(error).__name__}", flush=True)
+            return False
 
     with _event_worker_lock:
         if _event_worker is None or not _event_worker.is_alive():
@@ -1001,6 +1011,33 @@ def _installation_evidence(first_opens, activity):
             "model_reported_installations_all_time": len(modeled_ids)}
 
 
+def installation_activity_summary(first_opens, activity, now=None):
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(INDIA_TIMEZONE).replace(hour=0, minute=0, second=0, microsecond=0)
+    last_seen = {}
+    first_seen = {}
+    for row in first_opens:
+        visitor = str(row.get("visitor_id") or "").strip()
+        stamp = _parse_time(row.get("event_time"))
+        if visitor and stamp and stamp <= now and (visitor not in first_seen or stamp < first_seen[visitor]):
+            first_seen[visitor] = stamp
+    for visitor, raw_time in activity:
+        stamp = _parse_time(raw_time)
+        if visitor and stamp and stamp <= now and (visitor not in last_seen or stamp > last_seen[visitor]):
+            last_seen[visitor] = stamp
+    for visitor, stamp in first_seen.items():
+        if visitor not in last_seen or stamp > last_seen[visitor]:
+            last_seen[visitor] = stamp
+    return {
+        "daily_active_installations": sum(stamp >= today for stamp in last_seen.values()),
+        "monthly_active_installations": sum(stamp >= now - timedelta(days=30) for stamp in last_seen.values()),
+        "recently_active_installations": sum(stamp >= now - timedelta(minutes=5) for stamp in last_seen.values()),
+        "new_installations_today": sum(stamp >= today for stamp in first_seen.values()),
+        "activity_as_of": now.isoformat(),
+        "online_window_minutes": 5,
+    }
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1078,6 +1115,7 @@ def mobile_dashboard(days=30, hours=None):
         "window_days": days if hours is None else None,
         "tracked_first_opens_all_time": len(install_ids),
         **installation_evidence,
+        **installation_activity_summary(first_opens, native_activity),
         "tracked_first_opens_in_window": len(period_install_ids),
         "active_installations": len(active_install_ids),
         "active_sessions": len(active_sessions),
@@ -1085,7 +1123,7 @@ def mobile_dashboard(days=30, hours=None):
         "first_opens_in_window": event_counts["first_open"],
         "feature_events": sum(
             count for name, count in event_counts.items()
-            if name not in {"app_open", "first_open"}
+            if name not in {"app_open", "first_open", "app_heartbeat"}
         ),
         "total_events": len(activity_rows),
         "daily": _traffic_series(activity_rows, days=days, hours=hours),
@@ -1108,7 +1146,7 @@ def mobile_dashboard(days=30, hours=None):
         "install_areas": install_areas[:100],
         "tracked_installs_with_area": installs_with_area,
         "install_events_seen": len(first_opens),
-        "tracking_note": "First opens count installation instances first observed after this analytics feature is released. This is not an exact Play Store install count or a count of unique physical phones. Area is an approximate IP-derived area at first app open, not GPS install location.",
+        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. New app usage analytics is opt-in; recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
     }
 
 
