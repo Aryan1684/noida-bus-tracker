@@ -2055,15 +2055,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         ),
       ],
     ),
-    body: RefreshIndicator(
+    body: SeasonalViewport(event:widget.event,enabled:widget.frost,child:RefreshIndicator(
       onRefresh: _load,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact = constraints.maxWidth < 900;
           final content = <Widget>[
-            if(widget.event!=null)...[SeasonalBanner(event:widget.event!,enabled:widget.frost,onToggle:()=>widget.toggleFrost?.call()),const SizedBox(height:10)],
             if(webSleeping)...[Card(child:ListTile(leading:const Icon(Icons.nightlight_round),title:Text(widget.event?.sleepTitle.isNotEmpty==true?widget.event!.sleepTitle:'Fleet Map is sleeping'),subtitle:Text('Nearby Buses available · wakes $_wakeLabel'),trailing:const Icon(Icons.info_outline),onTap:_sleepNotice)),const SizedBox(height:8)],
-            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null),
+            NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null,event:widget.event,effects:widget.frost,onToggle:()=>widget.toggleFrost?.call()),
             if(_analyticsPrompt)Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Help improve the tracker',style:TextStyle(fontWeight:FontWeight.w800)),const Text('Optional usage events and device model help identify reliability issues. Tracking works with either choice.'),Wrap(spacing:10,children:[FilledButton(onPressed:()=>_setAnalytics(true),child:const Text('Share analytics')),TextButton(onPressed:()=>_setAnalytics(false),child:const Text('No thanks'))])]))),
             for(final slot in widget.slots)...[const SizedBox(height:10),Card(child:ListTile(leading:Icon(slot.kind=='support'?Icons.volunteer_activism_outlined:slot.kind=='sponsor'?Icons.campaign_outlined:Icons.info_outline),title:Text(slot.kind=='sponsor'?'Sponsored · ${slot.title}':slot.title),subtitle:Text(slot.body),trailing:slot.path.isEmpty?null:const Icon(Icons.open_in_new),onTap:slot.path.isEmpty?null:()=>_openWebsitePage(slot.path)))],
             const SizedBox(height: 14),
@@ -2110,15 +2109,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           );
         },
       ),
-    ),
+    )),
   );
 }
+
+ SeasonalEvent? get _activeDecor => widget.frost?widget.event:null;
+ BorderSide _seasonBorder(BuildContext context)=>BorderSide(color:_activeDecor==null?Colors.transparent:Color.alphaBlend(_activeDecor!.color.withValues(alpha:.65),Theme.of(context).colorScheme.surface),width:1.5);
 
  Widget _locationCard() {
   return Card(
     elevation: 0,
     margin: EdgeInsets.zero,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24),side:_seasonBorder(context)),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
       child: Column(
@@ -2130,10 +2132,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE8E6FF),
+                  color: _activeDecor==null?const Color(0xFFE8E6FF):Theme.of(context).colorScheme.primaryContainer,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: const Icon(Icons.my_location_rounded, color: Color(0xFF5845AA)),
+                child: Icon(Icons.my_location_rounded, color: _activeDecor==null?const Color(0xFF5845AA):Theme.of(context).colorScheme.onPrimaryContainer),
               ),
               const SizedBox(width: 12),
               const Expanded(
@@ -2172,6 +2174,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             width: double.infinity,
             height: 52,
             child: FilledButton.icon(
+              style:_activeDecor==null?null:FilledButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.primary,foregroundColor:Theme.of(context).colorScheme.onPrimary),
               onPressed: locating ? null : _location,
               icon: locating
                   ? const TransitLoader(label: 'Finding your location', compact: true)
@@ -2319,7 +2322,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   return Card(
     elevation: 0,
     shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(24),side:_seasonBorder(context),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -2362,6 +2365,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 message: 'Use my location',
                 child: IconButton(
                   onPressed: _location,
+                  style:_activeDecor==null?null:IconButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.primaryContainer,foregroundColor:Theme.of(context).colorScheme.onPrimaryContainer),
                   icon: const Icon(Icons.my_location),
                 ),
               ),
@@ -2490,8 +2494,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     shape:RoundedRectangleBorder(
       borderRadius:BorderRadius.circular(20),
       side:BorderSide(
-        color:isSelected?Theme.of(context).colorScheme.primary:Theme.of(context).dividerColor,
-        width:isSelected?1.5:1,
+        color:isSelected?Theme.of(context).colorScheme.primary:_activeDecor!=null?_seasonBorder(context).color:Theme.of(context).dividerColor,
+        width:isSelected?2:1.2,
       ),
     ),
     child:InkWell(
@@ -2511,7 +2515,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     color:Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius:BorderRadius.circular(15),
                   ),
-                  child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS')),
+                  child:Stack(children:[Positioned.fill(child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS'))),if(_activeDecor!=null)Positioned(top:1,right:1,child:Icon(_activeDecor!.effect=='snow'?Icons.ac_unit:Icons.auto_awesome,size:13,color:Theme.of(context).colorScheme.primary))]),
                 ),
                 const SizedBox(width:12),
                 Expanded(

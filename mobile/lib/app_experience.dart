@@ -72,6 +72,18 @@ Future<AppExperience> fetchExperience() async {
   await (await SharedPreferences.getInstance()).setString(experienceCache,text);
   return value;
 }
+/// Non-interactive, viewport-sized decoration for any configured seasonal event.
+class SeasonalViewport extends StatelessWidget {
+  final SeasonalEvent? event;
+  final bool enabled;
+  final Widget child;
+  const SeasonalViewport({super.key,required this.event,required this.enabled,required this.child});
+  @override Widget build(BuildContext context) {
+    final active=event;
+    if(!enabled||active==null||active.effect=='none'||MediaQuery.disableAnimationsOf(context))return child;
+    return Stack(fit:StackFit.expand,children:[child,Positioned.fill(child:IgnorePointer(child:ExcludeSemantics(child:RepaintBoundary(child:_SeasonParticles(key:ValueKey(active.id),effect:active.effect,accent:active.accent,animated:true)))) )]);
+  }
+}
 class SeasonalBanner extends StatelessWidget {
   final SeasonalEvent event;
   final bool enabled;
@@ -92,7 +104,7 @@ class SeasonalBanner extends StatelessWidget {
 }
 class _SeasonParticles extends StatefulWidget{
   final String effect;final Color accent;final bool animated;
-  const _SeasonParticles({required this.effect,required this.accent,required this.animated});
+  const _SeasonParticles({super.key,required this.effect,required this.accent,required this.animated});
   @override State<_SeasonParticles> createState()=>_SeasonParticlesState();
 }
 class _SeasonParticlesState extends State<_SeasonParticles> with SingleTickerProviderStateMixin{
@@ -107,12 +119,13 @@ class _ParticlePainter extends CustomPainter{
   _ParticlePainter(this.clock,this.effect,this.accent):super(repaint:clock);
   @override void paint(Canvas canvas,Size size){
     final paint=Paint();
-    for(var i=0;i<18;i++){
+    final count=size.height>400?54:22;
+    for(var i=0;i<count;i++){
       final x=((i*0.173+.04)%1)*size.width;
       final y=((i*.271+clock.value*(i%3+1))%1)*size.height;
-      paint.color=(effect=='snow'?Colors.white:Color.lerp(accent,Colors.white,(i%4)/4)!).withValues(alpha:.16+(i%3)*.08);
+      paint.color=(effect=='snow'?Colors.white:Color.lerp(accent,Colors.white,(i%4)/4)!).withValues(alpha:.42+(i%3)*.14);
       if(effect=='confetti'){canvas.save();canvas.translate(x,y);canvas.rotate(i*math.pi/8+clock.value*math.pi*2);canvas.drawRect(Rect.fromLTWH(0,0,2.5,5),paint);canvas.restore();}
-      else {canvas.drawCircle(Offset(x,y),effect=='glow'?5.0:1.0+(i%3),paint);}
+      else {final radius=effect=='glow'?5.0:1.4+(i%3);if(effect=='snow'){canvas.drawCircle(Offset(x,y),radius+0.7,Paint()..color=const Color(0x33315369));}canvas.drawCircle(Offset(x,y),radius,paint);}
     }
   }
   @override bool shouldRepaint(covariant _ParticlePainter old)=>old.effect!=effect||old.accent!=accent;

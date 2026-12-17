@@ -1,3 +1,4 @@
+import 'app_experience.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -8,19 +9,26 @@ class NearbyBoard extends StatelessWidget {
   final int count;
   final double radius;
   final bool checked;
+  final SeasonalEvent? event;
+  final bool effects;
+  final VoidCallback? onToggle;
   const NearbyBoard({super.key,required this.openFleet,this.openRoutes,required this.count,
-    required this.radius,required this.checked});
+    required this.radius,required this.checked,this.event,this.effects=true,this.onToggle});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return ClipRRect(borderRadius:BorderRadius.circular(24), child:ColoredBox(
-      color:Color.alphaBlend(colors.primary.withValues(alpha:.18),const Color(0xff14213a)),
+      color:Color.alphaBlend(((effects?event?.color:null)??colors.primary).withValues(alpha:(effects&&event!=null)?0.42:0.18),const Color(0xff14213a)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Padding(padding:const EdgeInsets.fromLTRB(20,18,16,0),child:Column(
           crossAxisAlignment:CrossAxisAlignment.start,children:[
             const Text('Nearby buses',style:TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.w800,letterSpacing:-1)),
+            if(event!=null) Padding(padding:const EdgeInsets.only(top:5),child:Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:4,children:[
+              Text(event!.greeting.isEmpty?event!.title:event!.greeting,style:TextStyle(color:event!.accent,fontSize:16,fontWeight:FontWeight.w800)),
+              if(onToggle!=null) TextButton.icon(onPressed:onToggle,style:TextButton.styleFrom(foregroundColor:Colors.white,minimumSize:const Size(48,44)),icon:Icon(effects?Icons.ac_unit:Icons.circle_outlined,size:17),label:Text(effects?'Effects on':'Effects off')),
+            ])),
             const SizedBox(height:3),
             Text(checked ? '$count ${count==1?'bus':'buses'} within ${radius.toStringAsFixed(0)} km at last check' : 'Noida & Greater Noida electric buses',
               style:const TextStyle(color:Color(0xffd2dfea),fontSize:13)),
