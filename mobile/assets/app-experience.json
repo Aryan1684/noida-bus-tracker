@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "events": [
+    {
+      "id": "christmas-2026",
+      "start": "2026-12-17T00:00:00+05:30",
+      "end": "2026-12-27T00:00:00+05:30",
+      "title": "Christmas ride",
+      "greeting": "Season’s greetings, Noida!",
+      "description": "A little winter magic on every electric ride.",
+      "color": "#12657C",
+      "accent": "#FFE2A1",
+      "effect": "snow",
+      "sleep_title": "Santa’s last stop",
+      "sleep_message": "The Fleet Map is taking a festive nap. Nearby buses are still available."
+    },
+    {
+      "id": "new-year-2027",
+      "start": "2026-12-31T00:00:00+05:30",
+      "end": "2027-01-02T00:00:00+05:30",
+      "title": "Next stop: 2027",
+      "greeting": "Happy New Year, Noida!",
+      "description": "New journeys, same electric dreams.",
+      "color": "#51417D",
+      "accent": "#F7D795",
+      "effect": "confetti",
+      "sleep_title": "Midnight express is resting",
+      "sleep_message": "The Fleet Map will wake on schedule. Nearby buses remain available."
+    }
+  ],
+  "slots": [
+    {
+      "id": "support",
+      "enabled": false,
+      "kind": "support",
+      "title": "Support the tracker",
+      "body": "Optional contributions help maintain this independent project.",
+      "path": "support.html"
+    },
+    {
+      "id": "sponsor",
+      "enabled": false,
+      "kind": "sponsor",
+      "title": "Sponsored",
+      "body": "",
+      "path": ""
+    },
+    {
+      "id": "announcement",
+      "enabled": false,
+      "kind": "announcement",
+      "title": "What's new",
+      "body": "",
+      "path": "community.html"
+    }
+  ]
+}

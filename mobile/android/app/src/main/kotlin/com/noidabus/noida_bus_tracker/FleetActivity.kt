@@ -85,7 +85,14 @@ class FleetActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 10)
             }
         }
-        if (state == null || browser.restoreState(state) == null) browser.loadUrl("$origin/fleet.html")
+        if (state == null || browser.restoreState(state) == null) {
+            val url = Uri.parse("$origin/fleet.html").buildUpon().appendQueryParameter("appSeason", "1")
+            for (key in listOf("id", "title", "effect", "color", "accent")) {
+                intent.getStringExtra("season_$key")?.let { url.appendQueryParameter("season_$key", it) }
+            }
+            url.appendQueryParameter("season_frost", if (intent.getBooleanExtra("season_frost", true)) "on" else "off")
+            browser.loadUrl(url.build().toString())
+        }
     }
     private fun hasLocation() = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         .any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }

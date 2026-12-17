@@ -13,10 +13,10 @@ const appPalettes = <String,Color>{
   'Lagoon': Color(0xff007b81), 'Graphite': Color(0xff546477),
 };
 
-ThemeData transitTheme(Brightness brightness, String palette) {
+ThemeData transitTheme(Brightness brightness, String palette, {Color? seasonalColor}) {
 
   final colors = ColorScheme.fromSeed(
-    seedColor: appPalettes[palette]!,
+    seedColor: seasonalColor??appPalettes[palette]!,
     brightness: brightness,
 
   );

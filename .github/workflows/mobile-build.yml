@@ -52,8 +52,9 @@ jobs:
           dest=mobile/android/app/src/main/assets/fleet
           mkdir -p "$dest/assets" "$dest/vendor"
           cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json,christmas.js,christmas.css} "$dest/"
-          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg,christmas-hat.svg,christmas-bus.svg,christmas-night.svg,newyear-hat.svg,newyear-bus.svg,newyear-night.svg,season-pines.svg "$dest/assets/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg,christmas-hat.svg,christmas-bus.svg,christmas-night.svg,newyear-hat.svg,newyear-bus.svg,newyear-night.svg,season-pines.svg} "$dest/assets/"
           cp frontend/assets/noida-network.json mobile/assets/noida-network.json
+          cp frontend/app-experience.json mobile/assets/app-experience.json
           for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
             curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
           done
@@ -72,7 +73,7 @@ jobs:
 
       - name: Test startup and reduced motion
         working-directory: mobile
-        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart test/app_experience_test.dart
 
       - name: Determine next release version
         id: version

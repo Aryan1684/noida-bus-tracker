@@ -162,3 +162,6 @@ html.newyear-2027{--fest-deep:#171735;--fest-mid:#49447d;--fest-pale:#f3effc;--f
 /* A single Frost Mode button controls both static frost and snowfall. */
 .christmas-2026 .christmas-greeting .frost-toggle{white-space:nowrap;min-height:40px}
 @media(max-width:720px){.christmas-2026 .christmas-greeting:has(.season-countdown) .season-countdown{grid-column:1;grid-row:2;justify-self:start;margin:0}.christmas-2026 .christmas-greeting:has(.season-countdown) .frost-toggle{grid-column:2;grid-row:1/3;align-self:center}.christmas-2026 .view-fleet .explorer-head .frost-toggle{min-height:32px}}
+
+.app-season-generic .bus-marker::before,.app-season-generic .vehicle::before{display:none!important}
+.app-season .christmas-greeting{min-height:0}
