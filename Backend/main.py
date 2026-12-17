@@ -30,12 +30,23 @@ from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress, forecast_for_fix, forecast_matches_fix
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
+from services.collector_guard import start_collector_guard
+
+BACKEND_CONFIG = read_config()
+BACKEND_ROLE = BACKEND_CONFIG[0]
+if BACKEND_ROLE != "monolith" and not (DATABASE_CONFIG["ml"] and ANALYTICS_DATABASE_URL):
+    raise ValueError("Split backend requires shared PostgreSQL ML and analytics databases")
+
+# API-only mode never executes local fleet or training endpoints. Avoid loading
+# sklearn and its native dependencies into the public API process at startup.
+if BACKEND_ROLE != "api":
+    from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress, forecast_for_fix, forecast_matches_fix
 
 from services.maptiler_standby import browser_config, geocode_get, geocode_key
 
@@ -245,6 +256,7 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
 
 app = FastAPI(title="Noida Electric Bus Tracker")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
 app.add_middleware(TrafficGuardMiddleware)
 
 app.add_middleware(
@@ -335,17 +347,23 @@ def _night_optimization_active():
 
 @app.on_event("startup")
 def startup_live_gps_collector():
+    if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
+        start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
-    start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+    if BACKEND_ROLE != "api":
+        start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
-    traffic_history.start()
+    if BACKEND_ROLE != "processing":
+        traffic_history.start()
 
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
-    stop_collector()
+    if BACKEND_ROLE != "api":
+        stop_collector()
     stop_database_health()
-    traffic_history.shutdown()
+    if BACKEND_ROLE != "processing":
+        traffic_history.shutdown()
     _maintenance_refresh_stop.set()
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
@@ -780,7 +798,7 @@ def admin_night_sleep(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     cfg = night_sleep.config(get_cached_maintenance_settings(raw=True).get("night_sleep_config"))
-    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status(night=_night_optimization_active())}
 
 
 @app.post("/api/admin/night-sleep")
@@ -813,7 +831,7 @@ def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = He
     finally:
         connection.close()
     refresh_maintenance_cache()
-    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status(night=_night_optimization_active())}
 
 
 # Shared seasonal config; independent of sleep and app version rules.
@@ -931,6 +949,17 @@ def map_config():
 async def api_health():
     details = _health_details()
     return {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+
+
+@app.get("/api/admin/backend-status")
+@app.get("/api/admin/processing-status")
+def admin_backend_status(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return JSONResponse({"role": BACKEND_ROLE, "rss_bytes": process_rss_bytes(),
+                         "local_collector_running": collector_running(),
+                         "offload_admin_reports": BACKEND_ROLE == "api" and offload_reports()},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/admin/health")

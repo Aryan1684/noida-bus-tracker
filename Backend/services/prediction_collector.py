@@ -33,8 +33,8 @@ def night_optimization_active():
     return bool(_night_mode())
 
 
-def optimization_status():
-    night = night_optimization_active()
+def optimization_status(night=None):
+    night = night_optimization_active() if night is None else bool(night)
     return {"active": night, "gps_collection_seconds": NIGHT_GPS_SECONDS if night else INTERVAL_SECONDS,
             "database_sync_seconds": NIGHT_DB_SYNC_SECONDS if night else GPS_DB_SYNC_SECONDS,
             "history_hydration_seconds": NIGHT_HYDRATION_SECONDS if night else GPS_HYDRATION_SECONDS,
