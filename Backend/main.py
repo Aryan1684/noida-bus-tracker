@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts, feedback_email, night_sleep
+from services import feedback_receipts, feedback_email, night_sleep, seasonal_config
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES, FORECAST_TRAINING_HISTORY_MINUTES, FORECAST_INPUT_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -299,13 +299,13 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
     if (getattr(request, "method", "GET") != "OPTIONS"
             and path.startswith("/api/") and not path.startswith("/api/admin/")
-            and path not in {"/api/android-download", "/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
+            and path not in {"/api/app-experience", "/api/android-download", "/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
             and _unsupported_android_request(request)):
         # Legacy clients already understand the maintenance response envelope.
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
+        "/api/app-experience", "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings(raw=True)
@@ -401,6 +401,7 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_version VARCHAR(32)")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_message TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS night_sleep_config TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS seasonal_events TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -426,6 +427,8 @@ def _ensure_maintenance_table(connection):
                 connection.execute(f"ALTER TABLE maintenance_settings ADD COLUMN {name} TEXT")
         if "night_sleep_config" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN night_sleep_config TEXT")
+        if "seasonal_events" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN seasonal_events TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -812,6 +815,72 @@ def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = He
     refresh_maintenance_cache()
     return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
 
+
+# Shared seasonal config; independent of sleep and app version rules.
+_season_cache = None
+_season_cache_at = 0.0
+_season_lock = threading.Lock()
+
+def _read_season_experience(force=False):
+    global _season_cache, _season_cache_at
+    with _season_lock:
+        if not force and _season_cache is not None and time.monotonic()-_season_cache_at < 60:
+            return _season_cache
+        try:
+            init_analytics_db()
+            connection = analytics_connect()
+            try:
+                _ensure_maintenance_schema_once(connection)
+                with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+                    cursor.execute("SELECT seasonal_events FROM maintenance_settings WHERE id=1")
+                    row = cursor.fetchone()
+                result = seasonal_config.experience(json.loads(row[0]) if row and row[0] is not None else None)
+            finally:
+                connection.close()
+            _season_cache, _season_cache_at = result, time.monotonic()
+            return result
+        except Exception:
+            if not force and _season_cache is not None:
+                return _season_cache
+            raise HTTPException(status_code=503, detail="Seasonal configuration temporarily unavailable")
+
+@app.get("/api/app-experience")
+def public_app_experience(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return _read_season_experience()
+
+@app.get("/api/admin/seasonal-theme")
+def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return _read_season_experience(force=True)
+
+class SeasonalEventsUpdate(BaseModel):
+    events: list[dict] = Field(max_length=30)
+
+@app.post("/api/admin/seasonal-theme")
+def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None = Header(default=None)):
+    global _season_cache, _season_cache_at
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    try:
+        events = seasonal_config.validate_events(payload.events)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    result = seasonal_config.experience(events)
+    with _season_lock:
+        init_analytics_db()
+        connection = analytics_connect()
+        try:
+            _ensure_maintenance_schema_once(connection)
+            marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+                cursor.execute(f"UPDATE maintenance_settings SET seasonal_events={marker} WHERE id=1", (json.dumps(events,ensure_ascii=False),))
+            connection.commit()
+        finally:
+            connection.close()
+        _season_cache, _season_cache_at = result, time.monotonic()
+    return result
 
 @app.get("/api/livez")
 async def api_livez():

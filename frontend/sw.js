@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v87";
+const CACHE_NAME = "noida-bus-shell-v88";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,8 +7,8 @@ const APP_SHELL = [
   "./sleep.html",
   "./sleep.css",
   "./sleep.js?v=5",
-  "./christmas.js?v=8",
-  "./christmas.css?v=8",
+  "./christmas.js?v=9",
+  "./christmas.css?v=9",
   "./assets/christmas-bus.svg",
   "./assets/christmas-hat.svg",
   "./assets/christmas-night.svg",
@@ -73,7 +73,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname.startsWith("/android-update") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
+  if (url.pathname === "/app-experience.json" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname.startsWith("/android-update") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
     return;
   }
 
