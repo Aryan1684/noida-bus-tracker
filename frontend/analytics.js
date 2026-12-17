@@ -3,8 +3,13 @@
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
     const DEMAND_CONSENT_KEY = "noidaBusBroadAreaConsentV2";
+    const embeddedApp = /\bwv\b/i.test(navigator.userAgent || "");
+    const appConsent = new URLSearchParams(location.search);
+    const appConfigured = embeddedApp && appConsent.get("appSeason")==="1";
+    const usageAllowed = !appConfigured || appConsent.get("appAnalytics")==="yes";
     let demandConsent = false;
     function restoreDemandConsent() {
+        if(appConfigured)return appConsent.get("appArea")==="yes";
         try { return localStorage.getItem(DEMAND_CONSENT_KEY) === "yes"; } catch (_) { return false; }
     }
     function bindDemandConsent() {
@@ -12,6 +17,7 @@
         const controls = document.querySelectorAll("[data-demand-consent]");
         controls.forEach(control => {
             control.checked = demandConsent;
+            if(appConfigured){control.disabled=true;control.title="Change approximate-area sharing in app settings";return;}
             control.addEventListener("change", () => {
                 demandConsent = control.checked === true;
                 try { localStorage.setItem(DEMAND_CONSENT_KEY, demandConsent ? "yes" : "no"); } catch (_) {}
@@ -156,7 +162,7 @@
     }
 
     function track(eventName, metadata) {
-        if (!eventName) return;
+        if (!eventName || !usageAllowed) return;
 
         const payload = sharedContext();
         payload.event_name = eventName;
@@ -189,7 +195,7 @@
 
     function recordSearchArea(lat, lon) {
         // This is a selected destination, not the user's current position.
-        if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
+        if (!usageAllowed || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) return;
         const cell = value => Math.round(Math.round(value / 0.05) * 5) / 100;
         fetch(API + "/api/analytics/search-area", {
             method: "POST", headers: {"Content-Type": "application/json"},

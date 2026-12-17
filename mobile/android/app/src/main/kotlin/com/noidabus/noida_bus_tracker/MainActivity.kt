@@ -16,6 +16,8 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>(key)?.let { intent.putExtra("season_$key", it.take(100)) }
                     }
                     intent.putExtra("season_frost", call.argument<Boolean>("frost") ?: true)
+                    intent.putExtra("analytics_consent", call.argument<Boolean>("analytics") ?: false)
+                    intent.putExtra("area_consent", call.argument<Boolean>("areaConsent") ?: false)
                     startActivityForResult(intent, 7301)
                     result.success(null)
                 } else if (call.method == "share") {

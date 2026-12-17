@@ -91,6 +91,8 @@ class FleetActivity : Activity() {
                 intent.getStringExtra("season_$key")?.let { url.appendQueryParameter("season_$key", it) }
             }
             url.appendQueryParameter("season_frost", if (intent.getBooleanExtra("season_frost", true)) "on" else "off")
+            url.appendQueryParameter("appAnalytics", if (intent.getBooleanExtra("analytics_consent", false)) "yes" else "no")
+            url.appendQueryParameter("appArea", if (intent.getBooleanExtra("area_consent", false)) "yes" else "no")
             browser.loadUrl(url.build().toString())
         }
     }

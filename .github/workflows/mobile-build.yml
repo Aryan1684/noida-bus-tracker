@@ -110,6 +110,14 @@ jobs:
               print(f"eligible={str(eligible).lower()}", file=out)
           PY
 
+      - name: Configure persistent release signing when available
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          python3 scripts/configure_android_signing.py
       - name: Build release APK (retry transient SDK failures)
         if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         working-directory: mobile
@@ -131,6 +139,30 @@ jobs:
             sleep 15
           done
 
+      - name: Check signing continuity and store readiness
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        run: |
+          set -euo pipefail
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          apk=mobile/build/app/outputs/flutter-apk/app-release.apk
+          "$signer" verify --print-certs "$apk" > /tmp/new-cert.txt
+          cat /tmp/new-cert.txt
+          if test -f frontend/downloads/noida-bus-tracker.apk; then
+            "$signer" verify --print-certs frontend/downloads/noida-bus-tracker.apk > /tmp/old-cert.txt
+            cat /tmp/old-cert.txt
+            if ! diff -u <(grep 'certificate SHA-256 digest:' /tmp/old-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt); then
+              echo "::warning::Signing certificate changed. Existing installations cannot update in place."
+              if [ "${{ steps.version.outputs.eligible }}" = "true" ]; then
+                echo "::error::Publication blocked until the original signing key is configured."
+                exit 1
+              fi
+            fi
+          fi
+          if grep -qi 'CN=Android Debug' /tmp/new-cert.txt; then
+            echo "::warning::Debug signing is not suitable for PhonePe Appstore."
+            if [ "${{ steps.version.outputs.eligible }}" = "true" ]; then exit 1; fi
+          fi
       - name: Verify packaged fleet assets and APK size
         if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
         run: |
@@ -151,6 +183,28 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build PhonePe Appstore APK with store-managed update messaging
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        working-directory: mobile
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_BUILD: ${{ steps.version.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/noida-website-apk
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/noida-website-apk/app-release.apk
+          flutter build apk --release --dart-define=APP_DISTRIBUTION=phonepe --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
+          mkdir -p /tmp/noida-phonepe
+          cp build/app/outputs/flutter-apk/app-release.apk /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk
+          cp /tmp/noida-website-apk/app-release.apk build/app/outputs/flutter-apk/app-release.apk
+      - name: Upload PhonePe candidate artifact
+        if: github.event_name != 'pull_request' || !endsWith(github.head_ref, '-no-apk')
+        uses: actions/upload-artifact@v4
+        with:
+          name: noida-bus-tracker-phonepe-candidate
+          path: /tmp/noida-phonepe/noida-bus-tracker-phonepe.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish direct website APK and version manifest
         id: publish
         if: github.ref == 'refs/heads/main' && steps.version.outputs.eligible == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_release))

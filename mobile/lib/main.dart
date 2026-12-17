@@ -407,7 +407,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      'metadata':{
       ...analyticsDeviceMetadata,
       'install_id':visitor,
-      if(parameters!=null)...parameters,
+      if(parameters!=null)...Map<String,Object>.fromEntries(parameters.entries.where((e)=>e.key!='place')),
      },
     }),
    ).timeout(const Duration(seconds:5));
@@ -486,7 +486,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 22),
                   Text(
-                    'A better ride starts here',
+                    'Your next ride just got better',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -497,7 +497,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Noida Bus Tracker version $latest is ready to install.',
+                    storeDistribution?'Noida Bus Tracker $latest is available. Check your app store for the reviewed update.':'Noida Bus Tracker version $latest is ready to install.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Color(0xFFD3D9D0),
@@ -572,6 +572,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
                       ),
                       onPressed: () async {
+                        if(storeDistribution){Navigator.pop(dialogContext);_toast('Open PhonePe Appstore and check Noida Bus Tracker for an update.');return;}
                         if (!validUpdateUri) {
                           await Clipboard.setData(ClipboardData(text: rawUrl));
                           if (dialogContext.mounted) {
@@ -599,12 +600,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           }
                         }
                       },
-                      child: const Row(
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.download_rounded, size: 21),
-                          SizedBox(width: 9),
-                          Text('Update Now'),
+                          const Icon(Icons.download_rounded, size: 21),
+                          const SizedBox(width: 9),
+                          Text(storeDistribution?'Check app store':'Update Now'),
                           SizedBox(width: 8),
                           Icon(Icons.north_east_rounded, size: 17),
                         ],
@@ -851,7 +852,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   unawaited(_analytics('fleet_map_opened'));
   try {
     final event=widget.event;
-    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',event==null?null:{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost});
+    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'analytics':analyticsEnabled,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
   } catch (_) {
     if (mounted) _toast('The fleet map could not open. Please try again.');
   } finally {_openingFleet=false;}
@@ -1456,7 +1457,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
 
  Future<void> _recordSearchArea(double lat,double lon) async {
-  if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
+  if(!analyticsEnabled||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
   double cell(double v)=>(v/.05).round()*5/100;
   try {
     await http.post(Uri.parse(api+'/api/analytics/search-area'),

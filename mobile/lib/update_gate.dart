@@ -8,6 +8,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+const storeDistribution = String.fromEnvironment('APP_DISTRIBUTION') == 'phonepe';
+
 bool needsAndroidUpdate(String installed, String minimum) {
   final have = installed.split('.'), need = minimum.split('.');
   for (var i = 0; i < 3; i++) {
@@ -92,6 +94,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
     if (requiredVersion == null) return widget.child;
     return RequiredUpdateNotice(minimum: requiredVersion!, onClose: SystemNavigator.pop,
       onUpdate: () async {
+        if(storeDistribution){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Open PhonePe Appstore to check for the required update.')));return;}
         try {
           if (await launchUrl(Uri.parse('https://noidabus.netlify.app/downloads/noida-bus-tracker.apk'),
               mode:LaunchMode.externalApplication)) {
@@ -116,7 +119,7 @@ class RequiredUpdateNotice extends StatelessWidget {
         Image.asset('assets/brand.png',width:72,height:72),
         const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
         const SizedBox(height:10),Text('Install Noida Bus Tracker $minimum or later to continue.',textAlign:TextAlign.center),
-        const SizedBox(height:22),FilledButton.icon(onPressed:onUpdate,icon:const Icon(Icons.download),label:const Text('Update now')),
+        const SizedBox(height:22),FilledButton.icon(onPressed:onUpdate,icon:const Icon(Icons.download),label:Text(storeDistribution?'Check app store':'Update now')),
         TextButton(onPressed:onClose,child:const Text('Close app')),
       ]))))));
 }
