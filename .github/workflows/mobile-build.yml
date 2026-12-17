@@ -191,7 +191,9 @@ jobs:
           if test -f "$old_apk"; then
             # A Git LFS pointer is not an APK. Materialize and verify the actual file.
             if head -c 42 "$old_apk" | grep -q 'version https://git-lfs.github.com/spec/v1'; then
-              git lfs pull --include="$old_apk" --exclude=""
+              # The path is now excluded from LFS for future writes, so explicitly smudge the historical pointer.
+              GIT_LFS_SKIP_SMUDGE=0 git lfs smudge "$old_apk" < "$old_apk" > "$old_apk.materialized"
+              mv "$old_apk.materialized" "$old_apk"
             fi
             python3 - "$old_apk" <<'PY'
           import hashlib, json, sys

@@ -1,5 +1,5 @@
 {
   "version": "2.1.16",
   "replace_build": 34,
-  "reason": "Replace existing Christmas Edition APK with update-screen polish; retain public version and notification policy"
+  "reason": "Retry v2.1.16 build 35 after materializing previous LFS APK; include approved update UI, retain notification policy"
 }
