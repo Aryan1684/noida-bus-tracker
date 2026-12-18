@@ -1,5 +1,4 @@
 {
-  "version": "2.1.16",
-  "replace_build": 34,
-  "reason": "Retry v2.1.16 build 35 after materializing previous LFS APK; include approved update UI, retain notification policy"
+  "version": "2.1.17",
+  "reason": "Publish tested signed preview 36 with required usage notice and installation tracking fixes. Keep notification policy unchanged."
 }

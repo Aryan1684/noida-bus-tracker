@@ -36,6 +36,14 @@ class TrafficGateTests(unittest.IsolatedAsyncioTestCase):
 
     now = 0
 
+    def test_version_traffic_is_bounded_and_counts_requests(self):
+        for version in (b"2.1.16", b"2.1.16", b"n/a", b""):
+            self.gate.count_android_request([(b"x-app-version", version)])
+        self.assertEqual(self.gate.stats()["android_requests"], {"2.1.16": 2})
+        for i in range(100):
+            self.gate.count_android_request([(b"x-app-version", f"3.0.{i}".encode())])
+        self.assertEqual(len(self.gate.stats()["android_requests"]), 65)
+
     def test_geocoding_budget_and_fleet_isolation(self):
         for _ in range(2):
             self.assertTrue(self.gate.acquire("geocoding"))

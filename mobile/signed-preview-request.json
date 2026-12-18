@@ -1,5 +1,5 @@
 {
-  "version": "2.1.16",
-  "build_number": 34,
-  "reason": "Integrated festive UI verification"
+  "version": "2.1.17",
+  "build_number": 36,
+  "reason": "Private testing of required analytics notice and retry handling. No publication."
 }

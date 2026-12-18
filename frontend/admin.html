@@ -34,6 +34,9 @@
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
     <div class="cards fleet"><div><span>In-flight</span><b id="trafficActive">—</b></div><div><span>Process admitted</span><b id="trafficAccepted">—</b></div><div><span>Process rejected</span><b id="trafficRejected">—</b></div><div><span>Process cache hit rate</span><b id="trafficCache">—</b></div></div>
     <div id="trafficGroups"></div>
+    <h3>Android API requests by reported version</h3>
+    <p>Since this process started. Repeated checks and refreshes count separately. Requests without a version are excluded.</p>
+    <div id="androidRequestVersions" class="table"></div>
     <p id="trafficStatus" role="status"></p><button id="trafficRefresh" type="button">Refresh traffic</button>
   </section>
   <section class="panel" id="trafficHistoryPanel" aria-labelledby="trafficHistoryTitle">
@@ -174,6 +177,7 @@
     <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
     <div class="cards mobile-summary">
       <div><span>Observed installations · all time</span><b id="mobileInstalls">—</b></div>
+      <div><span>Included from activity alone</span><b id="activityOnlyInstalls">—</b><small>Observed IDs without a recorded first open</small></div>
       <div><span>Active today · IST</span><b id="mobileDau">—</b></div>
       <div><span>Active · last 30 days</span><b id="mobileMau">—</b></div>
       <div><span>New first opens today · IST</span><b id="mobileNewToday">—</b></div>
@@ -195,12 +199,12 @@
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE BRAND</span><h2>Phone brands</h2></div></div><div id="mobileBrandTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">MANUFACTURER</span><h2>Device manufacturers</h2></div></div><div id="mobileManufacturerTable" class="table"></div></section>
-    <section class="panel device-model-panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models &amp; activity</h2></div></div><p id="modelPeriod">Active users use the selected reporting period. Last active is all recorded history (IST).</p><div id="mobileModelTable" class="table" aria-live="polite"></div><p>Installs count tracked first opens, not unique physical phones. Versions include the last reported running app version for each observed installation, including older inactive installations. Unidentified devices are labeled unknown.</p></section>
+    <section class="panel device-model-panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models &amp; activity</h2></div></div><p id="modelPeriod">Active users use the selected reporting period. Last active is all recorded history (IST).</p><div id="mobileModelTable" class="table" aria-live="polite"></div><p>Installs count distinct IDs from first opens and other Android activity. Versions include the last reported running app version for each observed installation, including older inactive installations. Unidentified devices are labeled unknown.</p></section>
   </section>
 
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">ANDROID</span><h2>Android versions</h2></div></div><div id="mobileAndroidTable" class="table"></div></section>
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>App versions</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>Latest reported version per active installation</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DISTRIBUTION</span><h2>Active installations by build channel</h2></div></div><div id="mobileDistributionTable" class="table"></div><p>Build channel is not proof of the actual installation source. Store-console installs and uninstall statistics are not available here.</p></section>
   </section>
 
@@ -345,7 +349,7 @@
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=43"></script>
+<script src="admin.js?v=44"></script>
 <script src="admin-season.js?v=1"></script>
 </body>
 </html>

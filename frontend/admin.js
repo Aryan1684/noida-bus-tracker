@@ -334,6 +334,7 @@ function renderPhoneModels(items, period) {
 function renderMobileAnalytics(data) {
     document.getElementById("mobileAnalyticsStatus").textContent =
         data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
+    document.getElementById("activityOnlyInstalls").textContent = data.activity_only_installations ?? "—";
     document.getElementById("mobileInstalls").textContent = data.observed_installations_all_time ?? data.tracked_first_opens_all_time ?? "—";
     for(const [id,key] of [["mobileDau","daily_active_installations"],["mobileMau","monthly_active_installations"],["mobileNewToday","new_installations_today"],["mobileOnline","recently_active_installations"]]){const el=document.getElementById(id);if(el)el.textContent=data[key]??"—";}
     document.getElementById("mobileActive").textContent = data.active_installations ?? "0";
@@ -919,6 +920,8 @@ async function loadTraffic() {
     button.disabled = true;
     try {
         const data = await request("/api/admin/traffic");
+        tableRows("androidRequestVersions", Object.entries(data.admission?.android_requests || {})
+            .map(([name, count]) => ({name, count})).sort((a,b) => b.count - a.count), "name");
         loadTrafficHistory();
         const entries = Object.entries(data.admission?.groups || {});
         const sum = key => entries.reduce((n, [, value]) => n + (Number(value[key]) || 0), 0);
@@ -942,6 +945,7 @@ async function loadTraffic() {
         document.getElementById("trafficState").textContent = "UNAVAILABLE";
         document.getElementById("trafficStatus").textContent = error.message;
         ["trafficActive", "trafficAccepted", "trafficRejected", "trafficCache"].forEach(id => document.getElementById(id).textContent = "—");
+        document.getElementById("androidRequestVersions").replaceChildren();
         document.getElementById("trafficGroups").replaceChildren();
     } finally {
         trafficLoading = false;

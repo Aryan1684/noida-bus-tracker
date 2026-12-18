@@ -1,5 +1,6 @@
 """Per-process traffic safeguards; no user identifiers or coordinates are stored."""
 import os
+import re
 import threading
 import time
 
@@ -70,6 +71,7 @@ class TrafficGate:
         self.lock = threading.Lock()
         self.active = dict.fromkeys(self.limits, 0)
         self.accepted = dict.fromkeys(self.limits, 0)
+        self.android_requests = {}
         self.rejected = dict.fromkeys(self.limits, 0)
 
     @staticmethod
@@ -87,6 +89,17 @@ class TrafficGate:
             if path in ("/api/feedback", "/api/feedback/v2", "/api/report"):
                 return "submission"
         return None
+
+    def count_android_request(self, headers):
+        # Aggregate only. No identification or inference from IP or location.
+        version = next((v for k, v in headers if k.lower() == b"x-app-version"), b"")
+        if not re.fullmatch(rb"[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}", version):
+            return
+        key = version.decode("ascii")
+        with self.lock:
+            if key not in self.android_requests and len(self.android_requests) >= 64:
+                key = "Other"
+            self.android_requests[key] = self.android_requests.get(key, 0) + 1
 
     def acquire(self, group):
         with self.lock:
@@ -119,6 +132,7 @@ class TrafficGate:
             return {
                 "enabled": self.enabled,
                 "scope": "process",
+                "android_requests": dict(self.android_requests),
                 "groups": {key: {
                     "in_flight": self.active[key], "limit": limit,
                     "accepted": self.accepted[key], "rejected": self.rejected[key],
@@ -137,6 +151,8 @@ class TrafficGuardMiddleware:
 
     async def __call__(self, scope, receive, send):
         group = self.gate.group(scope.get("method"), scope.get("path", "").rstrip("/"))
+        if scope["type"] == "http" and group is not None:
+            self.gate.count_android_request(scope.get("headers", ()))
         if scope["type"] != "http" or not self.gate.enabled or group not in self.gate.limits:
             await self.app(scope, receive, send)
             return

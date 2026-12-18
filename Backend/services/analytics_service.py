@@ -1036,8 +1036,7 @@ def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None, pro
     for visitor in set(by_id) | set(last_seen):
         code, first_open = by_id.get(visitor, ("", False))
         g = group(code)
-        if first_open:
-            g["count"] += 1
+        g["count"] += 1
         version = str(profiles.get(visitor, ("", ""))[1] or first_versions.get(visitor) or "").strip()[:40]
         g["versions"][version or "Unknown"] += 1
         last = last_seen.get(visitor)
@@ -1056,14 +1055,16 @@ def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None, pro
     return sorted(result, key=lambda g: (-g["count"], -g["active_users"], g["name"].casefold()))
 
 
-def _installation_evidence(first_opens, activity):
+def _installation_evidence(first_opens, activity, profiles=None):
     """Count recorded native installation IDs, not physical devices or downloads."""
     first_ids = {str(r["visitor_id"]).strip() for r in first_opens if r.get("visitor_id") and str(r["visitor_id"]).strip()}
     native_ids = {str(v).strip() for v, _ in activity if v and str(v).strip()}
     modeled_ids = {str(r["visitor_id"]).strip() for r in first_opens
                    if r.get("visitor_id") and str(r["visitor_id"]).strip()
                    and str((r.get("metadata") or {}).get("device_model") or "").strip()}
-    return {"observed_installations_all_time": len(first_ids | native_ids),
+    modeled_ids.update(v for v, (code, _) in (profiles or {}).items() if code and v in native_ids)
+    return {"activity_only_installations": len(native_ids - first_ids),
+            "observed_installations_all_time": len(first_ids | native_ids),
             "model_reported_installations_all_time": len(modeled_ids)}
 
 
@@ -1115,7 +1116,7 @@ def mobile_dashboard(days=30, hours=None):
     first_opens = _read_mobile_install_rows()
     native_activity = _read_native_model_activity()
     native_profiles = _read_native_model_profiles()
-    installation_evidence = _installation_evidence(first_opens, native_activity)
+    installation_evidence = _installation_evidence(first_opens, native_activity, native_profiles)
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}
     active_install_ids = {row["visitor_id"] for row in activity_rows if row["visitor_id"]}
     active_sessions = {row["session_id"] for row in activity_rows if row["session_id"]}
@@ -1205,7 +1206,7 @@ def mobile_dashboard(days=30, hours=None):
         "app_versions": [
             {"name": name, "count": len(visitors)}
             for name, visitors in sorted(
-                _group_mobile_versions(activity_rows).items(),
+                _group_mobile_versions(active_install_ids, native_profiles).items(),
                 key=lambda item: len(item[1]),
                 reverse=True,
             )[:20]
@@ -1217,21 +1218,17 @@ def mobile_dashboard(days=30, hours=None):
         "install_areas": install_areas[:100],
         "tracked_installs_with_area": installs_with_area,
         "install_events_seen": len(first_opens),
-        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. New app usage analytics is opt-in; recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
+        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. APK downloads alone do not register here. Version 2.1.16 only reports usage when sharing is enabled. Updates keep the same installation ID. Version counts use the latest report per active ID. Recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
     }
 
 
-def _group_mobile_versions(rows):
+def _group_mobile_versions(active_ids, profiles):
+    """Count each active installation once using its latest reported version."""
     grouped = defaultdict(set)
-    for row in rows:
-        visitor_id = row.get("visitor_id")
-        if not visitor_id:
-            continue
-        version = str(row.get("app_version") or "Unknown").strip()[:50] or "Unknown"
-        grouped[version].add(visitor_id)
+    for visitor in active_ids:
+        version = profiles.get(visitor, ("", ""))[1]
+        grouped[version or "Unknown"].add(visitor)
     return grouped
-
-
 
 
 def audience_download_summary(days=30, hours=None, now=None):

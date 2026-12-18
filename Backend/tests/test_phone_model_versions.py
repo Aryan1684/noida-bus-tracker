@@ -20,6 +20,9 @@ class PhoneModelVersionsTests(unittest.TestCase):
         with patch.object(a,"DATABASE_URL",None),patch.object(a,"_init_db"),patch.object(a,"_connect",return_value=db):
             profiles=a._read_native_model_profiles(now)
         self.assertEqual(profiles,{"a":("RMX3853","2.1.16"),"b":("RMX3853","2.1.15")})
+        self.assertEqual(a._group_mobile_versions(["a","a","b","c"], profiles),
+                         {"2.1.16":{"a"}, "2.1.15":{"b"}, "Unknown":{"c"}})
+        self.assertEqual(a._group_mobile_versions(["a"], profiles), {"2.1.16":{"a"}})
         first=[{"visitor_id":v,"event_time":"2026-12-17T08:00:00Z","metadata":{"device_model":"RMX3853"},"app_version":"2.1.15"} for v in ["a","b"]]
         rows=a._phone_model_stats(first,[("a","2026-12-17T11:00:00Z"),("b","2026-12-17T08:00:00Z")],now=now,profiles=profiles)
         self.assertEqual(rows[0]["name"],"realme GT 6T")
