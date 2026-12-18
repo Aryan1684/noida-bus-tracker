@@ -1,9 +1,9 @@
 {
-  "latest_version": "2.1.16",
+  "latest_version": "0.0.0",
   "minimum_version": "2.0.2",
   "message": "\u26a0\ufe0f **Mandatory Update Required**\n\nUninstall the old app and download the latest APK from https://noidabus.netlify.app/ to continue using our services.",
   "download_url": "https://noidabus.netlify.app/android-update.html",
-  "published_version": "2.1.16",
-  "published_sha256": "458a43a564c0ea82c8d5f7f6290a12257ecb92f1a93ffc416733ee50915a9c8a",
-  "published_bytes": 56303473
+  "published_version": "2.1.17",
+  "published_sha256": "cbb50dd682ddc0b5effd4436587b5f6f7eb305e499886e2af946d294524208ec",
+  "published_bytes": 56368909
 }
