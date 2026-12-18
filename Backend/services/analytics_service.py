@@ -326,7 +326,7 @@ def _write_event(
                 (
                     event_name,
                     datetime.now(timezone.utc).isoformat(),
-                    *values,
+                    *values[1:],
                 ),
             )
             connection.commit()

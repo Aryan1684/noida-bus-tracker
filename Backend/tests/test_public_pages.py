@@ -1,3 +1,5 @@
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 from services import analytics_service as analytics
@@ -32,3 +34,15 @@ class PublicPageTests(unittest.TestCase):
         self.assertEqual(sum(p["views"] for p in pages.values()), 8)
         events = analytics._platform_event_activity(rows[:2], limit=1)
         self.assertEqual(events["recent_events_by_platform"]["web"][0]["page_name"], "Support")
+
+    def test_dashboard_reads_saved_visits(self):
+        with TemporaryDirectory() as directory, patch.multiple(
+            analytics, DATABASE_URL="", SQLITE_PATH=directory+"/events.db", _initialized=False
+        ):
+            for path, visitor in [("/support.html", "a"), ("/support", "a"), ("/support", "b")]:
+                analytics._write_event("page_view", path=path, source="web", visitor_id=visitor)
+            analytics._write_event("refresh", path="/support", source="web", visitor_id="a")
+            data = analytics.dashboard(hours=24)
+            support = data["page_activity"][0]
+            self.assertEqual((support["name"], support["views"], support["visitors"]), ("Support", 3, 2))
+            self.assertEqual(data["recent_events_by_platform"]["web"][0]["page_name"], "Support")
