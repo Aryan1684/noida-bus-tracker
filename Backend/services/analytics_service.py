@@ -1205,7 +1205,7 @@ def mobile_dashboard(days=30, hours=None):
         "app_versions": [
             {"name": name, "count": len(visitors)}
             for name, visitors in sorted(
-                _group_mobile_versions(activity_rows).items(),
+                _group_mobile_versions(active_install_ids, native_profiles).items(),
                 key=lambda item: len(item[1]),
                 reverse=True,
             )[:20]
@@ -1217,21 +1217,17 @@ def mobile_dashboard(days=30, hours=None):
         "install_areas": install_areas[:100],
         "tracked_installs_with_area": installs_with_area,
         "install_events_seen": len(first_opens),
-        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. New app usage analytics is opt-in; recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
+        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. APK downloads alone do not register here. Version 2.1.16 only reports usage when sharing is enabled. Updates keep the same installation ID. Version counts use the latest report per active ID. Recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
     }
 
 
-def _group_mobile_versions(rows):
+def _group_mobile_versions(active_ids, profiles):
+    """Count each active installation once using its latest reported version."""
     grouped = defaultdict(set)
-    for row in rows:
-        visitor_id = row.get("visitor_id")
-        if not visitor_id:
-            continue
-        version = str(row.get("app_version") or "Unknown").strip()[:50] or "Unknown"
-        grouped[version].add(visitor_id)
+    for visitor in active_ids:
+        version = profiles.get(visitor, ("", ""))[1]
+        grouped[version or "Unknown"].add(visitor)
     return grouped
-
-
 
 
 def audience_download_summary(days=30, hours=None, now=None):

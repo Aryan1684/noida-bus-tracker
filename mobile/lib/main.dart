@@ -1,3 +1,4 @@
+import 'usage_gate.dart';
 import 'route_catalogue.dart';
 import 'app_experience.dart';
 import 'feedback_rating.dart';
@@ -91,8 +92,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context)=>MaterialApp(debugShowCheckedModeBanner:false,title:'Noida Bus Tracker',
     themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette,seasonalColor:frost?event?.color:null),
-    darkTheme:transitTheme(Brightness.dark,palette,seasonalColor:frost?event?.color:null),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:Home(
-      dark:dark,toggle:_toggle,palette:palette,choose:_choose,event:event,frost:frost,toggleFrost:_toggleFrost,slots:experience.slots))));
+    darkTheme:transitTheme(Brightness.dark,palette,seasonalColor:frost?event?.color:null),home:DepartureIntro(ready:preferencesReady,child:AndroidUpdateGate(api:_HomeState.api,child:UsageGate(child:Home(
+      dark:dark,toggle:_toggle,palette:palette,choose:_choose,event:event,frost:frost,toggleFrost:_toggleFrost,slots:experience.slots)))));
 }
 
 class Home extends StatefulWidget {
@@ -111,22 +112,19 @@ class Home extends StatefulWidget {
 class _HomeState extends State<Home> with WidgetsBindingObserver {
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
- bool analyticsEnabled=false, _analyticsInitialized=false, _analyticsPrompt=true;
+ bool _analyticsInitialized=false;
  bool webSleeping=false,_sleepChecking=false;
  int? webWakeAt;
- Timer? _sleepTimer, _heartbeatTimer;
+ Timer? _sleepTimer, _heartbeatTimer, _openRetry;
+ bool _openBusy = false;
+ int _retryIndex = 0;
+ static const _retrySeconds = [5, 20, 60];
  bool _heartbeatBusy=false;
  String _uuid(){final random=math.Random.secure();final b=List<int>.generate(16,(_)=>random.nextInt(256));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
  Future<void> _heartbeat() async {
-   if(!mounted||!analyticsEnabled||_wasBackgrounded||_heartbeatBusy)return;
+   if(!mounted||_wasBackgrounded||_heartbeatBusy)return;
+   if(!_analyticsInitialized){await _initAnalytics();return;}
    _heartbeatBusy=true;try{await _sendAnalytics('app_heartbeat');}finally{_heartbeatBusy=false;}
- }
- Future<void> _setAnalytics(bool enabled) async {
-   final prefs=await SharedPreferences.getInstance();
-   await prefs.setBool('optional_app_analytics_v1',enabled);
-   if(!mounted)return;
-   setState((){analyticsEnabled=enabled;_analyticsPrompt=false;});
-   if(enabled){await _initAnalytics();}else{analyticsDeviceMetadata={};_analyticsInitialized=false;}
  }
  Future<void> _checkWebSleep() async {
    if(_sleepChecking||_wasBackgrounded)return;
@@ -192,7 +190,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    if(enabled)await _prepareAnalyticsIdentity();
  }
  late String analyticsSessionId;
- String analyticsAppVersion='1.1.0';
+ String analyticsAppVersion='';
  Map<String,Object> analyticsDeviceMetadata={};
  DateTime? analyticsLastActivity;
  bool _wasBackgrounded=false;
@@ -215,7 +213,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  final searchPlaces=const [['Botanical Garden',28.5641,77.3358],['Sector 37',28.5626,77.3402],['Noida City Center',28.5745,77.3560],['Sector 52',28.5850,77.3640],['Sector 62',28.6280,77.3770],['Pari Chowk',28.4652,77.5080],['Chaar Murti',28.603653,77.425343],['Ek Murti',28.6000,77.4475],['Gaur Chowk',28.6150,77.4350],['Gaur City',28.6155,77.4240],['Surajpur',28.5185,77.4990],['Kasna Village',28.4300,77.5150],['Sector 90',28.5350,77.3890],['Noida International Airport',28.17556,77.60500]];
 
  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();_initApp();_loadRoutes();_checkForUpdate();_pollMaintenanceStatus();unawaited(_checkWebSleep());_sleepTimer=Timer.periodic(const Duration(seconds:30),(_)=>_checkWebSleep());_heartbeatTimer=Timer.periodic(const Duration(minutes:3),(_)=>_heartbeat());maintenanceTimer=Timer.periodic(const Duration(seconds:60),(_)=>_pollMaintenanceStatus());_visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());}
- @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_sleepTimer?.cancel();_heartbeatTimer?.cancel();search.dispose();super.dispose();}
+ @override void dispose(){WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_sleepTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -232,7 +230,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     unawaited(_checkWebSleep());
     unawaited(_checkForUpdate());
     unawaited(_loadRoutes());
-    if (analyticsVisitorId != null) unawaited(_recordAppOpen());
+    unawaited(_analyticsInitialized ? _recordAppOpen() : _initAnalytics());
     if (maintenanceMode) unawaited(_pollMaintenanceStatus());
     else if (_autoEnabled) _auto();
   }
@@ -249,12 +247,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     alertSound=prefs.getBool('nearby_alert_sound')??false;
     alertVibration=prefs.getBool('nearby_alert_vibration')??true;
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
-    analyticsEnabled=prefs.getBool('optional_app_analytics_v1')??false;
-    _analyticsPrompt=!prefs.containsKey('optional_app_analytics_v1');
   });
 
-  if(shareGpsArea||analyticsEnabled)await _prepareAnalyticsIdentity();
-  if(analyticsEnabled)unawaited(_initAnalytics());
+  unawaited(_initAnalytics());
   if (!dontShowNotice) {
     await Future.delayed(const Duration(milliseconds: 700));
     if (mounted && !dontShowNotice) {
@@ -341,17 +336,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 }
 
  Future<void> _initAnalytics() async {
-  if(!analyticsEnabled||_analyticsInitialized)return;
+  if(_analyticsInitialized)return;
   _analyticsInitialized=true;
   try {
-   final prefs=await SharedPreferences.getInstance();
-   analyticsVisitorId=prefs.getString('analytics_visitor_id');
-   if(analyticsVisitorId==null||analyticsVisitorId!.isEmpty){
-    analyticsVisitorId=_uuid();
-    await prefs.setString('analytics_visitor_id',analyticsVisitorId!);
-   }
-   final info=await PackageInfo.fromPlatform();
-   analyticsAppVersion=info.version;
+   await _prepareAnalyticsIdentity();
+   try {
+    analyticsAppVersion=(await PackageInfo.fromPlatform()).version;
+   } catch (_) {}
    if(Platform.isAndroid){
     try{
      final android=await DeviceInfoPlugin().androidInfo;
@@ -365,16 +356,51 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     }catch(_){}
    }
    await _recordAppOpen();
-  } catch (_) {}
+  } catch (_) {
+   _analyticsInitialized=false;
+   _scheduleOpenRetry();
+  }
  }
 
- Future<void> _recordAppOpen() async {
-  await _sendAnalytics('app_open');
-  final prefs=await SharedPreferences.getInstance();
-  final firstOpenTracked=prefs.getBool('analytics_first_open_tracked')??false;
-  if(!firstOpenTracked){
-   final recorded=await _sendAnalytics('first_open');
-   if(recorded)await prefs.setBool('analytics_first_open_tracked',true);
+ bool get _canReport => mounted && !_wasBackgrounded;
+
+ void _scheduleOpenRetry() {
+  if(!_canReport || _retryIndex >= _retrySeconds.length)return;
+  _openRetry?.cancel();
+  _openRetry=Timer(Duration(seconds:_retrySeconds[_retryIndex++]), (){
+   if(!_canReport)return;
+   if(!_analyticsInitialized){
+    unawaited(_initAnalytics());
+   }else{
+    unawaited(_recordAppOpen(retry:true));
+   }
+  });
+ }
+
+ Future<void> _recordAppOpen({bool retry=false}) async {
+  if(!_canReport || _openBusy)return;
+  _openBusy=true;
+  _openRetry?.cancel();
+  if(!retry)_retryIndex=0;
+  try {
+   final prefs=await SharedPreferences.getInstance();
+   if(!_canReport)return;
+   // Send first open immediately, even when the regular open request stalls.
+   if(prefs.getBool('analytics_first_open_tracked')??false){
+    // Recover version reporting after an update without inflating open counts.
+    if(!await _sendAnalytics(retry?'app_heartbeat':'app_open'))_scheduleOpenRetry();
+   }else{
+    if(!retry)unawaited(_sendAnalytics('app_open'));
+    if(await _sendAnalytics('first_open')){
+     await prefs.setBool('analytics_first_open_tracked',true);
+    }else{
+     _scheduleOpenRetry();
+    }
+   }
+  } catch (_) {
+   _scheduleOpenRetry();
+  } finally {
+   _openBusy=false;
   }
  }
 
@@ -390,7 +416,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  Future<bool> _sendAnalytics(String name,[Map<String,Object>? parameters]) async {
   final visitor=analyticsVisitorId;
-  if(!analyticsEnabled||visitor==null||visitor.isEmpty)return false;
+  if(visitor==null||visitor.isEmpty)return false;
   final now=DateTime.now();
   if(analyticsLastActivity==null||now.difference(analyticsLastActivity!)>const Duration(minutes:30)){
    analyticsSessionId=now.microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
@@ -398,7 +424,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   analyticsLastActivity=now;
   try {
    final headers=await _appHeaders({'Content-Type':'application/json','Accept':'application/json'});
-   if(!analyticsEnabled||!mounted||(name=='app_heartbeat'&&_wasBackgrounded))return false;
+   if(!mounted||(name=='app_heartbeat'&&_wasBackgrounded))return false;
    final response=await http.post(
     Uri.parse(api+'/api/analytics/event'),
     headers:headers,
@@ -419,7 +445,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       if(parameters!=null)...Map<String,Object>.fromEntries(parameters.entries.where((e)=>e.key!='place')),
      },
     }),
-   ).timeout(const Duration(seconds:5));
+   ).timeout(Duration(seconds:name=='first_open'?15:5));
    if(response.statusCode<200||response.statusCode>=300)return false;
    final body=jsonDecode(response.body);
    return body is Map<String,dynamic>&&body['success']==true;
@@ -863,7 +889,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   unawaited(_analytics('fleet_map_opened'));
   try {
     final event=widget.event;
-    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'analytics':analyticsEnabled,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
+    await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'analytics':true,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
   } catch (_) {
     if (mounted) _toast('The fleet map could not open. Please try again.');
   } finally {_openingFleet=false;}
@@ -1468,7 +1494,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
 
  Future<void> _recordSearchArea(double lat,double lon) async {
-  if(!analyticsEnabled||!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
+  if(!lat.isFinite||!lon.isFinite||lat.abs()>90||lon.abs()>180)return;
   double cell(double v)=>(v/.05).round()*5/100;
   try {
     await http.post(Uri.parse(api+'/api/analytics/search-area'),
@@ -1820,7 +1846,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _settings() {
   unawaited(_analytics('settings_opened'));
   var currentDark = widget.dark;
-  var analytics=analyticsEnabled;
   var frostOn=widget.frost;
   var palette = widget.palette;
   var alertsEnabled = nearbyAlerts;
@@ -1852,7 +1877,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   ),
                 ),
                 if(widget.event!=null)SwitchListTile(secondary:const Icon(Icons.ac_unit),title:const Text('Seasonal effects'),subtitle:const Text('Frost, colours and decorative animation'),value:frostOn,onChanged:(value) async {await widget.toggleFrost?.call();if(sheetContext.mounted)setSheetState(()=>frostOn=value);}),
-                SwitchListTile(secondary:const Icon(Icons.insights_outlined),title:const Text('Share usage analytics'),subtitle:const Text('Optional app events, app version and device model. No contacts, messages or precise location.'),value:analytics,onChanged:(value) async {try{await _setAnalytics(value);if(sheetContext.mounted)setSheetState(()=>analytics=value);}catch(_){_toast('Could not save analytics preference');}}),
+                const ListTile(leading:Icon(Icons.insights_outlined),title:Text('Usage analytics'),subtitle:Text('Required for app use. Shares app activity, installation ID and device details. GPS area sharing is separate.')),
                 ListTile(leading:const Icon(Icons.receipt_long),title:const Text('My feedback'),subtitle:const Text('Track previous feedback'),onTap:(){Navigator.pop(sheetContext);_feedbackHistory();}),
                 ListTile(
                   leading: Icon(
@@ -1986,11 +2011,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     _openWebsitePage('cookies.html');
                   },
                 ),
-                const ListTile(
-                  leading: Icon(Icons.insights_outlined),
-                  title: Text('Usage analytics'),
-                  subtitle: Text('Always on. Records app activity, device details and approximate network area. See the privacy notice for details.'),
-                ),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
                   title: const Text('About'),
@@ -2063,7 +2083,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           final content = <Widget>[
             if(webSleeping)...[Card(child:ListTile(leading:const Icon(Icons.nightlight_round),title:Text(widget.event?.sleepTitle.isNotEmpty==true?widget.event!.sleepTitle:'Fleet Map is sleeping'),subtitle:Text('Nearby Buses available · wakes $_wakeLabel'),trailing:const Icon(Icons.info_outline),onTap:_sleepNotice)),const SizedBox(height:8)],
             NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null,event:widget.event,effects:widget.frost,onToggle:()=>widget.toggleFrost?.call()),
-            if(_analyticsPrompt)Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Help improve the tracker',style:TextStyle(fontWeight:FontWeight.w800)),const Text('Optional usage events and device model help identify reliability issues. Tracking works with either choice.'),Wrap(spacing:10,children:[FilledButton(onPressed:()=>_setAnalytics(true),child:const Text('Share analytics')),TextButton(onPressed:()=>_setAnalytics(false),child:const Text('No thanks'))])]))),
             for(final slot in widget.slots)...[const SizedBox(height:10),Card(child:ListTile(leading:Icon(slot.kind=='support'?Icons.volunteer_activism_outlined:slot.kind=='sponsor'?Icons.campaign_outlined:Icons.info_outline),title:Text(slot.kind=='sponsor'?'Sponsored · ${slot.title}':slot.title),subtitle:Text(slot.body),trailing:slot.path.isEmpty?null:const Icon(Icons.open_in_new),onTap:slot.path.isEmpty?null:()=>_openWebsitePage(slot.path)))],
             const SizedBox(height: 14),
             RouteReveal(milliseconds: 420, child: _searchCard()),
