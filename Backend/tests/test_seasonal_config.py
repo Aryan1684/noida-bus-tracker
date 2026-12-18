@@ -13,3 +13,10 @@ class SeasonalConfigTests(unittest.TestCase):
     def test_support_available_even_without_seasonal_events(self):
         active = [slot for slot in s.experience([])["slots"] if slot["enabled"]]
         self.assertEqual([(slot["kind"], slot["path"]) for slot in active], [("support", "support.html")])
+
+    def test_bundled_support_matches_api(self):
+        import json
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[2]
+        for name in ("frontend/app-experience.json", "mobile/assets/app-experience.json"):
+            self.assertEqual(json.loads((root / name).read_text())["slots"], s.experience()["slots"])
