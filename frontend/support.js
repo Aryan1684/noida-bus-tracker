@@ -1,12 +1,104 @@
-const choices = document.querySelector("#choices");
-const ask = document.querySelector("#ask");
-const email = ask.href;
-choices.hidden = false;
-choices.addEventListener("change", () => {
-    const amount = choices.querySelector("input:checked")?.value;
-    if (!["20", "50", "100", "200"].includes(amount)) return;
-    ask.href = email + "&body=" + encodeURIComponent(
-        "Hi Aryan, I’d like to support Noida Bus Tracker with a one-time contribution of ₹" + amount + ". Please let me know when payments open."
-    );
-    ask.textContent = "Ask about contributing ₹" + amount;
-});
+(() => {
+    "use strict";
+
+    const egg = document.querySelector(".support-egg");
+    if (!egg) return;
+    // Native Fleet Map uses bundled assets; the remote support card remains the native entry point.
+    if (location.protocol === "file:" || new URLSearchParams(location.search).has("appAnalytics")) {
+        egg.hidden = true;
+        return;
+    }
+
+    const DELAY = 45000;
+    const COOLDOWN = 24 * 60 * 60 * 1000;
+    const seenKey = "noidaSupportPromptSeenV1";
+    const elapsedKey = "noidaSupportVisibleMsV1";
+    function read(storage, key) {
+        try { return Number(window[storage].getItem(key)) || 0; } catch (_) { return 0; }
+    }
+    function write(storage, key, value) {
+        try { window[storage].setItem(key, String(value)); } catch (_) { /* private browsing */ }
+    }
+
+    let elapsed = Math.max(0, Math.min(DELAY, read("sessionStorage", elapsedKey)));
+    let last = performance.now();
+    let wasVisible = !document.hidden;
+    let shown = false;
+    let manual = false;
+
+    const card = document.createElement("aside");
+    card.id = "support-prompt";
+    card.className = "support-prompt";
+    card.hidden = true;
+    card.setAttribute("aria-labelledby", "support-prompt-title");
+    card.innerHTML = '<button type="button" class="support-dismiss" aria-label="Dismiss contribution reminder">×</button>' +
+        '<div class="support-prompt-content"><span class="support-card-icon" aria-hidden="true">♥</span>' +
+        '<div><h2 id="support-prompt-title"></h2><p class="support-prompt-copy"></p></div></div>' +
+        '<a class="support-prompt-action" href="support.html" target="_blank" rel="noopener noreferrer">Support the tracker <span aria-hidden="true">↗</span></a>';
+    document.body.appendChild(card);
+    egg.setAttribute("aria-controls", card.id);
+    egg.setAttribute("aria-expanded", "false");
+
+    function remember() {
+        shown = true;
+        write("localStorage", seenKey, Date.now());
+        write("sessionStorage", elapsedKey, 0);
+    }
+
+    function close() {
+        const restore = card.contains(document.activeElement) && manual;
+        card.hidden = true;
+        egg.setAttribute("aria-expanded", "false");
+        if (restore) egg.focus({preventScroll: true});
+    }
+
+    function show(fromEgg) {
+        manual = fromEgg;
+        card.querySelector("h2").textContent = fromEgg ? "You found a little heart!" : "Enjoying Noida Bus Tracker?";
+        card.querySelector(".support-prompt-copy").textContent = fromEgg
+            ? "Thanks for exploring. Help keep live buses on the map with an optional contribution."
+            : "Help cover server and map costs. Even a small contribution helps keep tracking free.";
+        remember();
+        card.hidden = false;
+        egg.setAttribute("aria-expanded", "true");
+        if (fromEgg) {
+            card.querySelector(".support-dismiss").focus({preventScroll: true});
+        }
+    }
+
+    function modalVisible() {
+        return [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(node =>
+            !node.hidden && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+    }
+
+    function tick() {
+        const now = performance.now();
+        const visible = !document.hidden;
+        if (wasVisible && visible) elapsed = Math.min(DELAY, elapsed + Math.max(0, now - last));
+        wasVisible = visible;
+        last = now;
+        if (shown || (read("localStorage", seenKey) > 0 && Date.now() - read("localStorage", seenKey) < COOLDOWN)) return;
+        write("sessionStorage", elapsedKey, elapsed);
+        if (!visible || elapsed < DELAY || modalVisible() ||
+            document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;
+        show(false);
+    }
+
+    egg.addEventListener("click", () => {
+        if (!card.hidden && manual) close();
+        else if (!modalVisible()) show(true);
+    });
+    card.querySelector(".support-dismiss").addEventListener("click", close);
+    card.querySelector("a").addEventListener("click", close);
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !card.hidden && !modalVisible()) close();
+    });
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pagehide", () => {
+        if (!shown && !document.hidden) {
+            elapsed = Math.min(DELAY, elapsed + Math.max(0, performance.now() - last));
+            write("sessionStorage", elapsedKey, elapsed);
+        }
+    });
+    setInterval(tick, 1000);
+})();

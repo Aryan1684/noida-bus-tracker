@@ -1,0 +1,27 @@
+button.support-egg {
+  display:inline-grid;place-items:center;flex:0 0 auto;min-width:36px;min-height:36px;
+  margin:-5px 0;padding:0 6px;border:1px solid #d3a1a5;border-radius:9px;
+  background:#fff2ed;color:#9c3c53;font:700 21px/1 system-ui,sans-serif;cursor:pointer;
+}
+button.support-egg:hover,button.support-egg[aria-expanded="true"] {background:#ffd8ce;color:#70233b}
+.support-egg:focus-visible,.support-prompt :is(a,button):focus-visible {outline:3px solid #e58c54;outline-offset:2px}
+.support-prompt[hidden],.support-egg[hidden] {display:none!important}
+.support-prompt {
+  box-sizing:border-box;position:fixed;z-index:950;
+  bottom:max(14px,env(safe-area-inset-bottom));right:14px;
+  width:min(314px,calc(100% - 28px));padding:14px 14px 12px;border-radius:15px;
+  background:#fffdf9;color:#29233f;border:1px solid #d7c9d5;
+  box-shadow:0 7px 32px #29233f30;font:14px/1.45 system-ui,sans-serif;
+  animation:support-appear 220ms ease-out;
+}
+.support-prompt-content {display:flex;gap:9px;align-items:start;padding-right:36px}
+.support-card-icon {display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:11px;background:#ffe5dc;color:#a74258;font-size:19px}
+.support-prompt h2 {font:700 15px/1.25 system-ui,sans-serif;letter-spacing:0;margin:1px 0 5px;color:inherit}
+.support-prompt p {font:13px/1.4 system-ui,sans-serif;color:inherit;opacity:.85;margin:0}
+.support-dismiss {position:absolute;right:5px;top:5px;width:40px;height:40px;padding:0;background:transparent;color:inherit;border:0;border-radius:9px;font:24px/1 system-ui,sans-serif;cursor:pointer}
+.support-dismiss:hover {background:#ded2d460}
+.support-prompt-action {display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 11px;margin-top:12px;border-radius:10px;background:#29233f;color:#fff7ed;font:700 13px system-ui,sans-serif;text-decoration:none}
+.dark .support-prompt {background:#292537;color:#fff7ed;border-color:#6d5a73}
+.dark .support-prompt-action {background:#ffdec5;color:#29233f}
+@keyframes support-appear {from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.support-prompt{animation:none}}

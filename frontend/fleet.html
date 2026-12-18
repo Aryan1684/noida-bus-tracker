@@ -20,6 +20,8 @@
   <script type="module" src="fleet-map.mjs?v=32"></script>
 <link rel="stylesheet" href="departure.css?v=2">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=9" defer></script>
+<link rel="stylesheet" href="support-prompt.css?v=1">
+<script src="support.js?v=2" defer></script>
 </head>
 <body class="view-fleet">
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -75,7 +77,7 @@
       </div>
       <fieldset class="fleet-area-opt-in"><legend>Optional analytics</legend><label><input type="checkbox" data-demand-consent> Share broad GPS area (~5 km)</label><small>When using My location. <a href="privacy.html#area-analytics">Privacy</a></small></fieldset>
       <div id="mapNotice" class="map-notice" role="status" hidden></div>
-      <div class="legend"><span><i class="dot moving"></i>Fresh GPS</span><span><i class="dot parked"></i>Stationary</span><span><i class="dot old"></i>Last known</span></div>
+      <div class="legend"><span><i class="dot moving"></i>Fresh GPS</span><span><i class="dot parked"></i>Stationary</span><span><i class="dot old"></i>Last known</span><button class="support-egg" type="button" title="Discover a small surprise" aria-label="Discover a map surprise">✦</button></div>
     </section>
   </main>
   <footer><span><svg><use href="#i-bolt"/></svg> Noida Electric Bus Tracker</span><span>Independent tracker <b>·</b> MARGDARSHI / UPSRTC</span><a href="data-sources.html">Data sources</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a><a href="support.html">Support</a></footer>

@@ -62,16 +62,14 @@ try{
       assert.ok(await link.isVisible());
       assert.equal(await link.getAttribute("href"),"support.html");
       await page.goto("http://127.0.0.1:8765/support.html");
-      for(const value of ["20","50","100","200"]){
-       await page.locator('input[name="amount"][value="'+value+'"]').check();
-       const draft=new URL(await page.locator("#ask").getAttribute("href"));
-       assert.equal(draft.protocol,"mailto:");
-       assert.ok(draft.searchParams.get("body").includes("₹"+value+"."));
-      }
+      assert.equal(await page.locator("#contribute").getAttribute("href"),"https://www.sygil.app/noidabus");
+      assert.equal(await page.locator("#contribute").getAttribute("target"),"_blank");
+      assert.ok(await page.locator(".support-qr img").evaluate(img=>img.complete&&img.naturalWidth>0));
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Support fits "+width);
      }
     }
     if(path==="fleet.html"){
+     assert.ok(await page.locator(".support-egg").isVisible());
      const map=await page.locator(".map-area").boundingBox();
      assert.ok(map&&map.height>=140,"Map remains usable "+width);
     }
@@ -79,5 +77,48 @@ try{
    }await context.close();
   }
  }
+ // Exercise the support flow with a deterministic clock and the real script/styles.
+ for (const width of [320, 390, 1280]) {
+  const context=await browser.newContext({viewport:{width,height:740},serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await context.newPage();
+  await page.clock.install({time:new Date("2026-12-18T10:00:00+05:30")});
+  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=1"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog><script src="/support.js?v=2" defer></script>`}));
+  await page.goto("http://127.0.0.1:8765/support-test.html");
+  const prompt=page.locator("#support-prompt"), egg=page.locator(".support-egg");
+  assert.ok(await prompt.isHidden());
+  await page.clock.runFor(44000);
+  assert.ok(await prompt.isHidden(),"Never prompt before 45 seconds");
+  await page.evaluate(()=>document.querySelector("#warning").showModal());
+  await page.clock.runFor(1000);
+  assert.ok(await prompt.isHidden(),"Do not interrupt a blocking notice");
+  await page.evaluate(()=>document.querySelector("#warning").close());
+  await page.clock.runFor(1000);
+  assert.ok(await prompt.isVisible(),"Show once eligible after 45s");
+  const box=await prompt.boundingBox();
+  assert.ok(box&&box.x>=0&&box.x+box.width<=width,"Prompt fits viewport");
+  assert.equal(await prompt.locator("a").getAttribute("href"),"support.html");
+  await prompt.locator("button").click();
+  assert.ok(await prompt.isHidden());
+  await page.reload();
+  await page.clock.runFor(46000);
+  assert.ok(await prompt.isHidden(),"Daily cooldown survives refresh");
+  await egg.click();
+  assert.ok(await prompt.isVisible());
+  assert.match(await prompt.locator("h2").textContent(),/found a little heart/i);
+  await page.keyboard.press("Escape");
+  assert.ok(await prompt.isHidden());
+  assert.ok(await egg.evaluate(el=>el===document.activeElement));
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  await page.reload();
+  await page.evaluate(()=>Object.defineProperty(document,"hidden",{configurable:true,value:true}));
+  await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await page.clock.runFor(50000);
+  assert.ok(await prompt.isHidden(),"Background time does not count");
+  await page.evaluate(()=>{Object.defineProperty(document,"hidden",{configurable:true,value:false});document.dispatchEvent(new Event("visibilitychange"))});
+  await page.clock.runFor(45000);
+  assert.ok(await prompt.isVisible());
+  await context.close();
+ }
+ console.log("Contribution prompt, cooldown, map surprise, foreground timing and payment link checked.");
  console.log("Both seasonal themes checked at six phone/tablet/desktop widths.");
 }finally{await browser.close();}
