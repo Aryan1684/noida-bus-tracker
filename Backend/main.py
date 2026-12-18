@@ -8,7 +8,7 @@ import threading
 import time
 
 from services.table_security import secure_tracker_table
-from services import feedback_receipts, feedback_email, night_sleep
+from services import feedback_receipts, feedback_email, night_sleep, seasonal_config
 from services.history_config import GPS_HISTORY_SECONDS, GPS_HISTORY_MINUTES, LIVE_HISTORY_SECONDS, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES, FORECAST_TRAINING_HISTORY_MINUTES, FORECAST_INPUT_HISTORY_MINUTES
 from services.gps_timestamp import public_bus_visible
 from services.validation_service import is_local_electric_bus
@@ -30,12 +30,23 @@ from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
 from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
-from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress, forecast_for_fix, forecast_matches_fix
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
+from services.collector_guard import start_collector_guard
+
+BACKEND_CONFIG = read_config()
+BACKEND_ROLE = BACKEND_CONFIG[0]
+if BACKEND_ROLE != "monolith" and not (DATABASE_CONFIG["ml"] and ANALYTICS_DATABASE_URL):
+    raise ValueError("Split backend requires shared PostgreSQL ML and analytics databases")
+
+# API-only mode never executes local fleet or training endpoints. Avoid loading
+# sklearn and its native dependencies into the public API process at startup.
+if BACKEND_ROLE != "api":
+    from services.forecast_training_service import forecast_model_status, predict_three_minute, train_forecast_model, training_progress, forecast_for_fix, forecast_matches_fix
 
 from services.maptiler_standby import browser_config, geocode_get, geocode_key
 
@@ -245,6 +256,7 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
 
 app = FastAPI(title="Noida Electric Bus Tracker")
 app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
 app.add_middleware(TrafficGuardMiddleware)
 
 app.add_middleware(
@@ -299,13 +311,13 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
     path = request.url.path
     if (getattr(request, "method", "GET") != "OPTIONS"
             and path.startswith("/api/") and not path.startswith("/api/admin/")
-            and path not in {"/api/android-download", "/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
+            and path not in {"/api/app-experience", "/api/android-download", "/api/android-version", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2"}
             and _unsupported_android_request(request)):
         # Legacy clients already understand the maintenance response envelope.
         # This is scoped to an outdated request, not global maintenance mode.
         return _android_upgrade_response(maintenance_status=path == "/api/maintenance")
     maintenance_exempt_paths = {
-        "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
+        "/api/app-experience", "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
         maintenance = get_cached_maintenance_settings(raw=True)
@@ -335,17 +347,23 @@ def _night_optimization_active():
 
 @app.on_event("startup")
 def startup_live_gps_collector():
+    if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
+        start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
-    start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+    if BACKEND_ROLE != "api":
+        start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
-    traffic_history.start()
+    if BACKEND_ROLE != "processing":
+        traffic_history.start()
 
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
-    stop_collector()
+    if BACKEND_ROLE != "api":
+        stop_collector()
     stop_database_health()
-    traffic_history.shutdown()
+    if BACKEND_ROLE != "processing":
+        traffic_history.shutdown()
     _maintenance_refresh_stop.set()
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
@@ -401,6 +419,7 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_version VARCHAR(32)")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_message TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS night_sleep_config TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS seasonal_events TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -426,6 +445,8 @@ def _ensure_maintenance_table(connection):
                 connection.execute(f"ALTER TABLE maintenance_settings ADD COLUMN {name} TEXT")
         if "night_sleep_config" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN night_sleep_config TEXT")
+        if "seasonal_events" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN seasonal_events TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -777,7 +798,7 @@ def admin_night_sleep(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     cfg = night_sleep.config(get_cached_maintenance_settings(raw=True).get("night_sleep_config"))
-    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status(night=_night_optimization_active())}
 
 
 @app.post("/api/admin/night-sleep")
@@ -810,8 +831,74 @@ def update_night_sleep(payload: NightSleepUpdate, x_admin_token: str | None = He
     finally:
         connection.close()
     refresh_maintenance_cache()
-    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status()}
+    return {"config": cfg, **night_sleep.effective(cfg), "backend_optimization": optimization_status(night=_night_optimization_active())}
 
+
+# Shared seasonal config; independent of sleep and app version rules.
+_season_cache = None
+_season_cache_at = 0.0
+_season_lock = threading.Lock()
+
+def _read_season_experience(force=False):
+    global _season_cache, _season_cache_at
+    with _season_lock:
+        if not force and _season_cache is not None and time.monotonic()-_season_cache_at < 60:
+            return _season_cache
+        try:
+            init_analytics_db()
+            connection = analytics_connect()
+            try:
+                _ensure_maintenance_schema_once(connection)
+                with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+                    cursor.execute("SELECT seasonal_events FROM maintenance_settings WHERE id=1")
+                    row = cursor.fetchone()
+                result = seasonal_config.experience(json.loads(row[0]) if row and row[0] is not None else None)
+            finally:
+                connection.close()
+            _season_cache, _season_cache_at = result, time.monotonic()
+            return result
+        except Exception:
+            if not force and _season_cache is not None:
+                return _season_cache
+            raise HTTPException(status_code=503, detail="Seasonal configuration temporarily unavailable")
+
+@app.get("/api/app-experience")
+def public_app_experience(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    return _read_season_experience()
+
+@app.get("/api/admin/seasonal-theme")
+def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return _read_season_experience(force=True)
+
+class SeasonalEventsUpdate(BaseModel):
+    events: list[dict] = Field(max_length=30)
+
+@app.post("/api/admin/seasonal-theme")
+def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None = Header(default=None)):
+    global _season_cache, _season_cache_at
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    try:
+        events = seasonal_config.validate_events(payload.events)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
+    result = seasonal_config.experience(events)
+    with _season_lock:
+        init_analytics_db()
+        connection = analytics_connect()
+        try:
+            _ensure_maintenance_schema_once(connection)
+            marker = "%s" if ANALYTICS_DATABASE_URL else "?"
+            with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+                cursor.execute(f"UPDATE maintenance_settings SET seasonal_events={marker} WHERE id=1", (json.dumps(events,ensure_ascii=False),))
+            connection.commit()
+        finally:
+            connection.close()
+        _season_cache, _season_cache_at = result, time.monotonic()
+    return result
 
 @app.get("/api/livez")
 async def api_livez():
@@ -862,6 +949,17 @@ def map_config():
 async def api_health():
     details = _health_details()
     return {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+
+
+@app.get("/api/admin/backend-status")
+@app.get("/api/admin/processing-status")
+def admin_backend_status(x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    return JSONResponse({"role": BACKEND_ROLE, "rss_bytes": process_rss_bytes(),
+                         "local_collector_running": collector_running(),
+                         "offload_admin_reports": BACKEND_ROLE == "api" and offload_reports()},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/admin/health")

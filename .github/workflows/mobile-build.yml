@@ -47,6 +47,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - name: Check UX JavaScript syntax
         run: |
@@ -111,10 +113,16 @@ jobs:
           previous = tuple(map(int, published["version"].split(".")))
           manual = os.environ.get("MANUAL_PUBLISH") == "true"
           requested = os.environ.get("REQUESTED_PUBLISH") == "true"
+          replacement_of = 0
           if requested:
               request = json.loads(Path("mobile/release-request.json").read_text())
               desired = tuple(map(int, request["version"].split(".")))
-              assert desired > previous, "Requested version is already published"
+              if desired == previous:
+                  replacement_of = request.get("replace_build", 0)
+                  assert type(replacement_of) is int and replacement_of > 0 and replacement_of == published["build_number"], "Explicit current build replacement required"
+                  assert re.fullmatch(r"[a-f0-9]{64}", published.get("signer_sha256", "")), "Published signer required for replacement"
+              else:
+                  assert desired > previous and not request.get("replace_build"), "Requested release must be newer"
           eligible = manual or requested
           if desired <= previous and manual:
               desired = (*previous[:2], previous[2]+1)
@@ -125,6 +133,7 @@ jobs:
               print(f"version={version}", file=out)
               print(f"build_number={number}", file=out)
               print(f"eligible={str(eligible).lower()}", file=out)
+              print(f"replacement_of={replacement_of}", file=out)
           PY
 
       - name: Configure protected release signing (approved candidates and publication)
@@ -180,6 +189,20 @@ jobs:
             exit 1
           fi
           if test -f "$old_apk"; then
+            # A Git LFS pointer is not an APK. Materialize and verify the actual file.
+            if head -c 42 "$old_apk" | grep -q 'version https://git-lfs.github.com/spec/v1'; then
+              # The path is now excluded from LFS for future writes, so explicitly smudge the historical pointer.
+              GIT_LFS_SKIP_SMUDGE=0 git lfs smudge "$old_apk" < "$old_apk" > "$old_apk.materialized"
+              mv "$old_apk.materialized" "$old_apk"
+            fi
+            python3 - "$old_apk" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          p=Path(sys.argv[1])
+          m=json.loads(Path("frontend/downloads/android.json").read_text())
+          assert p.stat().st_size == m["bytes"], "Previous APK size mismatch"
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == m["sha256"], "Previous APK checksum mismatch"
+          PY
             "$signer" verify --print-certs "$old_apk" > /tmp/old-cert.txt
             cat /tmp/old-cert.txt
             if ! diff -u <(grep 'certificate SHA-256 digest:' /tmp/old-cert.txt) <(grep 'certificate SHA-256 digest:' /tmp/new-cert.txt); then
@@ -258,6 +281,7 @@ jobs:
           BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
           SIGNING_MIGRATION: ${{ steps.signing.outputs.migration }}
           SIGNER_SHA256: ${{ steps.signing.outputs.digest }}
+          REPLACEMENT_OF: ${{ steps.version.outputs.replacement_of }}
         run: |
           set -euo pipefail
           APK="$GITHUB_WORKSPACE/mobile/build/app/outputs/flutter-apk/app-release.apk"
@@ -287,9 +311,15 @@ jobs:
           path = root / "frontend/downloads/android.json"
           previous = json.loads(path.read_text())
           key = lambda v: tuple(map(int, v.split(".")))
-          if key(previous["version"]) >= key(version) or int(previous.get("build_number", 0)) >= number:
-              sys.exit(2)
           migrating = os.environ.get("SIGNING_MIGRATION") == "true"
+          replacement_of = int(os.environ.get("REPLACEMENT_OF") or "0")
+          if int(previous.get("build_number", 0)) >= number or key(previous["version"]) > key(version):
+              sys.exit(2)
+          if key(previous["version"]) == key(version):
+              if not replacement_of or replacement_of != previous["build_number"] or migrating or previous.get("signer_sha256") != os.environ["SIGNER_SHA256"]:
+                  sys.exit(2)
+          elif replacement_of:
+              sys.exit(2)
           migrated = previous.get("signing_migration_from") == "2.1.15"
           direct = "/downloads/noida-bus-tracker-install.apk" if migrating or migrated else "/downloads/noida-bus-tracker.apk"
           release = {"version":version,"build_number":number,"bytes":int(os.environ["BYTES"]),"sha256":os.environ["SHA256"],"signer_sha256":os.environ["SIGNER_SHA256"]}
@@ -313,7 +343,9 @@ jobs:
           pubspec.write_text(re.sub(r"^version: .+$", f"version: {version}+{number}", pubspec.read_text(), count=1, flags=re.M))
           policy_path = root / "mobile/app_version.json"
           policy = json.loads(policy_path.read_text())
-          policy.update(latest_version="0.0.0", published_version=version, published_sha256=os.environ["SHA256"], published_bytes=int(os.environ["BYTES"]), download_url="https://noidabus.netlify.app"+("/android-update.html" if migrating or migrated else direct))
+          if not replacement_of:
+              policy["latest_version"] = "0.0.0"
+          policy.update(published_version=version, published_sha256=os.environ["SHA256"], published_bytes=int(os.environ["BYTES"]), download_url="https://noidabus.netlify.app"+("/android-update.html" if migrating or migrated else direct))
           policy_path.write_text(json.dumps(policy, indent=2)+"\n")
           PY
             then

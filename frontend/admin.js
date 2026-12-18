@@ -13,23 +13,8 @@ function auth() {
     };
 }
 
-async function request(path) {
-    let response;
-    try {
-        response = await fetch(API + path, {
-            headers: auth(),
-            cache: "no-store"
-        });
-    } catch (_) {
-        throw new Error("Cannot reach the analytics API. Check the connection and backend status.");
-    }
-    if (response.status === 401) throw new Error("Invalid admin token.");
-    if (!response.ok) throw new Error("Request failed: HTTP " + response.status);
-    try {
-        return await response.json();
-    } catch (_) {
-        throw new Error("The analytics API returned an unreadable response.");
-    }
+async function request(path, {recovery=false, onRetry=()=>{}}={}) {
+    return window.NoidaAdminApi.get(API+path,auth(),{recovery,onRetry});
 }
 
 function esc(value) {
@@ -328,24 +313,28 @@ function renderMobileInstallMap(cells) {
 
 function renderPhoneModels(items, period) {
     const box = document.getElementById("mobileModelTable");
-    document.getElementById("modelPeriod").textContent = "Active users: " + (period || "selected period") + " · Last active: all recorded history (IST).";
+    document.getElementById("modelPeriod").textContent = "Active users: " + (period || "selected period") + " · Versions: latest reported per installation · Last active: IST.";
     if (!Array.isArray(items) || !items.length) {
         emptyState(box, "No phone-model activity recorded.");
         return;
     }
     const num = value => Number.isFinite(value) ? value.toLocaleString("en-IN") : "—";
-    box.innerHTML = '<div class="model-table-wrap"><table class="model-table"><thead><tr><th scope="col">Phone model</th><th scope="col">Installs</th><th scope="col">Active users</th><th scope="col">Last active (IST)</th></tr></thead><tbody>' +
+    box.innerHTML = '<div class="model-table-wrap"><table class="model-table"><thead><tr><th scope="col">Phone model</th><th scope="col">Installs</th><th scope="col">Active users</th><th scope="col">Last reported app version</th><th scope="col">Last active (IST)</th></tr></thead><tbody>' +
         items.map(item => {
             const last = item.last_active_at ? new Date(item.last_active_at) : null;
             const date = last && Number.isFinite(last.getTime()) ? last.toLocaleString("en-IN", {timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
-            const codes = (item.codes || []).filter(c=>c.toLowerCase()!==String(item.name).toLowerCase());
-            return '<tr><th scope="row">' + esc(item.name) + (codes.length ? '<small>'+esc(codes.join(", "))+'</small>' : '') + '</th><td>'+num(item.count)+'</td><td>'+num(item.active_users)+'</td><td>'+esc(date)+'</td></tr>';
+            const name=String(item.name || "Unknown model");
+            // Don't present unresolved hardware identifiers as commercial names.
+            const isCode=(item.codes||[]).some(c=>String(c).toLowerCase()===name.toLowerCase()) && /^(?:[A-Z]+[ -])?[A-Z0-9-]+$/i.test(name) && /\d/.test(name);
+            const versions=Array.isArray(item.versions)&&item.versions.length?item.versions.map(v=>'<span class="model-version">'+esc(v.version==="Unknown"?"Unknown":"v"+v.version)+' <small>'+num(v.count)+'</small></span>').join(""):"—";
+            return '<tr><th scope="row">'+esc(isCode?"Unknown phone model":name)+'</th><td>'+num(item.count)+'</td><td>'+num(item.active_users)+'</td><td class="model-versions">'+versions+'</td><td>'+esc(date)+'</td></tr>';
         }).join("") + '</tbody></table></div>';
 }
 
 function renderMobileAnalytics(data) {
     document.getElementById("mobileAnalyticsStatus").textContent =
         data.storage === "sqlite-ephemeral" ? "TEMPORARY STORAGE" : (data.period_label || "Mobile analytics");
+    document.getElementById("activityOnlyInstalls").textContent = data.activity_only_installations ?? "—";
     document.getElementById("mobileInstalls").textContent = data.observed_installations_all_time ?? data.tracked_first_opens_all_time ?? "—";
     for(const [id,key] of [["mobileDau","daily_active_installations"],["mobileMau","monthly_active_installations"],["mobileNewToday","new_installations_today"],["mobileOnline","recently_active_installations"]]){const el=document.getElementById(id);if(el)el.textContent=data[key]??"—";}
     document.getElementById("mobileActive").textContent = data.active_installations ?? "0";
@@ -931,6 +920,8 @@ async function loadTraffic() {
     button.disabled = true;
     try {
         const data = await request("/api/admin/traffic");
+        tableRows("androidRequestVersions", Object.entries(data.admission?.android_requests || {})
+            .map(([name, count]) => ({name, count})).sort((a,b) => b.count - a.count), "name");
         loadTrafficHistory();
         const entries = Object.entries(data.admission?.groups || {});
         const sum = key => entries.reduce((n, [, value]) => n + (Number(value[key]) || 0), 0);
@@ -954,6 +945,7 @@ async function loadTraffic() {
         document.getElementById("trafficState").textContent = "UNAVAILABLE";
         document.getElementById("trafficStatus").textContent = error.message;
         ["trafficActive", "trafficAccepted", "trafficRejected", "trafficCache"].forEach(id => document.getElementById(id).textContent = "—");
+        document.getElementById("androidRequestVersions").replaceChildren();
         document.getElementById("trafficGroups").replaceChildren();
     } finally {
         trafficLoading = false;
@@ -1013,26 +1005,30 @@ document.getElementById("trafficRefresh").onclick = () => {loadTraffic();loadTra
 setInterval(loadTraffic, 15000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) loadTraffic(); });
 
-function login() {
-    const value = document.getElementById("token").value.trim();
-    if (!value) {
-        document.getElementById("loginStatus").textContent = "Enter the admin token.";
-        return;
-    }
-    sessionStorage.setItem(KEY, value);
-    token = value;
-    request("/api/admin/analytics?period=7d").then(() => {
-        document.getElementById("login").hidden = true;
-        document.getElementById("dash").hidden = false;
+async function login() {
+    const input=document.getElementById("token"),button=document.getElementById("loginBtn"),status=document.getElementById("loginStatus");
+    if(button.disabled)return;
+    const value=input.value.trim();
+    if(!value){status.textContent="Enter the admin token.";return;}
+    button.disabled=true;
+    status.textContent="Connecting securely to the backend…";
+    token=value;
+    try {
+        // Authenticate with a lightweight protected endpoint, not a full analytics aggregation.
+        await request("/api/admin/maintenance",{recovery:true,onRetry:()=>{status.textContent="Backend is reconnecting. Retrying automatically…";}});
+        sessionStorage.setItem(KEY,value);
+        document.getElementById("login").hidden=true;
+        document.getElementById("dash").hidden=false;
+        status.textContent="";
         loadTraffic();
         load();
         androidVersionPolicy(false);
         loadMaintenance();
-    }).catch(error => {
-        sessionStorage.removeItem(KEY);
-        token = "";
-        document.getElementById("loginStatus").textContent = error.message;
-    });
+    }catch(error){
+        if(error.status===401){sessionStorage.removeItem(KEY);token="";}
+        else token=sessionStorage.getItem(KEY)||"";
+        status.textContent=error.message;
+    }finally{button.disabled=false;}
 }
 
 document.getElementById("loginBtn").onclick = login;

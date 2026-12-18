@@ -1,0 +1,127 @@
+import unittest
+from unittest.mock import patch, MagicMock
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.responses import JSONResponse
+
+from services.backend_role import BackendRoleMiddleware, read_config, _forward
+
+TOKEN = "a" * 48
+ORIGIN = "https://worker.example.com"
+
+
+def make_app(role):
+    app = FastAPI()
+    @app.get("/api/buses")
+    def buses():
+        return {"count": 1}
+    @app.get("/api/livez")
+    def livez():
+        return {"status": "ok"}
+    @app.get("/api/analytics")
+    def analytics():
+        return {"local": True}
+    @app.get("/api/admin/analytics")
+    def report():
+        return {"local_report": True}
+    @app.post("/api/admin/forecast-model/train")
+    def train():
+        return {"trained": True}
+    app.add_middleware(BackendRoleMiddleware, config=(role, ORIGIN, TOKEN))
+    return TestClient(app)
+
+
+class RoleTests(unittest.TestCase):
+    def test_default_monolith(self):
+        self.assertEqual(read_config({}), ("monolith", "", ""))
+        self.assertEqual(make_app("monolith").get("/api/buses").json(), {"count": 1})
+
+    def test_invalid_split_configuration(self):
+        for env in ({"BACKEND_ROLE": "unknown"}, {"BACKEND_ROLE": "processing"},
+                    {"BACKEND_ROLE": "api", "TRACKER_WORKER_TOKEN": TOKEN,
+                     "TRACKER_WORKER_URL": "http://worker.example.com"}):
+            with self.assertRaises(ValueError):
+                read_config(env)
+
+    def test_worker_requires_token_and_blocks_non_worker_routes(self):
+        client = make_app("processing")
+        self.assertEqual(client.get("/api/livez").status_code, 200)
+        self.assertEqual(client.get("/api/buses").status_code, 404)
+        self.assertEqual(client.get("/api/buses", headers={"x-tracker-worker-token": TOKEN}).status_code, 200)
+        self.assertEqual(client.get("/api/analytics", headers={"x-tracker-worker-token": TOKEN}).status_code, 404)
+
+    def test_api_forwards_only_selected_routes(self):
+        client = make_app("api")
+        with patch("services.backend_role._forward", return_value=JSONResponse({"remote": True})) as forward:
+            self.assertEqual(client.get("/api/buses?a=1&a=2").json(), {"remote": True})
+            self.assertEqual(forward.call_args.args[2], [("a", "1"), ("a", "2")])
+            self.assertEqual(client.get("/api/analytics").json(), {"local": True})
+            self.assertEqual(client.get("/api/buses", headers={"x-tracker-worker-token": TOKEN}).status_code, 503)
+            self.assertEqual(forward.call_count, 1)
+
+    def test_transport_whitelist_no_redirect_no_retry(self):
+        with patch("services.backend_role.requests.request") as request:
+            upstream = request.return_value.__enter__.return_value
+            upstream.status_code = 200
+            upstream.headers = {"content-type": "application/json"}
+            upstream.iter_content.return_value = [b'{"ok":true}']
+            response = _forward("POST", "/api/admin/forecast-model/train", [],
+                                {"x-admin-token": "admin", "cookie": "secret"}, ORIGIN, TOKEN)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(request.call_count, 1)
+            self.assertFalse(request.call_args.kwargs["allow_redirects"])
+            self.assertNotIn("cookie", request.call_args.kwargs["headers"])
+            self.assertEqual(request.call_args.kwargs["headers"]["x-admin-token"], "admin")
+            upstream.status_code = 302
+            self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
+
+    def test_admin_report_offload_is_opt_in_and_authenticated(self):
+        with patch.dict("os.environ", {"OFFLOAD_ADMIN_REPORTS": "0", "ADMIN_TOKEN": "admin"}):
+            with patch("services.backend_role._forward") as forward:
+                self.assertEqual(make_app("api").get("/api/admin/analytics").json(), {"local_report": True})
+                forward.assert_not_called()
+        with patch.dict("os.environ", {"OFFLOAD_ADMIN_REPORTS": "1", "ADMIN_TOKEN": "admin"}):
+            client = make_app("api")
+            with patch("services.backend_role._forward", return_value=JSONResponse({"remote": True})) as forward:
+                self.assertEqual(client.get("/api/admin/analytics").status_code, 401)
+                forward.assert_not_called()
+                self.assertEqual(client.get("/api/admin/analytics", headers={"x-admin-token": "admin"}).json(), {"remote": True})
+                forward.assert_called_once()
+
+    def test_public_proxy_body_limit(self):
+        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.request") as request:
+            upstream = request.return_value.__enter__.return_value
+            upstream.status_code = 200
+            upstream.iter_content.return_value = [b"123", b"4"]
+            self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
+
+    def test_heavy_admin_slot_does_not_starve_ingestion(self):
+        from services.backend_role import _ADMIN_HEAVY_FORWARD_LIMIT, _ADMIN_FORWARD_LIMIT
+        self.assertTrue(_ADMIN_HEAVY_FORWARD_LIMIT.acquire(blocking=False))
+        try:
+            with patch("services.backend_role.requests.request") as request:
+                upstream = request.return_value.__enter__.return_value
+                upstream.status_code = 200
+                upstream.headers = {}
+                upstream.iter_content.return_value = [b'{"ok":true}']
+                self.assertEqual(_forward("GET", "/api/admin/ingestion", [], {}, ORIGIN, TOKEN).status_code, 200)
+                self.assertEqual(_forward("POST", "/api/admin/forecast-model/train", [], {}, ORIGIN, TOKEN).status_code, 429)
+            for _ in range(4):
+                self.assertTrue(_ADMIN_FORWARD_LIMIT.acquire(blocking=False))
+            try:
+                self.assertEqual(_forward("GET", "/api/admin/ingestion", [], {}, ORIGIN, TOKEN).status_code, 429)
+            finally:
+                for _ in range(4):
+                    _ADMIN_FORWARD_LIMIT.release()
+        finally:
+            _ADMIN_HEAVY_FORWARD_LIMIT.release()
+
+    def test_worker_failure_returns_503(self):
+        import requests
+        with patch("services.backend_role.requests.request", side_effect=requests.Timeout):
+            self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()

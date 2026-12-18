@@ -51,3 +51,11 @@ class PlatformActivityTests(unittest.TestCase):
         result = analytics._installation_evidence(first,[("a",None),("d",None),("d",None),("",None)])
         self.assertEqual(result["observed_installations_all_time"],4)
         self.assertEqual(result["model_reported_installations_all_time"],2)
+
+    def test_activity_only_model_counted_once(self):
+        activity = [("a", "2026-12-01T08:00:00Z")] * 2
+        profiles = {"a": ("TECNO CG7", "2.1.16")}
+        result = analytics._installation_evidence([], activity, profiles)
+        self.assertEqual(result["activity_only_installations"], 1)
+        self.assertEqual(result["model_reported_installations_all_time"], 1)
+        self.assertEqual(analytics._phone_model_stats([], activity, profiles=profiles)[0]["count"], 1)

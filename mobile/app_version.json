@@ -4,6 +4,6 @@
   "message": "\u26a0\ufe0f **Mandatory Update Required**\n\nUninstall the old app and download the latest APK from https://noidabus.netlify.app/ to continue using our services.",
   "download_url": "https://noidabus.netlify.app/android-update.html",
   "published_version": "2.1.16",
-  "published_sha256": "ff4c2ce240509270f508b2a7156cfdecc87d7abc6600f5af653ff395085fc447",
-  "published_bytes": 56302629
+  "published_sha256": "458a43a564c0ea82c8d5f7f6290a12257ecb92f1a93ffc416733ee50915a9c8a",
+  "published_bytes": 56303473
 }

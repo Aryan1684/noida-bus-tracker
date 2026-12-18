@@ -199,3 +199,10 @@ html.season-2026{--season-trim:var(--fest-warm);--season-highlight:var(--fest-go
 .christmas-motion-off .christmas-snow,.season-2026 .christmas-snow[hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){.season-2026 .christmas-snow{display:none!important}}
 @media(max-width:720px){.season-2026 .finder-mast .season-inline{margin-top:8px;gap:6px 8px}.season-2026 .season-inline .christmas-toggle{min-height:44px}.season-2026 .finder-mast .season-inline strong{font-size:16px}.season-2026 .finder-mast .season-inline .season-countdown{font-size:11px}.season-2026 .finder-mast>div:first-child>p:not(.finder-region){max-width:36ch}}
+
+/* Remotely scheduled themes share the existing surfaces without Christmas-specific artwork. */
+html.remote-season-generic .bus-marker::before,html.remote-season-generic .vehicle::before,html.remote-season-generic .bus-card-identity::before{display:none!important}
+html.remote-season-generic .finder-mast{background:linear-gradient(120deg,var(--fest-deep),var(--fest-mid))}
+html.remote-season-glow .christmas-snow i{border-radius:50%;background:var(--fest-gold);box-shadow:0 0 12px var(--fest-gold);opacity:.55}
+
+html.remote-season-generic .finder-mast,html.remote-season-generic .view-fleet .explorer-head{background:linear-gradient(125deg,var(--fest-deep),var(--fest-mid));}

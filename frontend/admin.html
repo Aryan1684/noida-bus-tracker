@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=11">
+<link rel="stylesheet" href="admin.css?v=13">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -28,12 +28,15 @@
 </section>
 
 <section id="dash" hidden>
-  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#nightSleepPanel">Sleep mode</a><a href="#androidPolicyHeading">Updates</a></nav>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#nightSleepPanel">Sleep mode</a><a href="#seasonalThemePanel">Seasonal themes</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
     <div class="cards fleet"><div><span>In-flight</span><b id="trafficActive">—</b></div><div><span>Process admitted</span><b id="trafficAccepted">—</b></div><div><span>Process rejected</span><b id="trafficRejected">—</b></div><div><span>Process cache hit rate</span><b id="trafficCache">—</b></div></div>
     <div id="trafficGroups"></div>
+    <h3>Android API requests by reported version</h3>
+    <p>Since this process started. Repeated checks and refreshes count separately. Requests without a version are excluded.</p>
+    <div id="androidRequestVersions" class="table"></div>
     <p id="trafficStatus" role="status"></p><button id="trafficRefresh" type="button">Refresh traffic</button>
   </section>
   <section class="panel" id="trafficHistoryPanel" aria-labelledby="trafficHistoryTitle">
@@ -88,6 +91,20 @@
     <label for="nightSleepLines">Rotating messages (one per line)</label><textarea id="nightSleepLines" rows="7"></textarea>
     <div class="maintenance-actions"><button id="nightSleepSave" type="button" disabled>Save schedule</button><button id="nightSleepWake" type="button" disabled class="secondary">Wake now</button><button id="nightSleepAuto" type="button" disabled class="secondary">Resume automatic</button></div>
     <p id="nightSleepStatus" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel maintenance-panel" id="seasonalThemePanel">
+    <div class="panel-head"><div><span class="eyebrow">WEB &amp; ANDROID · IST</span><h2>Seasonal Theme Manager</h2></div><span id="seasonalState" class="badge">Not loaded</span></div>
+    <p>Schedule events, colours and effects remotely. No APK release or update notification.</p>
+    <label for="seasonalEvent">Scheduled events</label><select id="seasonalEvent"><option value="">New event</option></select>
+    <form id="seasonalForm">
+      <div class="maintenance-duration"><label>Event ID<input id="seasonId" required maxlength="48" pattern="[a-z0-9-]+" placeholder="holi-2027"></label><label>Title<input id="seasonTitle" required maxlength="55" placeholder="Holi rides"></label></div>
+      <label>Greeting<input id="seasonGreeting" maxlength="80"></label>
+      <div class="maintenance-duration"><label>Start (IST)<input id="seasonStart" type="datetime-local" required></label><label>End (IST)<input id="seasonEnd" type="datetime-local" required></label></div>
+      <div class="maintenance-duration"><label>Theme colour<input id="seasonColor" type="color" value="#176c61"></label><label>Accent colour<input id="seasonAccent" type="color" value="#ffe2a1"></label><label>Effect<select id="seasonEffect"><option value="snow">Snowfall</option><option value="confetti">Confetti</option><option value="glow">Glow</option><option value="none">Colours only</option></select></label></div>
+      <label>Description<textarea id="seasonDescription" maxlength="180" rows="2"></textarea></label>
+      <label>Sleep title<input id="seasonSleepTitle" maxlength="65"></label><label>Sleep message<textarea id="seasonSleepMessage" maxlength="220" rows="2"></textarea></label>
+      <div class="maintenance-actions"><button type="submit" id="seasonSave" disabled>Save event</button><button type="button" class="secondary" id="seasonRemove" disabled>Remove selected</button><button type="button" class="secondary" id="seasonReload">Reload schedule</button><button type="button" class="secondary" id="seasonDisable" disabled>Disable all themes</button></div>
+    </form><p id="seasonStatus" role="status" aria-live="polite"></p>
   </section>
   <div class="toolbar panel">
     <div><strong>Reporting window</strong><select id="days"><option value="12h">Last 12 hours</option><option value="24h" selected>Last 24 hours</option><option value="36h">Last 36 hours</option><option value="48h">Last 48 hours</option><option value="7d">Last 7 days</option><option value="15d">Last 15 days</option><option value="30d">Last 30 days</option><option value="180d">Last 180 days</option><option value="365d">Last 365 days</option></select></div>
@@ -160,6 +177,7 @@
     <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
     <div class="cards mobile-summary">
       <div><span>Observed installations · all time</span><b id="mobileInstalls">—</b></div>
+      <div><span>Included from activity alone</span><b id="activityOnlyInstalls">—</b><small>Observed IDs without a recorded first open</small></div>
       <div><span>Active today · IST</span><b id="mobileDau">—</b></div>
       <div><span>Active · last 30 days</span><b id="mobileMau">—</b></div>
       <div><span>New first opens today · IST</span><b id="mobileNewToday">—</b></div>
@@ -181,12 +199,12 @@
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE BRAND</span><h2>Phone brands</h2></div></div><div id="mobileBrandTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">MANUFACTURER</span><h2>Device manufacturers</h2></div></div><div id="mobileManufacturerTable" class="table"></div></section>
-    <section class="panel device-model-panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models &amp; activity</h2></div></div><p id="modelPeriod">Active users use the selected reporting period. Last active is all recorded history (IST).</p><div id="mobileModelTable" class="table" aria-live="polite"></div><p>Installations count tracked first opens, not unique physical phones. Unrecognized model codes are preserved.</p></section>
+    <section class="panel device-model-panel"><div class="panel-head"><div><span class="eyebrow">DEVICE MODEL</span><h2>Phone models &amp; activity</h2></div></div><p id="modelPeriod">Active users use the selected reporting period. Last active is all recorded history (IST).</p><div id="mobileModelTable" class="table" aria-live="polite"></div><p>Installs count distinct IDs from first opens and other Android activity. Versions include the last reported running app version for each observed installation, including older inactive installations. Unidentified devices are labeled unknown.</p></section>
   </section>
 
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">ANDROID</span><h2>Android versions</h2></div></div><div id="mobileAndroidTable" class="table"></div></section>
-    <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>App versions</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
+    <section class="panel"><div class="panel-head"><div><span class="eyebrow">RELEASE HEALTH</span><h2>Latest reported version per active installation</h2></div></div><div id="mobileAppVersionTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DISTRIBUTION</span><h2>Active installations by build channel</h2></div></div><div id="mobileDistributionTable" class="table"></div><p>Build channel is not proof of the actual installation source. Store-console installs and uninstall statistics are not available here.</p></section>
   </section>
 
@@ -330,6 +348,8 @@
 <script src="api-config.js?v=1"></script>
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
-<script src="admin.js?v=41"></script>
+<script src="admin-api.js?v=1"></script>
+<script src="admin.js?v=44"></script>
+<script src="admin-season.js?v=1"></script>
 </body>
 </html>

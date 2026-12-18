@@ -905,7 +905,8 @@ def _mobile_distribution(rows, field):
 # Curated exact model-code aliases; no fuzzy matching or external lookups of visitor data.
 # Sources: vendor support pages and MobileModels regional device lists.
 _PHONE_MODEL_NAMES = {
-    "TECNO CG7": "TECNO Camon 17", "CG7": "TECNO Camon 17",
+    "TECNO CG7": "TECNO Camon 17P", "CG7": "TECNO Camon 17P", "TECNO-CG7": "TECNO Camon 17P",
+    "CG7N": "TECNO Camon 17P", "TECNO CG7N": "TECNO Camon 17P", "TECNO-CG7N": "TECNO Camon 17P",
     "RMX3853": "realme GT 6T",
     "ONEPLUS8PRO": "OnePlus 8 Pro", "ONEPLUS 8 PRO": "OnePlus 8 Pro",
     "PIXEL 2": "Google Pixel 2", "GOOGLE PIXEL 2": "Google Pixel 2",
@@ -914,7 +915,7 @@ _PHONE_MODEL_NAMES = {
     "SM-S711B": "Samsung Galaxy S23 FE", "SM-S931B": "Samsung Galaxy S25",
     "EB2101": "OnePlus Nord CE 5G", "IV2201": "OnePlus Nord CE 2 5G",
     "LE2111": "OnePlus 9", "CPH2729": "OPPO K13 5G",
-    "V2153": "vivo T1", "23124RN87I": "Redmi 13C 5G",
+    "V2153": "vivo T1 44W", "V2168": "vivo T1 44W", "23124RN87I": "Redmi 13C 5G",
     "M2103K19I": "Redmi Note 10T 5G",
     "INFINIX X6871": "Infinix GT 20 Pro", "X6871": "Infinix GT 20 Pro",
     "MOTOROLA EDGE 70 FUSION": "Motorola Edge 70 Fusion",
@@ -956,7 +957,48 @@ def _read_native_model_activity():
         connection.close()
 
 
-def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None):
+def _read_native_model_profiles(now=None):
+    """Latest nonblank model and running app version independently per installation."""
+    now = now or datetime.now(timezone.utc)
+    _init_db()
+    connection = _connect()
+    model = "metadata->>'device_model'" if DATABASE_URL else "json_extract(metadata, '$.device_model')"
+    stamp = "event_time" if DATABASE_URL else "julianday(event_time)"
+    bound = "%s" if DATABASE_URL else "julianday(?)"
+    query = f"""
+        WITH native AS (
+            SELECT id, visitor_id, {stamp} AS stamp,
+                   NULLIF(trim({model}), '') AS model,
+                   NULLIF(trim(app_version), '') AS version
+            FROM analytics_events
+            WHERE source = 'android' AND path IN ('/mobile', '/mobile/fleet')
+              AND event_name NOT IN ('location_demand', 'search_area_demand')
+              AND visitor_id IS NOT NULL AND trim(visitor_id) <> ''
+              AND {stamp} <= {bound}
+        ), ranked AS (
+            SELECT visitor_id, model, version,
+                ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY CASE WHEN model IS NULL THEN 1 ELSE 0 END, stamp DESC, id DESC) AS model_rank,
+                ROW_NUMBER() OVER (PARTITION BY visitor_id ORDER BY CASE WHEN version IS NULL THEN 1 ELSE 0 END, stamp DESC, id DESC) AS version_rank
+            FROM native
+        )
+        SELECT visitor_id,
+            MAX(CASE WHEN model_rank = 1 THEN model END),
+            MAX(CASE WHEN version_rank = 1 THEN version END)
+        FROM ranked GROUP BY visitor_id
+    """
+    try:
+        if DATABASE_URL:
+            with connection.cursor() as cursor:
+                cursor.execute(query, (now,))
+                rows = cursor.fetchall()
+        else:
+            rows = connection.execute(query, (now.isoformat(),)).fetchall()
+        return {visitor: (model or "", version or "") for visitor, model, version in rows}
+    finally:
+        connection.close()
+
+
+def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None, profiles=None):
     now = now or datetime.now(timezone.utc)
     cutoff = now - (timedelta(hours=hours) if hours is not None else timedelta(days=days))
     # One installation belongs to its latest known model. Never count it twice.
@@ -966,48 +1008,63 @@ def _phone_model_stats(first_opens, activity, days=30, hours=None, now=None):
         code = str((row.get("metadata") or {}).get("device_model") or "").strip()[:100]
         if visitor and (visitor not in by_id or not by_id[visitor][0]):
             by_id[visitor] = (code, True)
+    profiles = profiles or {}
+    first_versions = {}
+    for row in sorted(first_opens, key=lambda r: _parse_time(r.get("event_time")) or datetime.min.replace(tzinfo=timezone.utc), reverse=True):
+        visitor = row.get("visitor_id")
+        version = str(row.get("app_version") or "").strip()
+        if visitor and version and visitor not in first_versions:
+            first_versions[visitor] = version
+    for visitor, (code, _) in profiles.items():
+        previous, first_open = by_id.get(visitor, ("", False))
+        by_id[visitor] = (str(code or previous).strip()[:100], first_open)
     groups = {}
     def group(code):
         name = _phone_model_name(code)
         key = name.casefold()
         if key not in groups:
-            groups[key] = {"name": name, "codes": set(), "count": 0, "active_users": 0, "last_active_at": None}
+            groups[key] = {"name": name, "codes": set(), "count": 0, "active_users": 0, "last_active_at": None, "versions": Counter()}
         g = groups[key]
         if code:
             g["codes"].add(code)
         return g
-    for code, _ in by_id.values():
-        group(code)["count"] += 1
-    # MAX(event_time) is all-time, so it also establishes selected-period activity.
+    last_seen = {}
     for visitor, timestamp in activity:
-        if not visitor:
-            continue
         last = _parse_time(timestamp)
-        if not last or last > now:
-            continue
-        code = by_id.get(visitor, ("", False))[0]
+        if visitor and last and last <= now and (visitor not in last_seen or last > last_seen[visitor]):
+            last_seen[visitor] = last
+    for visitor in set(by_id) | set(last_seen):
+        code, first_open = by_id.get(visitor, ("", False))
         g = group(code)
-        if last >= cutoff:
-            g["active_users"] += 1
-        if g["last_active_at"] is None or last > g["last_active_at"]:
-            g["last_active_at"] = last
+        g["count"] += 1
+        version = str(profiles.get(visitor, ("", ""))[1] or first_versions.get(visitor) or "").strip()[:40]
+        g["versions"][version or "Unknown"] += 1
+        last = last_seen.get(visitor)
+        if last:
+            if last >= cutoff:
+                g["active_users"] += 1
+            if g["last_active_at"] is None or last > g["last_active_at"]:
+                g["last_active_at"] = last
     result = []
     for g in groups.values():
         g["codes"] = sorted(g["codes"], key=str.casefold)
+        g["versions"] = [{"version": name, "count": count} for name, count in sorted(g["versions"].items(), key=lambda pair: (-pair[1], pair[0]))]
         if g["last_active_at"]:
             g["last_active_at"] = g["last_active_at"].isoformat()
         result.append(g)
     return sorted(result, key=lambda g: (-g["count"], -g["active_users"], g["name"].casefold()))
 
 
-def _installation_evidence(first_opens, activity):
+def _installation_evidence(first_opens, activity, profiles=None):
     """Count recorded native installation IDs, not physical devices or downloads."""
     first_ids = {str(r["visitor_id"]).strip() for r in first_opens if r.get("visitor_id") and str(r["visitor_id"]).strip()}
     native_ids = {str(v).strip() for v, _ in activity if v and str(v).strip()}
     modeled_ids = {str(r["visitor_id"]).strip() for r in first_opens
                    if r.get("visitor_id") and str(r["visitor_id"]).strip()
                    and str((r.get("metadata") or {}).get("device_model") or "").strip()}
-    return {"observed_installations_all_time": len(first_ids | native_ids),
+    modeled_ids.update(v for v, (code, _) in (profiles or {}).items() if code and v in native_ids)
+    return {"activity_only_installations": len(native_ids - first_ids),
+            "observed_installations_all_time": len(first_ids | native_ids),
             "model_reported_installations_all_time": len(modeled_ids)}
 
 
@@ -1058,7 +1115,8 @@ def mobile_dashboard(days=30, hours=None):
     ]
     first_opens = _read_mobile_install_rows()
     native_activity = _read_native_model_activity()
-    installation_evidence = _installation_evidence(first_opens, native_activity)
+    native_profiles = _read_native_model_profiles()
+    installation_evidence = _installation_evidence(first_opens, native_activity, native_profiles)
     install_ids = {row["visitor_id"] for row in first_opens if row["visitor_id"]}
     active_install_ids = {row["visitor_id"] for row in activity_rows if row["visitor_id"]}
     active_sessions = {row["session_id"] for row in activity_rows if row["session_id"]}
@@ -1142,13 +1200,13 @@ def mobile_dashboard(days=30, hours=None):
         "daily": _traffic_series(activity_rows, days=days, hours=hours),
         "brands": _mobile_distribution(device_rows, "device_brand"),
         "manufacturers": _mobile_distribution(device_rows, "device_manufacturer"),
-        "models": _phone_model_stats(first_opens, native_activity, days=days, hours=hours),
+        "models": _phone_model_stats(first_opens, native_activity, days=days, hours=hours, profiles=native_profiles),
         "distribution_builds": _distribution_activity(activity_rows),
         "android_versions": _mobile_distribution(device_rows, "android_version"),
         "app_versions": [
             {"name": name, "count": len(visitors)}
             for name, visitors in sorted(
-                _group_mobile_versions(activity_rows).items(),
+                _group_mobile_versions(active_install_ids, native_profiles).items(),
                 key=lambda item: len(item[1]),
                 reverse=True,
             )[:20]
@@ -1160,21 +1218,17 @@ def mobile_dashboard(days=30, hours=None):
         "install_areas": install_areas[:100],
         "tracked_installs_with_area": installs_with_area,
         "install_events_seen": len(first_opens),
-        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. New app usage analytics is opt-in; recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
+        "tracking_note": "Observed installation IDs are not unique phones or exact store installs. APK downloads alone do not register here. Version 2.1.16 only reports usage when sharing is enabled. Updates keep the same installation ID. Version counts use the latest report per active ID. Recent activity estimates use the last five minutes, daily activity uses IST and monthly activity is rolling 30 days. Historical first-open areas are IP estimates only.",
     }
 
 
-def _group_mobile_versions(rows):
+def _group_mobile_versions(active_ids, profiles):
+    """Count each active installation once using its latest reported version."""
     grouped = defaultdict(set)
-    for row in rows:
-        visitor_id = row.get("visitor_id")
-        if not visitor_id:
-            continue
-        version = str(row.get("app_version") or "Unknown").strip()[:50] or "Unknown"
-        grouped[version].add(visitor_id)
+    for visitor in active_ids:
+        version = profiles.get(visitor, ("", ""))[1]
+        grouped[version or "Unknown"].add(visitor)
     return grouped
-
-
 
 
 def audience_download_summary(days=30, hours=None, now=None):

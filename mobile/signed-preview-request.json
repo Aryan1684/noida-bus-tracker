@@ -1,5 +1,5 @@
 {
   "version": "2.1.17",
-  "build_number": 35,
-  "reason": "Verify disabled Coming Soon store buttons and direct update"
+  "build_number": 36,
+  "reason": "Private testing of required analytics notice and retry handling. No publication."
 }

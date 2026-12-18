@@ -10,9 +10,30 @@ import 'package:url_launcher/url_launcher.dart';
 
 const distributionChannel = String.fromEnvironment('APP_DISTRIBUTION',defaultValue:'website');
 const storeDistribution = distributionChannel=='phonepe'||distributionChannel=='play';
+class RequiredNoticeContent {
+  final String version, message;
+  final List<String> features;
+  const RequiredNoticeContent({required this.version,required this.message,required this.features});
+  static RequiredNoticeContent? parse(Object? raw) {
+    if(raw is! Map)return null;
+    final version=raw['version'],message=raw['message'],features=raw['features'];
+    if(version is! String||!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version))return null;
+    if(message is! String || message.length>500 || features is! List || features.length>8)return null;
+    if(features.any((item)=>item is! String || item.length>180))return null;
+    return RequiredNoticeContent(version:version,message:message,features:List<String>.from(features));
+  }
+
+  static const christmas = RequiredNoticeContent(
+    version:'2.1.16',
+    message:'A new version is required to keep using Noida Bus Tracker. Update now to continue accessing live bus tracking, route information and other services.',
+    features:['Christmas and New Year themes with full-screen effects', 'Improved Nearby Buses and Fleet Map interface', 'Remote seasonal theme controls', 'Permanent signing for smoother future updates'],
+  );
+}
+
 class UpdateChannels {
   final Uri? phonepe,play;
-  const UpdateChannels({this.phonepe,this.play});
+  final RequiredNoticeContent? requiredNotice;
+  const UpdateChannels({this.phonepe,this.play,this.requiredNotice});
   static Uri? _link(Object? value,Set<String> hosts){
     final url=value is String?Uri.tryParse(value):null;
     return url!=null&&url.scheme=='https'&&hosts.contains(url.host)&&url.userInfo.isEmpty&&!url.hasFragment?url:null;
@@ -23,7 +44,7 @@ class UpdateChannels {
       if(r.statusCode!=200||r.bodyBytes.length>4096)return const UpdateChannels();
       final data=jsonDecode(r.body);
       if(data is! Map||data['schema']!=1)return const UpdateChannels();
-      return UpdateChannels(phonepe:_link(data['phonepe_url'],{'phonepeappstore.com','www.phonepeappstore.com','indusappstore.com','www.indusappstore.com','app.indusappstore.com'}),play:_link(data['play_url'],{'play.google.com'}));
+      return UpdateChannels(phonepe:_link(data['phonepe_url'],{'phonepeappstore.com','www.phonepeappstore.com','indusappstore.com','www.indusappstore.com','app.indusappstore.com'}),play:_link(data['play_url'],{'play.google.com'}),requiredNotice:RequiredNoticeContent.parse(data['required_notice']));
     }catch(_){return const UpdateChannels();}
   }
 }
@@ -177,14 +198,41 @@ class RequiredUpdateNotice extends StatelessWidget {
   final UpdateChannels channels;
   const RequiredUpdateNotice({super.key, required this.minimum, required this.onUpdate, required this.onClose,this.channels=const UpdateChannels()});
   @override
-  Widget build(BuildContext context) => PopScope(canPop:false, child:Scaffold(
-    body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(28),
-      child:Column(mainAxisSize:MainAxisSize.min, children:[
-        Image.asset('assets/brand.png',width:72,height:72),
-        const SizedBox(height:18),Text('Update required',style:Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height:10),Text('Install Noida Bus Tracker $minimum or later to continue.',textAlign:TextAlign.center),
-        const SizedBox(height:22),SizedBox(width:double.infinity,child:FilledButton.icon(key:const Key('direct-update'),onPressed:storeDistribution?null:onUpdate,icon:const Icon(Icons.download),label:const Text('Direct Download'))),
-        const SizedBox(height:8),UpdateStoreButtons(channels:channels),
-        TextButton(onPressed:onClose,child:const Text('Close app')),
-      ]))))));
+  Widget build(BuildContext context) {
+    final theme=Theme.of(context);
+    final colors=theme.colorScheme;
+    final remote=channels.requiredNotice;
+    final content=remote?.version==minimum?remote:minimum=='2.1.16'?RequiredNoticeContent.christmas:null;
+    return PopScope(canPop:false,child:Scaffold(
+      body:SafeArea(child:Center(child:SingleChildScrollView(padding:const EdgeInsets.all(24),
+        child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:420),child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          Center(child:Image.asset('assets/brand.png',width:64,height:64)),
+          const SizedBox(height:16),
+          Text('MANDATORY UPDATE',textAlign:TextAlign.center,style:theme.textTheme.labelLarge?.copyWith(color:colors.error,fontWeight:FontWeight.w800,letterSpacing:1.2)),
+          const SizedBox(height:8),
+          Text('Update required',textAlign:TextAlign.center,style:theme.textTheme.headlineMedium?.copyWith(fontWeight:FontWeight.w800)),
+          const SizedBox(height:12),
+          DecoratedBox(decoration:BoxDecoration(color:colors.errorContainer,borderRadius:BorderRadius.circular(16)),child:Padding(padding:const EdgeInsets.all(16),child:Column(children:[
+            Text('Update to version $minimum or later',textAlign:TextAlign.center,style:theme.textTheme.titleLarge?.copyWith(color:colors.onErrorContainer,fontWeight:FontWeight.w800)),
+            const SizedBox(height:8),
+            Text(content!=null&&content.message.isNotEmpty?content.message:'Update Noida Bus Tracker now to continue using live bus tracking, route information and other app services.',textAlign:TextAlign.center,style:theme.textTheme.bodyMedium?.copyWith(color:colors.onErrorContainer,height:1.45)),
+          ]))),
+          const SizedBox(height:18),
+          FilledButton.icon(key:const Key('direct-update'),onPressed:storeDistribution?null:onUpdate,icon:const Icon(Icons.download),label:const Text('Update Now · Direct Download')),
+          const SizedBox(height:8),
+          UpdateStoreButtons(channels:channels),
+          if(content!=null&&content.features.isNotEmpty)...[
+            const SizedBox(height:16),
+            Text('What’s new in v${content.version}',style:theme.textTheme.titleMedium?.copyWith(fontWeight:FontWeight.w700)),
+            const SizedBox(height:8),
+            for(final feature in content.features)Padding(padding:const EdgeInsets.only(bottom:8),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Icon(Icons.check_circle_outline,size:19,color:colors.primary),
+              const SizedBox(width:9),Expanded(child:Text(feature,style:theme.textTheme.bodyMedium)),
+            ])),
+          ],
+          TextButton(onPressed:onClose,child:const Text('Close app')),
+        ])),
+      ))),
+    ));
+  }
 }

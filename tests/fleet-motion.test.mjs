@@ -476,7 +476,10 @@ test("Nearby tracking takes precedence over optional app poster and download sta
     assert.match(page,/id="appComingSoonBtn"[^>]*aria-haspopup="dialog"/);
     assert.match(page,/class="beta-nav-label">Download app/);
     assert.match(page,/<details class="beta-verification">/);
-    assert.equal((page.match(/data-beta-download href="\/downloads\/noida-bus-tracker\.apk"/g)||[]).length,2);
+    const manifest=JSON.parse(readFileSync(new URL("../frontend/downloads/android.json",import.meta.url),"utf8"));
+    const direct=manifest.apk_path||"/downloads/noida-bus-tracker.apk";
+    const links=Array.from(page.matchAll(/data-beta-download href="([^"]+)"/g),m=>m[1]);
+    assert.deepEqual(links,[direct,direct]);
     assert.match(css,/@media \(max-width: 700px\)/);
     assert.match(css,/\.beta-launch\.beta-launch-bottom/);
 });

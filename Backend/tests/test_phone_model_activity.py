@@ -23,8 +23,8 @@ class PhoneModelActivityTests(unittest.TestCase):
         self.assertEqual(models["realme GT 6T"]["last_active_at"], "2026-12-08T09:00:00+00:00")
         self.assertEqual(models["Samsung Galaxy M14 5G"]["count"], 1)
         self.assertEqual(models["UNLISTED-X"]["active_users"], 0)
-        self.assertIsNone(models["TECNO Camon 17"]["last_active_at"])
-        self.assertEqual(models["Unknown model"]["count"], 0)
+        self.assertIsNone(models["TECNO Camon 17P"]["last_active_at"])
+        self.assertEqual(models["Unknown model"]["count"], 1)
         self.assertEqual(models["Unknown model"]["active_users"], 1)
 
     def test_native_last_seen_excludes_webview_and_demand(self):
