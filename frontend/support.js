@@ -9,6 +9,8 @@
         return;
     }
 
+    egg.hidden = false;
+
     const DELAY = 45000;
     const COOLDOWN = 24 * 60 * 60 * 1000;
     const seenKey = "noidaSupportPromptSeenV1";
