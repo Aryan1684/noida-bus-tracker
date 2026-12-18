@@ -13,6 +13,8 @@ on:
       - "tests/api-config.test.mjs"
       - "tests/traffic-polling.test.mjs"
       - "tests/admin-charts.test.mjs"
+      - "tests/season-responsive-browser.mjs"
+      - "tests/admin-responsive-browser.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
   pull_request:
@@ -27,6 +29,8 @@ on:
       - "tests/api-config.test.mjs"
       - "tests/traffic-polling.test.mjs"
       - "tests/admin-charts.test.mjs"
+      - "tests/season-responsive-browser.mjs"
+      - "tests/admin-responsive-browser.mjs"
       - ".github/workflows/backend-tests.yml"
       - ".python-version"
 
