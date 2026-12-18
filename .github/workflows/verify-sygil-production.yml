@@ -1,0 +1,62 @@
+name: Verify Sygil production deployment
+on:
+  push:
+    branches: [verify/sygil-production]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check production and request frontend deployment if needed
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://noidabus.netlify.app
+          if curl -fsSL --max-time 25 "$base/support.html?verify=657b39d" -o /tmp/support.html && grep -Fq 'https://www.sygil.app/noidabus' /tmp/support.html; then
+            echo "Netlify is already serving the Sygil page."
+          elif [ -n "$NETLIFY_BUILD_HOOK" ]; then
+            if curl --fail --silent --max-time 30 -X POST "$NETLIFY_BUILD_HOOK" -o /dev/null; then
+              echo "Netlify build hook accepted."
+            else
+              echo "Netlify build hook failed."
+            fi
+          else
+            echo "Netlify build hook is not configured."
+          fi
+      - name: Verify public payment page and framing headers (read only)
+        shell: bash
+        run: |
+          curl -fsSL --max-time 25 -D /tmp/sygil-headers 'https://www.sygil.app/noidabus' -o /tmp/sygil.html
+          echo "Sygil page returned HTTP success."
+          grep -iE '^HTTP/|^x-frame-options:|^content-security-policy:' /tmp/sygil-headers | cut -c1-500 || true
+      - name: Verify public website, remote Android config and unchanged APK
+        shell: bash
+        run: |
+          base=https://noidabus.netlify.app
+          for i in {1..12}; do
+            nonce="657b39d-$i"
+            check() { curl -fsSL --max-time 20 "$base/$1?verify=$nonce" -o "/tmp/$2"; }
+            web=0; remote=0
+            if check support.html support.html && grep -Fq 'https://www.sygil.app/noidabus' /tmp/support.html &&
+                check index.html index.html && grep -Fq 'support-egg' /tmp/index.html &&
+                check fleet.html fleet.html && grep -Fq 'support-egg' /tmp/fleet.html &&
+                check support.js support.js && grep -Fq 'const DELAY = 45000' /tmp/support.js &&
+                check assets/support-sygil-qr.svg support-qr.svg &&
+                check downloads/android.json download.json &&
+                python -c 'import json; d=json.load(open("/tmp/download.json")); assert d["version"]=="2.1.17" and d["build_number"]==36 and d["sha256"]=="cbb50dd682ddc0b5effd4436587b5f6f7eb305e499886e2af946d294524208ec"'; then web=1; fi
+            if check app-experience.json app-exp.json &&
+                curl -fsSL --max-time 25 "https://noida-bus-tracker.onrender.com/api/app-experience?verify=$nonce" -o /tmp/backend-exp.json &&
+                grep -Fq 'optional contribution through Sygil' /tmp/app-exp.json &&
+                grep -Fq 'optional contribution through Sygil' /tmp/backend-exp.json; then remote=1; fi
+            echo "Attempt $i: web=$web remote=$remote"
+            if [ "$web" = 1 ] && [ "$remote" = 1 ]; then
+              echo "Sygil page, maps, 45-second reminder assets, Android config and unchanged APK verified."
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
