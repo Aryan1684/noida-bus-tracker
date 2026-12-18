@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const html=fs.readFileSync(new URL('../frontend/android-update.html',import.meta.url),'utf8');
 test('migration guide works without JavaScript or network checks',()=>{
- assert.doesNotMatch(html,/<script\b|\bhidden\b|releaseStatus|Check again|not verified/i);
+ // Only deferred analytics may run. The download itself must stay fully static.
+ const guide = html.replace(/<script src="(?:api-config|analytics)\.js\?v=\d+" defer><\/script>/g, "");
+ assert.doesNotMatch(guide,/<script\b|\bhidden\b|releaseStatus|Check again|not verified/i);
  assert.match(html,/<a[^>]+href="\/downloads\/noida-bus-tracker-install\.apk"[^>]+download=/);
 });
 test('download first and uninstall only for legacy installs',()=>{

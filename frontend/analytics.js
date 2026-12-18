@@ -207,10 +207,15 @@
     function bind() {
         bindDemandConsent();
         const source = sourceName();
-        track(source === "installed_app" ? "app_open" : "page_view", {
+        const recordPage = () => track(source === "installed_app" ? "app_open" : "page_view", {
             title: document.title,
             referrer_type: referrerHost() ? "referral" : "direct",
             launch_mode: source === "installed_app" ? "standalone" : "browser"
+        });
+
+        recordPage();
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) recordPage();
         });
 
         window.addEventListener("appinstalled", function () {

@@ -13,7 +13,7 @@ try{
    if(url.pathname.startsWith("/api/")){
     const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,OPTIONS"};
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
-    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:url.pathname==="/api/admin/mobile-analytics"?{period_label:"Last 24 hours",models:[{name:"realme GT 6T",codes:["RMX3853"],count:3,active_users:1,versions:[{version:"2.1.16",count:2},{version:"2.1.15",count:1}],last_active_at:"2026-12-08T04:00:00Z"}]}:{};
+    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",page_activity:[{name:"Support",path:"/support.html",views:8,visitors:3},{name:"Reports & Feedback",path:"/reports.html",views:2,visitors:1}],recent_events_by_platform:{web:[{event:"page_view",path:"/support.html",page_name:"Support"}]},period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:url.pathname==="/api/admin/mobile-analytics"?{period_label:"Last 24 hours",models:[{name:"realme GT 6T",codes:["RMX3853"],count:3,active_users:1,versions:[{version:"2.1.16",count:2},{version:"2.1.15",count:1}],last_active_at:"2026-12-08T04:00:00Z"}]}:{};
     return route.fulfill({json:data,headers});
    }
    return route.abort();
@@ -33,6 +33,11 @@ try{
   assert.doesNotMatch(await page.locator("#mobileModelTable").textContent(),/RMX3853/);
   assert.match(await page.locator("#mobileModelTable").textContent(),/v2\.1\.16/);
   assert.match(await page.locator("#mobileModelTable").textContent(),/v2\.1\.15/);
+  assert.equal(await page.locator("#supportVisitors").textContent(),"3");
+  assert.equal(await page.locator("#supportViews").textContent(),"8 views");
+  assert.equal(await page.locator("#publicViews").textContent(),"10");
+  assert.equal(await page.locator("#pageActivityRows tr").count(),2);
+  assert.match(await page.locator("#recentWeb").textContent(),/page_viewSupport/);
   assert.ok(await page.locator(".dashboard-nav").isVisible());
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,"No horizontal page overflow at "+width);
   const size=await page.locator("#trafficRefresh").evaluate(e=>e.getBoundingClientRect().height);
@@ -41,5 +46,21 @@ try{
   await page.waitForFunction(()=>document.getElementById("trafficHistoryStatus").textContent.includes("Recorded since"));
   await page.close();
  }
+ const support=await browser.newPage();
+ const visits=[];
+ await support.route("**/api/analytics/event",route=>{
+   const req=route.request();
+   if(req.method()==="POST") visits.push(req.postDataJSON());
+   return route.fulfill({json:{},headers:{"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"POST, OPTIONS"}});
+ });
+ for(let i=0;i<2;i++){
+   const sent=support.waitForResponse(r=>r.url().endsWith("/api/analytics/event")&&r.request().method()==="POST",{timeout:5000});
+   await support.goto("http://127.0.0.1:8765/support.html?ref=test"+i);
+   await sent;
+ }
+ assert.equal(visits.length,2);
+ assert.ok(visits.every(v=>v.event_name==="page_view"&&v.path==="/support.html"&&v.visitor_id));
+ assert.equal(visits[0].visitor_id,visits[1].visitor_id);
+ await support.close();
  console.log("Admin responsive browser checks passed at 360, 768, 1440 pixels");
 }finally{await browser.close();}

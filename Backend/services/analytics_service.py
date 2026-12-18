@@ -1296,6 +1296,59 @@ def audience_download_summary(days=30, hours=None, now=None):
     }
 
 
+PUBLIC_PAGES = {
+    "/nearby.html": "Nearby Buses",
+    "/fleet.html": "Fleet Map",
+    "/support.html": "Support",
+    "/reports.html": "Reports & Feedback",
+    "/community.html": "Community",
+    "/android-update.html": "Android update",
+    "/about.html": "About",
+    "/contact.html": "Contact",
+    "/privacy.html": "Privacy",
+    "/terms.html": "Terms & Conditions",
+    "/cookies.html": "Cookies",
+    "/data-sources.html": "Data sources",
+    "/accessibility.html": "Accessibility",
+    "/delivery-policy.html": "Service delivery",
+    "/refund-policy.html": "Refund & cancellation",
+    "/maintenance.html": "Maintenance",
+    "/sleep.html": "Sleep mode",
+}
+
+
+def _public_page(path):
+    path = (path or "").split("?", 1)[0].split("#", 1)[0].rstrip("/")
+    if path in ("", "/index", "/index.html"):
+        return "/nearby.html"
+    return path if path.endswith(".html") else path + ".html"
+
+
+def _page_activity(rows):
+    """Count page displays independently of other interactions and native opens."""
+    views = Counter()
+    visitors = defaultdict(set)
+    for row in rows:
+        if not row.get("path"):
+            continue
+        if row["event_name"] != "page_view" and not (
+            row["event_name"] == "app_open" and row.get("source") == "installed_app"
+        ):
+            continue
+        path = _public_page(row["path"])
+        if path not in PUBLIC_PAGES:
+            continue
+        views[path] += 1
+        visitor = (row.get("visitor_id") or "").strip()
+        if visitor:
+            visitors[path].add(visitor)
+    return [
+        {"path": path, "name": PUBLIC_PAGES[path], "views": views[path],
+         "visitors": len(visitors[path])}
+        for path in sorted(PUBLIC_PAGES, key=lambda p: (-views[p], PUBLIC_PAGES[p]))
+    ]
+
+
 def _platform_event_activity(rows, limit=200):
     """Independent recent limits prevent a busy platform starving another."""
     counts = {key: Counter() for key in ("web", "android", "installed_app", "other")}
@@ -1311,6 +1364,7 @@ def _platform_event_activity(rows, limit=200):
             "event": row["event_name"], "time": row["event_time"],
             "source": source or "unknown", "device": row.get("device_type"),
             "path": row.get("path"), "app_version": row.get("app_version"),
+            "page_name": PUBLIC_PAGES.get(_public_page(row["path"])) if row.get("path") else None,
             "bus_id": str(metadata.get("bus_id", ""))[:80],
             "place": str(metadata.get("place", ""))[:120],
         })
@@ -1326,6 +1380,7 @@ def _platform_event_activity(rows, limit=200):
 
 def dashboard(days=30, hours=None):
     rows = _read_rows(days=days, hours=hours)
+    page_window_capped = len(rows) >= 100000
     demand = demand_cells_by_platform(rows)
     search_demand = search_cells_by_platform(rows)
     rows = [row for row in rows if row["event_name"] not in {"location_demand", "search_area_demand"}]
@@ -1557,6 +1612,8 @@ def dashboard(days=30, hours=None):
         "demand_cells_by_platform": demand,
         "search_cells_by_platform": search_demand,
         "recent_events": recent,
+        "page_activity": _page_activity(rows),
+        "page_window_capped": page_window_capped,
         **_platform_event_activity(rows),
     }
 

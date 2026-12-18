@@ -1,0 +1,34 @@
+import unittest
+from pathlib import Path
+from services import analytics_service as analytics
+
+
+class PublicPageTests(unittest.TestCase):
+    def test_all_public_pages_have_one_canonical_event_source(self):
+        pages = set()
+        for path in (Path(__file__).resolve().parents[2] / "frontend").glob("*.html"):
+            text = path.read_text()
+            if path.name == "admin.html" or path.name.startswith("google"):
+                self.assertNotIn("analytics.js?", text)
+                continue
+            page = "/nearby.html" if path.name == "index.html" else "/" + path.name
+            self.assertIn(f'data-analytics-path="{page}"', text)
+            self.assertEqual(text.count("analytics.js?"), 1, page)
+            pages.add(page)
+        self.assertEqual(pages, set(analytics.PUBLIC_PAGES))
+
+    def test_support_repeat_visits_and_platforms(self):
+        def row(path, visitor="a", event="page_view", source="web"):
+            return dict(path=path, visitor_id=visitor, event_name=event, source=source, event_time=0)
+        rows = [row("/support"), row("/support.html?x=1"), row("/support/#top", "b"),
+                row("/support.html", "c", "app_open", "installed_app"), row("/support", ""),
+                row("/support", "d", "refresh"), row("/mobile", "e", "app_open", "android"),
+                row("/admin"), row("/"), row("/index.html"), row("/nearby.html")]
+        pages = {page["name"]: page for page in analytics._page_activity(rows)}
+        self.assertEqual(pages["Support"]["views"], 5)
+        self.assertEqual(pages["Support"]["visitors"], 3)
+        self.assertEqual(pages["Nearby Buses"]["views"], 3)
+        self.assertEqual(pages["Fleet Map"]["views"], 0)
+        self.assertEqual(sum(p["views"] for p in pages.values()), 8)
+        events = analytics._platform_event_activity(rows[:2], limit=1)
+        self.assertEqual(events["recent_events_by_platform"]["web"][0]["page_name"], "Support")

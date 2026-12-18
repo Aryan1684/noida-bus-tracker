@@ -514,7 +514,27 @@ function fleet(data) {
         .map(([depot, count]) => depot + " · " + count).join("  /  ");
 }
 
+function renderPageActivity(analytics) {
+    const pages = Array.isArray(analytics?.page_activity) ? analytics.page_activity : null;
+    const support = pages?.find(page => page.path === "/support.html");
+    const number = value => value == null ? "—" : Number(value).toLocaleString("en-IN");
+    document.getElementById("supportVisitors").textContent = number(support?.visitors);
+    document.getElementById("supportViews").textContent = support
+        ? number(support.views) + (support.views === 1 ? " view" : " views") : "Views unavailable";
+    document.getElementById("publicViews").textContent = number(pages?.reduce((sum, page) => sum + page.views, 0));
+    document.getElementById("pagePeriod").textContent = analytics?.period_label || "";
+    document.getElementById("pageActivityStatus").textContent = pages
+        ? "Visitors count distinct browser IDs per page. Repeat visits add views. Support views do not confirm payments." +
+          (analytics.page_window_capped ? " Limited to the latest 1,00,000 events." : "")
+        : "Page statistics unavailable. Refresh to retry.";
+    const rows = document.getElementById("pageActivityRows");
+    rows.innerHTML = (pages || []).map(page =>
+        "<tr><td>" + esc(page.name) + "</td><td>" + number(page.visitors) + "</td><td>" + number(page.views) + "</td></tr>"
+    ).join("");
+}
+
 function renderPlatformActivity(analytics) {
+    renderPageActivity(analytics);
     const streams = ["web","android","installed_app","other"];
     const ids = [["webEventBreakdown","recentWeb"],["androidEventBreakdown","recentAndroid"],["pwaEventBreakdown","recentPwa"],["otherEventBreakdown","recentOther"]];
     const picker = document.getElementById("activityLimit");
@@ -542,7 +562,7 @@ function renderPlatformActivity(analytics) {
             if (!shown.length) {emptyState(box,"No recorded events in this stream."); return;}
             box.innerHTML = shown.map(x => {
                 const time = x.time ? new Date(x.time).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "—";
-                const view = {"/fleet.html":"Fleet Map","/nearby.html":"Nearby Buses","/mobile":"Native app","/mobile/fleet":"Native Fleet Map"}[x.path] || x.path;
+                const view = x.page_name || {"/fleet.html":"Fleet Map","/nearby.html":"Nearby Buses","/mobile":"Native app","/mobile/fleet":"Native Fleet Map"}[x.path] || x.path;
                 const subject = [view,x.bus_id || x.place].filter(Boolean).join(" · ") || "—";
                 return '<div class="activity-event"><div><strong>'+esc(x.event)+'</strong><small>'+esc(subject)+'</small></div><div><span>'+esc(time)+'</span><small>'+esc([x.device,x.app_version].filter(Boolean).join(" · ") || "—")+'</small></div></div>';
             }).join("");

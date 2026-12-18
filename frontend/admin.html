@@ -279,7 +279,19 @@
     <p id="heatmapSummary" class="muted">Waiting for location-sharing data…</p>
   </section>
 
-  <section class="panel" id="activitySection">
+  <section class="panel" id="activitySection" aria-labelledby="pageVisitsHeading">
+    <div class="panel-head"><div><span class="eyebrow">EVENTS</span><h2 id="pageVisitsHeading">Page visits</h2></div></div>
+    <div class="cards daily-users-cards">
+      <div><span>Support page · unique visitors</span><b id="supportVisitors">—</b><small id="supportViews">Loading views…</small></div>
+      <div><span>All public pages · views</span><b id="publicViews">—</b><small id="pagePeriod"></small></div>
+    </div>
+    <p id="pageActivityStatus" role="status"></p>
+    <div class="daily-users-history-scroll" role="region" aria-label="Public pages by views" tabindex="0">
+      <table class="daily-users-table"><thead><tr><th scope="col">Page</th><th scope="col">Visitors</th><th scope="col">Views</th></tr></thead><tbody id="pageActivityRows"></tbody></table>
+    </div>
+  </section>
+
+  <section class="panel">
     <div class="panel-head"><div><span class="eyebrow">PLATFORM ACTIVITY</span><h2>Latest events by platform</h2></div><label>Rows per platform <select id="activityLimit"><option value="25">25</option><option value="50">50</option><option value="100">100</option><option value="200" selected>200</option></select></label></div>
     <p id="activityStatus" role="status">Loading separate activity streams…</p>
     <div class="cols activity-streams">
@@ -349,7 +361,7 @@
     <script src="map-provider.js?v=3"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=44"></script>
+<script src="admin.js?v=45"></script>
 <script src="admin-season.js?v=1"></script>
 </body>
 </html>
