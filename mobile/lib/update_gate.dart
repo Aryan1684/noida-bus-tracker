@@ -17,7 +17,20 @@ class RequiredNoticeContent {
   static RequiredNoticeContent? parse(Object? raw) {
     if(raw is! Map)return null;
     final version=raw['version'],message=raw['message'],features=raw['features'];
-    if(version is! String||!RegExp(r'^\d+\.\d+\.\d+
+    if(version is! String||!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(version))return null;
+    if(message is! String || message.length>500 || features is! List || features.length>8)return null;
+    if(features.any((item)=>item is! String || item.length>180))return null;
+    return RequiredNoticeContent(version:version,message:message,features:List<String>.from(features));
+  }
+
+  static const christmas = RequiredNoticeContent(
+    version:'2.1.16',
+    message:'A new version is required to keep using Noida Bus Tracker. Update now to continue accessing live bus tracking, route information and other services.',
+    features:['Christmas and New Year themes with full-screen effects', 'Improved Nearby Buses and Fleet Map interface', 'Remote seasonal theme controls', 'Permanent signing for smoother future updates'],
+  );
+}
+
+class UpdateChannels {
   final Uri? phonepe,play;
   final RequiredNoticeContent? requiredNotice;
   const UpdateChannels({this.phonepe,this.play,this.requiredNotice});

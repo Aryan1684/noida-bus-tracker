@@ -118,7 +118,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Timer? _sleepTimer, _heartbeatTimer, _openRetry;
  bool _openBusy = false;
  int _retryIndex = 0;
- static const _retrySeconds = [5, 20, 60];
+ static const _openRetrySeconds = [5, 20, 60];
  bool _heartbeatBusy=false;
  String _uuid(){final random=math.Random.secure();final b=List<int>.generate(16,(_)=>random.nextInt(256));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;final h=b.map((v)=>v.toRadixString(16).padLeft(2,'0')).join();return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';}
  Future<void> _heartbeat() async {
@@ -365,9 +365,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  bool get _canReport => mounted && !_wasBackgrounded;
 
  void _scheduleOpenRetry() {
-  if(!_canReport || _retryIndex >= _retrySeconds.length)return;
+  if(!_canReport || _retryIndex >= _openRetrySeconds.length)return;
   _openRetry?.cancel();
-  _openRetry=Timer(Duration(seconds:_retrySeconds[_retryIndex++]), (){
+  _openRetry=Timer(Duration(seconds:_openRetrySeconds[_retryIndex++]), (){
    if(!_canReport)return;
    if(!_analyticsInitialized){
     unawaited(_initAnalytics());
