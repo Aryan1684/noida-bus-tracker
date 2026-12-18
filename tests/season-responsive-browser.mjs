@@ -81,3 +81,18 @@ try{
  }
  console.log("Both seasonal themes checked at six phone/tablet/desktop widths.");
 }finally{await browser.close();}
+
+// Read-only production smoke test on the verification branch.
+for (const [url, expected] of [
+  ["https://noidabus.netlify.app/support.html", "Ask about contributing"],
+  ["https://noidabus.netlify.app/", "Ways to contribute"],
+  ["https://noidabus.netlify.app/app-experience.json", "Ask about contributing"],
+  ["https://noida-bus-tracker.onrender.com/api/app-experience", "Ask about contributing"],
+  ["https://noidabus.netlify.app/downloads/android.json", "2.1.17"]
+]) {
+  try {
+    const response = await fetch(url+"?verify="+Date.now(), {signal:AbortSignal.timeout(14000)});
+    const body=await response.text();
+    console.log("SUPPORT-SMOKE",url,response.status,body.includes(expected)?"updated":"unconfirmed");
+  } catch(e) { console.log("SUPPORT-SMOKE",url,e.name); }
+}
