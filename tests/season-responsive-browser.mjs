@@ -57,6 +57,19 @@ try{
       await frost.click();await page.emulateMedia({reducedMotion:"reduce"});
      }
      assert.equal(await page.locator("#placeSearch").count(),1);
+     if(day==="2026-12-17"){
+      const link=page.locator(".support-link");
+      assert.ok(await link.isVisible());
+      assert.equal(await link.getAttribute("href"),"support.html");
+      await page.goto("http://127.0.0.1:8765/support.html");
+      for(const value of ["20","50","100","200"]){
+       await page.locator('input[name="amount"][value="'+value+'"]').check();
+       const draft=new URL(await page.locator("#ask").getAttribute("href"));
+       assert.equal(draft.protocol,"mailto:");
+       assert.ok(draft.searchParams.get("body").includes("₹"+value+"."));
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Support fits "+width);
+     }
     }
     if(path==="fleet.html"){
      const map=await page.locator(".map-area").boundingBox();

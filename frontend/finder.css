@@ -172,3 +172,15 @@
 .nearby-routes-panel p, .nearby-routes-panel a { font-size: 12px; color: var(--board-muted); margin: 0; }
 .nearby-routes-panel a { color: var(--board-ink); text-decoration: underline; }
 .finder-results .results-actions { flex-wrap: wrap; }
+
+.support-link { display:flex; align-items:center; gap:16px; margin:20px 0; padding:20px clamp(16px,3vw,32px); color:#fff7ed; background:#29233f; border-radius:18px; text-decoration:none; }
+.support-link svg { color:#ffb89d; flex:none; }
+.support-link strong { display:block; font-size:18px; }
+.support-link small { display:block; font-size:14px; margin-top:4px; line-height:1.45; color:#e5ddee; }
+.support-link b { margin-left:auto; padding:12px 18px; color:#29233f; background:#ffdec5; border-radius:24px; font-size:14px; white-space:nowrap; }
+.support-link:hover b { background:#fff7ed; }
+.support-link:focus-visible { outline:3px solid #d86841; outline-offset:4px; }
+@media(max-width:650px) {
+ .support-link { display:grid; grid-template-columns:auto 1fr; gap:12px; }
+ .support-link b { grid-column:2; margin:0; justify-self:start; padding:12px; }
+}

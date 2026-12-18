@@ -9,3 +9,7 @@ class SeasonalConfigTests(unittest.TestCase):
         for bad in ({**e,"color":"url(foo)"},{**e,"start":"2026-12-17T00:00:00"},{**e,"effect":"script"},{**e,"end":e["start"]}):
             with self.assertRaises(ValueError): s.validate_events([bad])
         with self.assertRaises(ValueError): s.validate_events([e,{**e,"id":"another"}])
+
+    def test_support_available_even_without_seasonal_events(self):
+        active = [slot for slot in s.experience([])["slots"] if slot["enabled"]]
+        self.assertEqual([(slot["kind"], slot["path"]) for slot in active], [("support", "support.html")])

@@ -31,10 +31,10 @@
   "slots": [
     {
       "id": "support",
-      "enabled": false,
+      "enabled": true,
       "kind": "support",
       "title": "Support the tracker",
-      "body": "Optional contributions help maintain this independent project.",
+      "body": "Ask about contributing, report a route correction or share the tracker.",
       "path": "support.html"
     },
     {
