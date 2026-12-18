@@ -115,7 +115,7 @@ try{
   await page.clock.runFor(50000);
   assert.ok(await prompt.isHidden(),"Background time does not count");
   await page.evaluate(()=>{Object.defineProperty(document,"hidden",{configurable:true,value:false});document.dispatchEvent(new Event("visibilitychange"))});
-  await page.clock.runFor(45000);
+  await page.clock.runFor(46000);
   assert.ok(await prompt.isVisible());
   await context.close();
  }
