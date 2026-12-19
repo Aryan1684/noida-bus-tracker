@@ -9,6 +9,7 @@
     }
 
     // Update only after reconciling this campaign's receipts in Sygil.
+    // After editing this total, run node scripts/sync-fundraiser.mjs to refresh Android cards.
     const confirmedINR = 0;
     const goalINR = 2500;
     const funded = confirmedINR >= goalINR;
@@ -32,6 +33,12 @@
     const nearby = document.querySelector(".nearby-fundraiser");
     if (nearby && !funded) {
         nearby.querySelector("[data-nearby-total]").textContent = money(confirmedINR) + " / " + goal;
+        const bar = nearby.querySelector("progress");
+        if (bar) {
+            bar.max = goalINR;
+            bar.value = confirmedINR;
+            bar.setAttribute("aria-valuetext", money(confirmedINR) + " confirmed of " + goal);
+        }
         nearby.hidden = false;
     }
     if (!egg) return;
