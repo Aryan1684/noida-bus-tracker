@@ -307,3 +307,12 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 .model-table th:first-child{width:27%}.model-table th:nth-child(2){width:12%}.model-table th:nth-child(3){width:14%}.model-table th:nth-child(4){width:24%}.model-table th:nth-child(5){width:23%}
 .model-version{display:block;white-space:normal;overflow-wrap:anywhere;font-weight:650;font-variant-numeric:tabular-nums;margin-bottom:5px}.model-version small{display:inline;font-weight:400;margin-left:3px}
 .model-table-wrap .model-table{min-width:440px}
+
+.season-switch-row,.season-entry{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 0}
+.season-entry{border-bottom:1px solid #d5e2dd;justify-content:space-between}
+.season-entry span{flex:1 1 165px;min-width:0;overflow-wrap:anywhere;font-weight:650}
+.season-entry small{display:block;color:#526462;font-weight:400}
+#seasonalThemePanel .season-switch-row button,#seasonList button{min-height:44px;background:white;border:1px solid #c5d7d2;color:#26433e;border-radius:12px;padding:9px 14px}
+#seasonalThemePanel button[role=switch][aria-checked=true]{background:#06695e;color:white;border-color:#06695e}
+#seasonalThemePanel #seasonRemove{color:#a22130;border-color:#dfb5bb}
+#seasonalThemePanel button:disabled{opacity:.55;cursor:default}

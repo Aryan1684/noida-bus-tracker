@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=13">
+<link rel="stylesheet" href="admin.css?v=14">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -94,7 +94,13 @@
   </section>
   <section class="panel maintenance-panel" id="seasonalThemePanel">
     <div class="panel-head"><div><span class="eyebrow">WEB &amp; ANDROID · IST</span><h2>Seasonal Theme Manager</h2></div><span id="seasonalState" class="badge">Not loaded</span></div>
-    <p>Schedule events, colours and effects remotely. No APK release or update notification.</p>
+    <p>Turning themes off keeps your schedule. Changes apply to the website and Android after refresh.</p>
+    <div class="season-switch-row">
+      <button type="button" id="seasonDisable" role="switch" aria-label="All seasonal themes" aria-checked="false" disabled>All themes · Off</button>
+      <button type="button" id="seasonRestore" disabled>Restore default themes</button>
+      <button type="button" id="seasonReload">Reload schedule</button>
+    </div>
+    <div id="seasonList" aria-label="Event switches" role="group"></div>
     <label for="seasonalEvent">Scheduled events</label><select id="seasonalEvent"><option value="">New event</option></select>
     <form id="seasonalForm">
       <div class="maintenance-duration"><label>Event ID<input id="seasonId" required maxlength="48" pattern="[a-z0-9\-]+" placeholder="holi-2027"></label><label>Title<input id="seasonTitle" required maxlength="55" placeholder="Holi rides"></label></div>
@@ -103,7 +109,7 @@
       <div class="maintenance-duration"><label>Theme colour<input id="seasonColor" type="color" value="#176c61"></label><label>Accent colour<input id="seasonAccent" type="color" value="#ffe2a1"></label><label>Effect<select id="seasonEffect"><option value="snow">Snowfall</option><option value="confetti">Confetti</option><option value="glow">Glow</option><option value="none">Colours only</option></select></label></div>
       <label>Description<textarea id="seasonDescription" maxlength="180" rows="2"></textarea></label>
       <label>Sleep title<input id="seasonSleepTitle" maxlength="65"></label><label>Sleep message<textarea id="seasonSleepMessage" maxlength="220" rows="2"></textarea></label>
-      <div class="maintenance-actions"><button type="submit" id="seasonSave" disabled>Save event</button><button type="button" class="secondary" id="seasonRemove" disabled>Remove selected</button><button type="button" class="secondary" id="seasonReload">Reload schedule</button><button type="button" class="secondary" id="seasonDisable" disabled>Disable all themes</button></div>
+      <div class="maintenance-actions"><button type="submit" id="seasonSave" disabled>Save event</button><button type="button" class="secondary" id="seasonRemove" disabled>Delete event</button></div>
     </form><p id="seasonStatus" role="status" aria-live="polite"></p>
   </section>
   <div class="toolbar panel">
@@ -362,6 +368,6 @@
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
 <script src="admin.js?v=45"></script>
-<script src="admin-season.js?v=2"></script>
+<script src="admin-season.js?v=3"></script>
 </body>
 </html>

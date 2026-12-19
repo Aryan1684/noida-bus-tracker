@@ -55,3 +55,30 @@ def validate_events(events):
     return result
 def experience(events=None):
     return {"schema":1,"events":validate_events(DEFAULT["events"] if events is None else events),"slots":DEFAULT["slots"]}
+
+
+def schedule(stored):
+    """Decode legacy event arrays without turning a previously disabled site on."""
+    if stored is None or isinstance(stored, list):
+        # The old panel saved [] for "disable all". Recover the built-in
+        # events paused. An explicitly empty new schedule stays empty.
+        stored = {"enabled": stored != [], "events": stored or DEFAULT["events"]}
+    if not isinstance(stored, dict) or type(stored.get("enabled")) is not bool:
+        raise ValueError("Invalid global theme switch")
+    raw = stored.get("events")
+    events = validate_events(raw)
+    for event, source in zip(events, raw):
+        flag = source.get("enabled", True)
+        if type(flag) is not bool:
+            raise ValueError("Invalid event switch")
+        event["enabled"] = flag
+    return {"enabled": stored["enabled"], "events": events}
+
+
+def public_schedule(config):
+    events = [e for e in config["events"] if config["enabled"] and e["enabled"]]
+    return experience(events)
+
+
+def admin_schedule(config):
+    return {**config, "schema": 1, "defaults": validate_events(DEFAULT["events"])}

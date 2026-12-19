@@ -6,8 +6,9 @@ const fixture={available:true,window:"24h",process_started_at:timestamp,coverage
 try{
  for(const width of [360,768,1440]){
   const page=await browser.newPage({viewport:{width,height:900}});
-  let events=[{id:"test-ride",title:"Test ride",effect:"snow",color:"#176C61",accent:"#FFE2A1",
+  let enabled=true, events=[{enabled:true,id:"test-ride",title:"Test ride",effect:"snow",color:"#176C61",accent:"#FFE2A1",
    start:new Date(Date.now()-3600000).toISOString(),end:new Date(Date.now()+3600000).toISOString()}];
+  const defaults=[{...events[0],id:"default-ride",title:"Default ride"}];
   const writes=[];
   await page.addInitScript(()=>sessionStorage.setItem("noidaBusAdminToken","test-fixture"));
   await page.route("**/*",async route=>{
@@ -19,10 +20,10 @@ try{
     if(url.pathname==="/api/admin/seasonal-theme"){
      if(route.request().headers()["x-admin-token"]!=="test-fixture")return route.fulfill({status:401,headers});
      if(route.request().method()==="POST"){
-      events=route.request().postDataJSON().events;
+      ({enabled,events}=route.request().postDataJSON());
       writes.push(events);
      }
-     return route.fulfill({json:{schema:1,events},headers});
+     return route.fulfill({json:{schema:1,enabled,events,defaults},headers});
     }
     const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",page_activity:[{name:"Support",path:"/support.html",views:8,visitors:3},{name:"Reports & Feedback",path:"/reports.html",views:2,visitors:1}],recent_events_by_platform:{web:[{event:"page_view",path:"/support.html",page_name:"Support"}]},period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:url.pathname==="/api/admin/mobile-analytics"?{period_label:"Last 24 hours",models:[{name:"realme GT 6T",codes:["RMX3853"],count:3,active_users:1,versions:[{version:"2.1.16",count:2},{version:"2.1.15",count:1}],last_active_at:"2026-12-08T04:00:00Z"}]}:{};
     return route.fulfill({json:data,headers});
@@ -67,17 +68,39 @@ try{
   await page.click("#seasonReload");
   await page.getByText("Schedule loaded.",{exact:true}).waitFor({timeout:5000});
   assert.equal(await page.inputValue("#seasonTitle"),"Updated ride");
-  page.once("dialog",dialog=>dialog.dismiss());
-  await page.click("#seasonDisable");
-  assert.equal(writes.length,1);
-  page.once("dialog",dialog=>dialog.accept());
-  await page.click("#seasonDisable");
-  await page.getByText("Themes disabled. The schedule is empty.",{exact:true}).waitFor({timeout:5000});
-  assert.deepEqual(writes[1],[]);
-  assert.equal(await page.isDisabled("#seasonDisable"),true);
+  async function saveChange(selector) {
+   const count=writes.length;
+   await page.click(selector);
+   await page.waitForFunction(()=>document.getElementById("seasonStatus").textContent.startsWith("Saved."));
+   assert.equal(writes.length,count+1);
+  }
+  await saveChange("#seasonDisable");
+  assert.equal(enabled,false);
+  assert.equal(events.length,1);
   await page.click("#seasonReload");
   await page.getByText("Schedule loaded.",{exact:true}).waitFor({timeout:5000});
   assert.equal(await page.textContent("#seasonalState"),"Disabled");
+  assert.equal(await page.inputValue("#seasonTitle"),"Updated ride");
+  await saveChange("#seasonList button");
+  assert.equal(events[0].enabled,false);
+  await saveChange("#seasonDisable");
+  assert.equal(enabled,true);
+  assert.equal(events[0].enabled,false);
+  await saveChange("#seasonList button");
+  assert.equal(events[0].enabled,true);
+  page.once("dialog",dialog=>dialog.accept());
+  await saveChange("#seasonRestore");
+  assert.equal(events.length,2);
+  assert.equal(events[0].title,"Updated ride");
+  assert.equal(events[1].enabled,false);
+  assert.equal(await page.isDisabled("#seasonRestore"),true);
+  page.once("dialog",dialog=>dialog.dismiss());
+  await page.click("#seasonRemove");
+  assert.equal(events.length,2);
+  page.once("dialog",dialog=>dialog.accept());
+  await saveChange("#seasonRemove");
+  assert.equal(events.length,1);
+  assert.equal(events[0].title,"Updated ride");
   await page.close();
  }
  const support=await browser.newPage();

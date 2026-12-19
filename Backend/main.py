@@ -852,7 +852,7 @@ def _read_season_experience(force=False):
                 with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
                     cursor.execute("SELECT seasonal_events FROM maintenance_settings WHERE id=1")
                     row = cursor.fetchone()
-                result = seasonal_config.experience(json.loads(row[0]) if row and row[0] is not None else None)
+                result = seasonal_config.schedule(json.loads(row[0]) if row and row[0] is not None else None)
             finally:
                 connection.close()
             _season_cache, _season_cache_at = result, time.monotonic()
@@ -865,15 +865,16 @@ def _read_season_experience(force=False):
 @app.get("/api/app-experience")
 def public_app_experience(response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return _read_season_experience()
+    return seasonal_config.public_schedule(_read_season_experience())
 
 @app.get("/api/admin/seasonal-theme")
 def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
-    return _read_season_experience(force=True)
+    return seasonal_config.admin_schedule(_read_season_experience(force=True))
 
 class SeasonalEventsUpdate(BaseModel):
+    enabled: bool = Field(strict=True)
     events: list[dict] = Field(max_length=30)
 
 @app.post("/api/admin/seasonal-theme")
@@ -882,10 +883,9 @@ def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     try:
-        events = seasonal_config.validate_events(payload.events)
+        result = seasonal_config.schedule({"enabled": payload.enabled, "events": payload.events})
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e)) from e
-    result = seasonal_config.experience(events)
     with _season_lock:
         init_analytics_db()
         connection = analytics_connect()
@@ -893,12 +893,12 @@ def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None
             _ensure_maintenance_schema_once(connection)
             marker = "%s" if ANALYTICS_DATABASE_URL else "?"
             with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-                cursor.execute(f"UPDATE maintenance_settings SET seasonal_events={marker} WHERE id=1", (json.dumps(events,ensure_ascii=False),))
+                cursor.execute(f"UPDATE maintenance_settings SET seasonal_events={marker} WHERE id=1", (json.dumps(result,ensure_ascii=False),))
             connection.commit()
         finally:
             connection.close()
         _season_cache, _season_cache_at = result, time.monotonic()
-    return result
+    return seasonal_config.admin_schedule(result)
 
 @app.get("/api/livez")
 async def api_livez():
