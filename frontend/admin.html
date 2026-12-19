@@ -97,7 +97,7 @@
     <p>Schedule events, colours and effects remotely. No APK release or update notification.</p>
     <label for="seasonalEvent">Scheduled events</label><select id="seasonalEvent"><option value="">New event</option></select>
     <form id="seasonalForm">
-      <div class="maintenance-duration"><label>Event ID<input id="seasonId" required maxlength="48" pattern="[a-z0-9-]+" placeholder="holi-2027"></label><label>Title<input id="seasonTitle" required maxlength="55" placeholder="Holi rides"></label></div>
+      <div class="maintenance-duration"><label>Event ID<input id="seasonId" required maxlength="48" pattern="[a-z0-9\-]+" placeholder="holi-2027"></label><label>Title<input id="seasonTitle" required maxlength="55" placeholder="Holi rides"></label></div>
       <label>Greeting<input id="seasonGreeting" maxlength="80"></label>
       <div class="maintenance-duration"><label>Start (IST)<input id="seasonStart" type="datetime-local" required></label><label>End (IST)<input id="seasonEnd" type="datetime-local" required></label></div>
       <div class="maintenance-duration"><label>Theme colour<input id="seasonColor" type="color" value="#176c61"></label><label>Accent colour<input id="seasonAccent" type="color" value="#ffe2a1"></label><label>Effect<select id="seasonEffect"><option value="snow">Snowfall</option><option value="confetti">Confetti</option><option value="glow">Glow</option><option value="none">Colours only</option></select></label></div>
@@ -362,6 +362,6 @@
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
 <script src="admin.js?v=45"></script>
-<script src="admin-season.js?v=1"></script>
+<script src="admin-season.js?v=2"></script>
 </body>
 </html>
