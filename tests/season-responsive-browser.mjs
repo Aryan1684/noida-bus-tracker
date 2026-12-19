@@ -13,6 +13,12 @@ try{
     await page.clock.setFixedTime(new Date(now));
     await page.route("**/*",async route=>{
       const u=new URL(route.request().url());
+      if(u.pathname==="/app-experience.json"){
+       const event=theme==="christmas-2026"
+        ?{id:"christmas-2026",start:"2026-12-17T00:00:00+05:30",end:"2026-12-27T00:00:00+05:30",title:"Christmas ride",greeting:"Merry Christmas, Noida!",description:"A little winter magic on every electric ride.",color:"#176C61",accent:"#FFE2A1",effect:"snow",sleep_title:"Santa’s last stop",sleep_message:"The Fleet Map is taking a festive nap."}
+        :{id:"new-year-2027",start:"2026-12-31T00:00:00+05:30",end:"2027-01-02T00:00:00+05:30",title:"Next stop: 2027",greeting:"Happy New Year, Noida!",description:"New journeys, same electric dreams.",color:"#51417D",accent:"#F7D795",effect:"confetti",sleep_title:"Midnight express is resting",sleep_message:"Nearby buses remain available."};
+       return route.fulfill({json:{schema:1,events:[event],slots:[]},headers:{"cache-control":"no-store"}});
+      }
       if(u.hostname==="127.0.0.1"&&!u.pathname.includes("/api/"))return route.continue();
       if(u.pathname.includes("/api/")){
         const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS"};
@@ -108,6 +114,27 @@ try{
     await page.close();
    }await context.close();
   }
+ }
+ // A failed remote schedule fetch must not reactivate hard-coded seasonal dates.
+ {
+  const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block",reducedMotion:"reduce"});
+  const page=await context.newPage();
+  await page.clock.setFixedTime(new Date("2026-12-25T12:00:00+05:30"));
+  await page.route("**/*",async route=>{
+   const u=new URL(route.request().url());
+   if(u.pathname==="/app-experience.json")return route.abort();
+   if(u.hostname==="127.0.0.1"&&!u.pathname.includes("/api/"))return route.continue();
+   if(u.pathname.includes("/api/")){
+    const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS"};
+    if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+    return route.fulfill({json:u.pathname.endsWith("/web-status")?{enabled:false,kind:null,server_time:Date.parse("2026-12-25T12:00:00+05:30")}:u.pathname.includes("/buses")?{buses:[]}:{},headers});
+   }
+   return route.abort();
+  });
+  await page.goto("http://127.0.0.1:8765/index.html",{waitUntil:"domcontentloaded"});
+  assert.equal(await page.locator(".christmas-greeting,.christmas-snow").count(),0,"Unavailable remote schedule must leave seasonal themes disabled");
+  assert.equal(await page.evaluate(()=>document.documentElement.classList.contains("season-2026")),false);
+  await context.close();
  }
  // Exercise the support flow with a deterministic clock and the real script/styles.
  for (const width of [320, 390, 1280]) {
