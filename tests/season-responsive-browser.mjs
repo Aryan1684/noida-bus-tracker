@@ -106,7 +106,7 @@ try{
   const context=await browser.newContext({viewport:{width,height:740},serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage();
   await page.clock.install({time:new Date("2026-12-18T10:00:00+05:30")});
-  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=3"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog>
+  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html; charset=utf-8",body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=3"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog>
     <div id="warningModal" class="hidden" hidden aria-modal="true" role="dialog">
       <button id="warningAcceptBtn"><span>Continue to tracker</span></button>
       <button id="warningCloseBtn">Close welcome</button>
