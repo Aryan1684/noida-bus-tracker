@@ -9,6 +9,7 @@
     }
 
     // Update only after reconciling this campaign's receipts in Sygil.
+    // After editing this total, run node scripts/sync-fundraiser.mjs to refresh Android cards.
     const confirmedINR = 0;
     const goalINR = 2500;
     const funded = confirmedINR >= goalINR;
@@ -28,6 +29,17 @@
         if (title) title.textContent = "Thank you for funding our Google Play registration!";
         if (message) message.textContent = "The community reached our goal.";
         document.querySelector("[data-play-ask]")?.remove();
+    }
+    const nearby = document.querySelector(".nearby-fundraiser");
+    if (nearby && !funded) {
+        nearby.querySelector("[data-nearby-total]").textContent = money(confirmedINR) + " / " + goal;
+        const bar = nearby.querySelector("progress");
+        if (bar) {
+            bar.max = goalINR;
+            bar.value = confirmedINR;
+            bar.setAttribute("aria-valuetext", money(confirmedINR) + " confirmed of " + goal);
+        }
+        nearby.hidden = false;
     }
     if (!egg) return;
     egg.hidden = false;
@@ -50,6 +62,7 @@
     let manual = false;
 
     const card = document.createElement("aside");
+    card.setAttribute("aria-live", "polite");
     card.id = "support-prompt";
     card.className = "support-prompt";
     card.hidden = true;
@@ -80,7 +93,7 @@
         card.querySelector("h2").textContent = fromEgg ? "You found a little heart!" : "Help us reach Google Play";
         card.querySelector(".support-prompt-copy").textContent = fromEgg
             ? "Help bring our free bus tracker to Google Play."
-            : `${money(confirmedINR)} of ${goal} confirmed for developer registration. Tracking stays free.`;
+            : `${money(confirmedINR)} of ${goal} confirmed. Tracking stays free.`;
         if (funded) {
             card.querySelector("h2").textContent = "We reached our goal!";
             card.querySelector(".support-prompt-copy").textContent = "Thank you for helping fund Google Play registration.";
@@ -98,13 +111,28 @@
             !node.hidden && node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
     }
 
+    // Use the same card and daily limit whether the rider sees the welcome screen or skips it.
+    function eligible() {
+        const seen = read("localStorage", seenKey);
+        return !funded && !shown && !(seen > 0 && Date.now() - seen < COOLDOWN);
+    }
+
+    // The welcome buttons hide their dialog before the click bubbles to the document.
+    // Leave the feedback path alone so the prompt never covers the feedback form.
+    const welcome = document.getElementById("warningModal");
+    if (welcome) document.addEventListener("click", event => {
+        if (!event.target.closest?.("#warningAcceptBtn, #warningCloseBtn") ||
+            !welcome.classList.contains("hidden") || document.hidden || !eligible() || modalVisible()) return;
+        show(false);
+    });
+
     function tick() {
         const now = performance.now();
         const visible = !document.hidden;
         if (wasVisible && visible) elapsed = Math.min(DELAY, elapsed + Math.max(0, now - last));
         wasVisible = visible;
         last = now;
-        if (funded || shown || (read("localStorage", seenKey) > 0 && Date.now() - read("localStorage", seenKey) < COOLDOWN)) return;
+        if (!eligible()) return;
         write("sessionStorage", elapsedKey, elapsed);
         if (!visible || elapsed < DELAY || modalVisible() ||
             document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;

@@ -50,8 +50,8 @@
 <link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=6">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=9" defer></script>
-<link rel="stylesheet" href="support-prompt.css?v=2">
-<script src="support.js?v=3" defer></script>
+<link rel="stylesheet" href="support-prompt.css?v=4">
+<script src="support.js?v=5" defer></script>
     <style>
         .android-options {
             display: flex;
@@ -156,6 +156,8 @@
             #busMap .area-opt-in { padding: 0; border: 0; background: none; gap: 0 8px; }
             #busMap .area-opt-in label { padding: 0; line-height: 1.3; gap: 7px; }
             #busMap .area-opt-in a { min-height: 26px; }
+            /* Reset the old tracker-shell named area in reduced-motion mode. */
+            #busMap #nearby-map { grid-area: auto; }
             #busMap .finder-content .map-panel-head { padding: 6px 10px; }
             #busMap .map-panel-head h2 { font-size: 17px; }
         }
@@ -343,6 +345,12 @@
                         </div>
                     </div>
 
+                    <a href="support.html" class="nearby-fundraiser" hidden>
+                        <span>Google Play fundraiser</span>
+                        <strong data-nearby-total></strong>
+                        <span aria-hidden="true">→</span>
+                        <progress aria-label="Google Play registration progress"></progress>
+                    </a>
                     <div id="loadingState" class="state hidden">
                         <div class="loader" aria-hidden="true">
                             <div class="busWrapper">

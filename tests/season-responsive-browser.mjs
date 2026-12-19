@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { execFileSync } from "node:child_process";
+execFileSync(process.execPath, ["scripts/sync-fundraiser.mjs","--check"], {stdio:"inherit"});
 const browser=await chromium.launch({headless:true});
 try{
  for(const [theme,day] of [["christmas-2026","2026-12-17"],["christmas-2026","2026-12-25"],["newyear-2027","2027-01-01"]]){
@@ -76,6 +78,18 @@ try{
       const meter=page.locator("[data-play-meter] progress");
       const amount=await meter.evaluate(el=>el.value);
       assert.equal(await meter.evaluate(el=>el.max),2500);
+      const nearby=page.locator("#nearby-results .nearby-fundraiser");
+      assert.equal(await nearby.isVisible(),amount<2500);
+      if(amount<2500){
+       assert.equal(await nearby.getAttribute("href"),"support.html");
+       const bar=nearby.locator("progress");
+       assert.deepEqual(await bar.evaluate(el=>[el.value,el.max]),[amount,2500]);
+       const card=await nearby.boundingBox(),track=await bar.boundingBox();
+       assert.ok(track&&track.width>120&&track.height>=4&&track.x>=card.x&&track.x+track.width<=card.x+card.width+1,"Nearby meter fits "+width);
+       assert.ok(card.height>=44&&card.height<=66,"Compact tap target "+width);
+       assert.ok(await nearby.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"No horizontal scrolling "+width);
+       assert.ok((await nearby.innerText()).includes("₹"+amount.toLocaleString("en-IN")+" / ₹2,500"));
+      }
       await page.goto("http://127.0.0.1:8765/support.html");
       assert.equal(await meter.evaluate(el=>el.value),amount);
       if(amount<2500){
@@ -100,7 +114,17 @@ try{
   const context=await browser.newContext({viewport:{width,height:740},serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage();
   await page.clock.install({time:new Date("2026-12-18T10:00:00+05:30")});
-  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=2"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog><script src="/support.js?v=3" defer></script>`}));
+  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html; charset=utf-8",body:`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=4"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog>
+    <a class="nearby-fundraiser" hidden><span data-nearby-total></span><progress></progress></a>
+    <div id="warningModal" class="hidden" hidden aria-modal="true" role="dialog">
+      <button id="warningAcceptBtn"><span>Continue to tracker</span></button>
+      <button id="warningCloseBtn">Close welcome</button>
+      <button id="warningFeedbackBtn">Feedback</button>
+    </div>
+    <script>
+      const notice=document.getElementById("warningModal");
+      notice.addEventListener("click",()=>{notice.hidden=true;notice.classList.add("hidden")});
+    </script><script src="/support.js?v=5" defer></script>`}));
   // Simulate receipts in this isolated browser only. Never change the public total.
   let receipts=100;
   await page.route("**/support.js*",async route=>{
@@ -111,6 +135,7 @@ try{
   await page.goto("http://127.0.0.1:8765/support-test.html");
   const prompt=page.locator("#support-prompt"), egg=page.locator(".support-egg");
   assert.ok(await prompt.isHidden());
+  assert.deepEqual(await page.locator(".nearby-fundraiser progress").evaluate(el=>[el.value,el.max]),[100,2500]);
   await page.clock.runFor(44000);
   assert.ok(await prompt.isHidden(),"Never prompt before 45 seconds");
   await page.evaluate(()=>document.querySelector("#warning").showModal());
@@ -144,10 +169,34 @@ try{
   await page.clock.runFor(46000);
   assert.ok(await prompt.isVisible());
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  async function welcomeClick(selector){
+   await page.locator("#warningModal").evaluate(el=>{el.hidden=false;el.classList.remove("hidden")});
+   await page.locator(selector).click();
+  }
+  await page.reload();
+  await welcomeClick("#warningFeedbackBtn");
+  assert.ok(await prompt.isHidden(),"Feedback path is not interrupted");
+  await welcomeClick("#warningAcceptBtn span");
+  assert.ok(await prompt.isVisible(),"Show immediately after welcome");
+  await prompt.getByRole("button").click();
+  await page.clock.runFor(47000);
+  assert.ok(await prompt.isHidden(),"No second reminder after 45 seconds");
+  await page.reload();
+  await welcomeClick("#warningCloseBtn");
+  assert.ok(await prompt.isHidden(),"Welcome respects cooldown");
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  await page.reload();
+  await welcomeClick("#warningCloseBtn");
+  assert.ok(await prompt.isVisible());
+  await page.keyboard.press("Escape");
+  assert.ok(await prompt.isHidden());
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
   receipts=2500;
   await page.reload();
+  await welcomeClick("#warningAcceptBtn");
   await page.clock.runFor(46000);
   assert.ok(await prompt.isHidden(),"Fully funded campaign stops automatic prompts");
+  assert.ok(await page.locator(".nearby-fundraiser").isHidden(),"Stop soliciting in Nearby Buses");
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:8765\/)/,route=>route.abort());
   await page.goto("http://127.0.0.1:8765/support.html");
   assert.equal(await page.locator("[data-play-meter] progress").evaluate(el=>el.value),2500);
