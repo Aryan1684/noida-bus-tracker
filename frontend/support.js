@@ -2,13 +2,34 @@
     "use strict";
 
     const egg = document.querySelector(".support-egg");
-    if (!egg) return;
     // Native Fleet Map uses bundled assets; the remote support card remains the native entry point.
     if (location.protocol === "file:" || new URLSearchParams(location.search).has("appAnalytics")) {
-        egg.hidden = true;
+        if (egg) egg.hidden = true;
         return;
     }
 
+    // Update only after reconciling this campaign's receipts in Sygil.
+    const confirmedINR = 0;
+    const goalINR = 2500;
+    const funded = confirmedINR >= goalINR;
+    const money = value => "₹" + value.toLocaleString("en-IN");
+    const goal = money(goalINR);
+
+    document.querySelectorAll("[data-play-meter]").forEach(meter => {
+        meter.innerHTML = `
+            <span class="play-totals"><span><bdi>${money(confirmedINR)}</bdi> confirmed</span>
+                <span>${funded ? "Goal reached" : "Goal"} · ${goal}</span></span>
+            <progress aria-label="Google Play fundraiser" max="${goalINR}" value="${Math.min(confirmedINR, goalINR)}"></progress>
+            <span class="play-caption">Updated manually after payment confirmation</span>`;
+    });
+    if (funded) {
+        const title = document.querySelector("[data-play-title]");
+        const message = document.querySelector("[data-play-message]");
+        if (title) title.textContent = "Thank you for funding our Google Play registration!";
+        if (message) message.textContent = "The community reached our goal.";
+        document.querySelector("[data-play-ask]")?.remove();
+    }
+    if (!egg) return;
     egg.hidden = false;
 
     const DELAY = 45000;
@@ -36,7 +57,7 @@
     card.innerHTML = '<button type="button" class="support-dismiss" aria-label="Dismiss contribution reminder">×</button>' +
         '<div class="support-prompt-content"><span class="support-card-icon" aria-hidden="true">♥</span>' +
         '<div><h2 id="support-prompt-title"></h2><p class="support-prompt-copy"></p></div></div>' +
-        '<a class="support-prompt-action" href="support.html" target="_blank" rel="noopener noreferrer">Support the tracker <span aria-hidden="true">↗</span></a>';
+        '<a class="support-prompt-action" href="support.html" target="_blank" rel="noopener noreferrer">View fundraiser <span aria-hidden="true">↗</span></a>';
     document.body.appendChild(card);
     egg.setAttribute("aria-controls", card.id);
     egg.setAttribute("aria-expanded", "false");
@@ -56,10 +77,14 @@
 
     function show(fromEgg) {
         manual = fromEgg;
-        card.querySelector("h2").textContent = fromEgg ? "You found a little heart!" : "Enjoying Noida Bus Tracker?";
+        card.querySelector("h2").textContent = fromEgg ? "You found a little heart!" : "Help us reach Google Play";
         card.querySelector(".support-prompt-copy").textContent = fromEgg
-            ? "Thanks for exploring. Help keep live buses on the map with an optional contribution."
-            : "Help cover server and map costs. Even a small contribution helps keep tracking free.";
+            ? "Help bring our free bus tracker to Google Play."
+            : `${money(confirmedINR)} of ${goal} confirmed for developer registration. Tracking stays free.`;
+        if (funded) {
+            card.querySelector("h2").textContent = "We reached our goal!";
+            card.querySelector(".support-prompt-copy").textContent = "Thank you for helping fund Google Play registration.";
+        }
         remember();
         card.hidden = false;
         egg.setAttribute("aria-expanded", "true");
@@ -79,7 +104,7 @@
         if (wasVisible && visible) elapsed = Math.min(DELAY, elapsed + Math.max(0, now - last));
         wasVisible = visible;
         last = now;
-        if (shown || (read("localStorage", seenKey) > 0 && Date.now() - read("localStorage", seenKey) < COOLDOWN)) return;
+        if (funded || shown || (read("localStorage", seenKey) > 0 && Date.now() - read("localStorage", seenKey) < COOLDOWN)) return;
         write("sessionStorage", elapsedKey, elapsed);
         if (!visible || elapsed < DELAY || modalVisible() ||
             document.activeElement?.matches("input, textarea, select, [contenteditable=true]")) return;
