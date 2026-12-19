@@ -76,6 +76,12 @@ try{
       const meter=page.locator("[data-play-meter] progress");
       const amount=await meter.evaluate(el=>el.value);
       assert.equal(await meter.evaluate(el=>el.max),2500);
+      const nearby=page.locator("#nearby-results .nearby-fundraiser");
+      assert.equal(await nearby.isVisible(),amount<2500);
+      if(amount<2500){
+       assert.equal(await nearby.getAttribute("href"),"support.html");
+       assert.ok((await nearby.innerText()).includes("₹"+amount.toLocaleString("en-IN")+" / ₹2,500"));
+      }
       await page.goto("http://127.0.0.1:8765/support.html");
       assert.equal(await meter.evaluate(el=>el.value),amount);
       if(amount<2500){
@@ -100,7 +106,16 @@ try{
   const context=await browser.newContext({viewport:{width,height:740},serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage();
   await page.clock.install({time:new Date("2026-12-18T10:00:00+05:30")});
-  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=2"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog><script src="/support.js?v=3" defer></script>`}));
+  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=3"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog>
+    <div id="warningModal" class="hidden" hidden aria-modal="true" role="dialog">
+      <button id="warningAcceptBtn"><span>Continue to tracker</span></button>
+      <button id="warningCloseBtn">Close welcome</button>
+      <button id="warningFeedbackBtn">Feedback</button>
+    </div>
+    <script>
+      const notice=document.getElementById("warningModal");
+      notice.addEventListener("click",()=>{notice.hidden=true;notice.classList.add("hidden")});
+    </script><script src="/support.js?v=4" defer></script>`}));
   // Simulate receipts in this isolated browser only. Never change the public total.
   let receipts=100;
   await page.route("**/support.js*",async route=>{
@@ -144,8 +159,31 @@ try{
   await page.clock.runFor(46000);
   assert.ok(await prompt.isVisible());
   await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  async function welcomeClick(selector){
+   await page.locator("#warningModal").evaluate(el=>{el.hidden=false;el.classList.remove("hidden")});
+   await page.locator(selector).click();
+  }
+  await page.reload();
+  await welcomeClick("#warningFeedbackBtn");
+  assert.ok(await prompt.isHidden(),"Feedback path is not interrupted");
+  await welcomeClick("#warningAcceptBtn span");
+  assert.ok(await prompt.isVisible(),"Show immediately after welcome");
+  await prompt.getByRole("button").click();
+  await page.clock.runFor(47000);
+  assert.ok(await prompt.isHidden(),"No second reminder after 45 seconds");
+  await page.reload();
+  await welcomeClick("#warningCloseBtn");
+  assert.ok(await prompt.isHidden(),"Welcome respects cooldown");
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  await page.reload();
+  await welcomeClick("#warningCloseBtn");
+  assert.ok(await prompt.isVisible());
+  await page.keyboard.press("Escape");
+  assert.ok(await prompt.isHidden());
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
   receipts=2500;
   await page.reload();
+  await welcomeClick("#warningAcceptBtn");
   await page.clock.runFor(46000);
   assert.ok(await prompt.isHidden(),"Fully funded campaign stops automatic prompts");
   await page.route(/^https?:\/\/(?!127\.0\.0\.1:8765\/)/,route=>route.abort());
