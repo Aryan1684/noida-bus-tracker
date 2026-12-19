@@ -118,10 +118,22 @@
             }
             #busMap .finder-fleet-link { padding-inline: 12px; justify-content: center; }
             .season-2026 #busMap .finder-mast { grid-template-columns: minmax(0, 1fr) 35%; }
-            .season-2026 #busMap .finder-mast > div:first-child,
-            .season-2026 #busMap .finder-mast .season-inline { display: contents; }
+            .season-2026 #busMap .finder-mast > div:first-child { display: contents; }
+            /* Keep the countdown and effects button in one measurable group.
+               Leave the lower left cell free for the Fleet Map link. */
+            .season-2026 #busMap .finder-mast .season-inline {
+                display: grid;
+                grid-area: 2 / 1 / 4 / 3;
+                grid-template-columns: minmax(0, 1fr) 35%;
+                grid-template-rows: auto 44px;
+                grid-template-columns: subgrid;
+                grid-template-rows: subgrid;
+                gap: 4px 8px;
+                margin: 0;
+                align-self: stretch;
+            }
             .season-2026 #busMap #finder-title { grid-area: 1 / 1; z-index: 2; }
-            .season-2026 #busMap .season-countdown { grid-area: 2 / 1; z-index: 2; padding: 0; }
+            .season-2026 #busMap .season-countdown { grid-area: 1 / 1; z-index: 2; padding: 0; }
             .season-2026 #busMap .christmas-bus-art {
                 position: static;
                 grid-area: 1 / 2 / 3 / 3;
@@ -130,9 +142,9 @@
                 object-fit: contain;
                 opacity: 1;
             }
-            .season-2026 #busMap .finder-fleet-link { grid-area: 3 / 1; width: 100%; }
+            .season-2026 #busMap .finder-fleet-link { grid-area: 3 / 1; width: 100%; z-index: 3; }
             .season-2026 #busMap .season-inline .christmas-toggle {
-                grid-area: 3 / 2;
+                grid-area: 2 / 2;
                 justify-self: stretch;
                 padding: 4px;
                 min-height: 44px;

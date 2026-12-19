@@ -35,6 +35,18 @@ try{
     if(path==="index.html"){
      const art=await page.locator(".christmas-bus-art").boundingBox(),mast=await page.locator(".finder-mast").boundingBox();
      assert.ok(art&&mast&&art.x>=mast.x-1&&art.x+art.width<=mast.x+mast.width+1,"Hero art fits "+width);
+     if(width<=430){
+      const fleet=page.locator(".finder-fleet-link"), effects=page.locator(".christmas-toggle");
+      const f=await fleet.boundingBox(), e=await effects.boundingBox();
+      assert.ok(mast.height<=175,"Compact mobile header "+width+" actual "+mast.height);
+      assert.ok(f&&e&&f.x+f.width<=e.x+1&&f.height>=44&&e.height>=44,"Separate tap targets "+width);
+      for(const button of [fleet,effects]){
+       assert.ok(await button.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),"Header controls unobstructed "+width);
+      }
+      const map=await page.locator("#nearby-map").boundingBox();
+      console.log(theme, width, "mast height",mast.height,"map top",map.y);
+      assert.ok(map.y<height,"Area map panel starts on first screen "+width);
+     }
      if(theme==="christmas-2026"){const countdown=page.locator(".season-countdown");assert.ok(await countdown.isVisible());assert.equal(await countdown.textContent(),day==="2026-12-17"?"8 days to Christmas":"Merry Christmas!");
       const title=page.locator("#finder-title"),a=await title.locator(".season-title-line").boundingBox(),b=await title.locator(".season-title-accent").boundingBox();
       assert.ok(a&&b&&a.y+a.height<=b.y+1,"Headline lines must not overlap "+width);
@@ -61,10 +73,16 @@ try{
       const link=page.locator(".support-link");
       assert.ok(await link.isVisible());
       assert.equal(await link.getAttribute("href"),"support.html");
+      const meter=page.locator("[data-play-meter] progress");
+      const amount=await meter.evaluate(el=>el.value);
+      assert.equal(await meter.evaluate(el=>el.max),2500);
       await page.goto("http://127.0.0.1:8765/support.html");
+      assert.equal(await meter.evaluate(el=>el.value),amount);
+      if(amount<2500){
       assert.equal(await page.locator("#contribute").getAttribute("href"),"https://www.sygil.app/noidabus");
       assert.equal(await page.locator("#contribute").getAttribute("target"),"_blank");
       assert.ok(await page.locator(".support-qr img").evaluate(img=>img.complete&&img.naturalWidth>0));
+      }else assert.equal(await page.locator("#contribute").count(),0);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Support fits "+width);
      }
     }
@@ -82,7 +100,14 @@ try{
   const context=await browser.newContext({viewport:{width,height:740},serviceWorkers:"block",reducedMotion:"reduce"});
   const page=await context.newPage();
   await page.clock.install({time:new Date("2026-12-18T10:00:00+05:30")});
-  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=1"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog><script src="/support.js?v=2" defer></script>`}));
+  await page.route("**/support-test.html*", route=>route.fulfill({contentType:"text/html",body:`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/support-prompt.css?v=2"><button class="support-egg">✦</button><input id="search"><dialog id="warning">Notice</dialog><script src="/support.js?v=3" defer></script>`}));
+  // Simulate receipts in this isolated browser only. Never change the public total.
+  let receipts=100;
+  await page.route("**/support.js*",async route=>{
+   const response=await route.fetch();
+   const body=(await response.text()).replace(/const confirmedINR = \d+;/,"const confirmedINR = "+receipts+";");
+   await route.fulfill({response,body});
+  });
   await page.goto("http://127.0.0.1:8765/support-test.html");
   const prompt=page.locator("#support-prompt"), egg=page.locator(".support-egg");
   assert.ok(await prompt.isHidden());
@@ -94,6 +119,7 @@ try{
   await page.evaluate(()=>document.querySelector("#warning").close());
   await page.clock.runFor(1000);
   assert.ok(await prompt.isVisible(),"Show once eligible after 45s");
+  assert.match(await prompt.innerText(),/₹100 of ₹2,500/);
   const box=await prompt.boundingBox();
   assert.ok(box&&box.x>=0&&box.x+box.width<=width,"Prompt fits viewport");
   assert.equal(await prompt.locator("a").getAttribute("href"),"support.html");
@@ -117,6 +143,15 @@ try{
   await page.evaluate(()=>{Object.defineProperty(document,"hidden",{configurable:true,value:false});document.dispatchEvent(new Event("visibilitychange"))});
   await page.clock.runFor(46000);
   assert.ok(await prompt.isVisible());
+  await page.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
+  receipts=2500;
+  await page.reload();
+  await page.clock.runFor(46000);
+  assert.ok(await prompt.isHidden(),"Fully funded campaign stops automatic prompts");
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1:8765\/)/,route=>route.abort());
+  await page.goto("http://127.0.0.1:8765/support.html");
+  assert.equal(await page.locator("[data-play-meter] progress").evaluate(el=>el.value),2500);
+  assert.equal(await page.locator("#contribute, .support-qr").count(),0);
   await context.close();
  }
  console.log("Contribution prompt, cooldown, map surprise, foreground timing and payment link checked.");
