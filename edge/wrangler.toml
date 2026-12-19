@@ -1,0 +1,3 @@
+name = "noida-public-fleet"
+main = "fleet.mjs"
+compatibility_date = "2026-01-01"
