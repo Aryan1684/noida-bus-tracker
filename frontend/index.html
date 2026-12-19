@@ -26,7 +26,7 @@
     }
     </script>
     <link rel="preload" href="assets/noida-bus-tracker-mark.svg" as="image" type="image/svg+xml">
-    <script src="api-config.js?v=1" defer></script>
+    <script src="api-config.js?v=2" defer></script>
     <script src="map-provider.js?v=3" defer></script>
     <script src="site-status.js?v=4" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -263,6 +263,11 @@
                     </div>
                 </div>
 
+                <div id="routeFallback" hidden role="status" style="padding:6px 12px;font-size:12px;line-height:1.5;background:var(--board-soft);color:var(--board-ink)">
+                    Live GPS unavailable · Mapped routes are approximate.
+                    <a style="color:inherit" href="fleet.html?tab=routes">Routes and stops</a> ·
+                    <a style="color:inherit" href="https://margdarshi.upsrtcvlt.com/views/traveller_information_view1.html" target="_blank" rel="noopener noreferrer">Check UPSRTC timings ↗</a>
+                </div>
                 <section id="nearbyRoutesPanel" class="nearby-routes-panel" hidden aria-label="Route display">
                     <label for="nearbyRouteSelect">Show routes on area map</label>
                     <select id="nearbyRouteSelect" disabled><option value="auto">Selected bus (automatic)</option></select>
@@ -323,6 +328,7 @@
                         </div>
                     </div>
                 </div>
+                    <div style="padding:4px 12px 0;color:var(--board-muted);font-size:11px">Data: <a href="data-sources.html" style="color:inherit">MARGDARSHI</a> · Not an official government app</div>
                     <div class="finder-map-status">
                         <span id="lastRefreshed">Waiting for a location</span>
                         <span>•</span>
@@ -481,7 +487,7 @@
     <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=7" defer></script>
-    <script src="app.js?v=77" defer></script>
+    <script src="app.js?v=78" defer></script>
     <script src="community-link.js" defer></script>
     <script src="analytics.js?v=11" defer></script>
     <script src="features.js?v=61" defer></script>

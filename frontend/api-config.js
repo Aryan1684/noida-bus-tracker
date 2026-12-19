@@ -20,5 +20,10 @@
         if (/^deploy-preview-\d+--noidabus\.netlify\.app$/.test(hostname) || /\.run\.app$/i.test(hostname)) return "/fleet-data";
         return "https://noida-bus-tracker.onrender.com";
     }
-    window.NoidaApiConfig = Object.freeze({baseUrl:resolveApiBase(API_BASE_URL,location.hostname)});
+    // Set only after deploying the public fleet Worker. Coordinates never go there.
+    const FLEET_EDGE_ORIGIN = "";
+    const baseUrl = resolveApiBase(API_BASE_URL,location.hostname);
+    const fleetBase = FLEET_EDGE_ORIGIN && location.hostname === "noidabus.netlify.app"
+        ? resolveApiBase(FLEET_EDGE_ORIGIN,location.hostname) : baseUrl;
+    window.NoidaApiConfig = Object.freeze({baseUrl, fleetBase});
 })();

@@ -5,12 +5,12 @@ import time
 from services.gps_service import refresh_noida_electric_buses, capture_live_snapshot, get_direct_bus_histories, merge_persisted_history, configure_snapshot_night_mode
 from services.history_config import GPS_HISTORY_SECONDS
 
-INTERVAL_SECONDS = max(30, int(os.getenv("GPS_REFRESH_INTERVAL_SECONDS", "30")))
+from services.feed_poll import INTERVAL_SECONDS, poller
 GPS_DB_SYNC_SECONDS = max(15, int(os.getenv("GPS_DB_SYNC_INTERVAL_SECONDS", "15")))
 GPS_HYDRATION_SECONDS = max(120, int(os.getenv("GPS_HISTORY_HYDRATION_SECONDS", "300")))
 GPS_CLEANUP_SECONDS = max(60, int(os.getenv("GPS_CLEANUP_INTERVAL_SECONDS", "300")))
 FORECAST_TRAIN_CHECK_SECONDS = max(60, int(os.getenv("FORECAST_TRAIN_CHECK_SECONDS", "120")))
-NIGHT_GPS_SECONDS = 300
+NIGHT_GPS_SECONDS = max(300, INTERVAL_SECONDS)
 NIGHT_DB_SYNC_SECONDS = 300
 NIGHT_HYDRATION_SECONDS = 900
 NIGHT_CLEANUP_SECONDS = 900
@@ -65,6 +65,9 @@ def _run(enrich=None):
             continue
         night = night_optimization_active()
         interval = NIGHT_GPS_SECONDS if night else INTERVAL_SECONDS
+        if poller.remaining():
+            _wait_for_cycle(_stop_event, poller.remaining(), night)
+            continue
         started = time.monotonic()
         try:
             captured = capture_live_snapshot()
@@ -73,7 +76,7 @@ def _run(enrich=None):
                 _snapshot_ready.set()
         except Exception as error:
             print(f"GPS capture failed: {type(error).__name__}", flush=True)
-        _wait_for_cycle(_stop_event, max(1, interval - (time.monotonic() - started)), night)
+        _wait_for_cycle(_stop_event, max(1, poller.remaining(), interval - (time.monotonic() - started)), night)
 
 
 def _run_processing(enrich):

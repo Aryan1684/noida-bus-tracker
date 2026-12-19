@@ -114,6 +114,8 @@ ETA is a separate deterministic estimate using distance to a likely next landmar
 
 [Operations guide](docs/operations.md) — Aiven and Supabase storage, retention, write freshness and database read-only checks.
 
+[GPS source policy review and outage handling](docs/margdarshi-access.md) · 19 December 2026
+
 ## Getting started
 
 Requirements: Python version specified in `.python-version`, Node.js for frontend tests, and Flutter SDK for Android development.
@@ -157,7 +159,7 @@ See [`.env.example`](.env.example). Store production secrets in the backend host
 | `ADMIN_TOKEN` | Backend admin authentication |
 | `MAPTILER_API_KEY` | Map and location search provider |
 | `WEB3FORMS_FEEDBACK_KEY`, `WEB3FORMS_REPORT_KEY` | Submission keys |
-| `GPS_REFRESH_INTERVAL_SECONDS` | GPS collector cadence |
+| `GPS_REFRESH_INTERVAL_SECONDS` | GPS collector cadence, minimum 60 seconds |
 | `GPS_HISTORY_MINUTES` | Rolling GPS history |
 | `ALLOW_SQLITE_DEV` | Explicit local SQLite fallback |
 | `ANALYTICS_SQLITE_PATH` | Optional local SQLite path |

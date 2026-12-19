@@ -41,6 +41,21 @@ let searchController = null;
 let currentBuses = [];
 let routeNetwork = null, routeHelpers = null, placeSearchHelpers = null;
 const placeSearchModule = import('./place-search.mjs?v=3').then(m=>placeSearchHelpers=m).catch(()=>null);
+let routeFallback = false;
+function setRouteFallback(active) {
+    if (routeFallback === active) return;
+    routeFallback = active;
+    const label = document.querySelector(".map-data-label");
+    if (label) {
+        label.replaceChildren();
+        if (!active) label.append(document.createElement("i"));
+        label.append(active ? "GPS offline" : " Live GPS");
+    }
+    document.getElementById("routeFallback").hidden = !active;
+    if (active && !routeNetwork) initializeRouteCatalog();
+    highlightSelectedRoute(currentBuses.find(bus => String(bus.bus_id) === String(selectedBusId)));
+}
+
 let routeMode = "auto", routeLayerKey = null, routeDirectionHelpers = null;
 let routeCatalogPromise = null;
 let selectedRouteColor = () => "#E85D26";
@@ -685,7 +700,7 @@ async function refreshBuses() {
 
     const previousSuccess = lastNearbySuccess;
     await loadNearbyBuses(confirmedLocation);
-    if (lastNearbySuccess && lastNearbySuccess !== previousSuccess && !lastNearbyFailure) {
+    if (lastNearbySuccess && lastNearbySuccess !== previousSuccess && !lastNearbyFailure && !routeFallback) {
         updateLocationMessage("GPS refreshed · " + currentBuses.length + " nearby buses.");
     }
 }
@@ -781,7 +796,7 @@ async function loadNearbyBuses(
             if (!automaticRefresh) document.querySelector('#loadingState p').textContent = 'Nearby feed unavailable. Checking the alternate GPS feed…';
             console.error("Nearby API failed; falling back to all-buses API:", nearbyError);
             const fallbackResponse = await fetchWithTimeout(
-                API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
+                (window.NoidaApiConfig?.fleetBase || API_BASE_URL) + "/api/buses",
                 { cache: "no-store" },
                 15000
             );
@@ -825,6 +840,9 @@ async function loadNearbyBuses(
         data.buses = (data.buses || []).filter(bus => eligibleBus(bus) && NoidaTrafficPolling.busVisible(bus));
         data.count = data.buses.length;
         if (!confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
+        const unavailable = data.feed_state === "empty" || data.total_buses === 0 ||
+            (data.buses.length > 0 && data.buses.every(bus => bus.snapshot_stale === true));
+        setRouteFallback(unavailable);
         lastNearbyKey = nearbyKey(location, radius);
         lastNearbySuccess = new Date();
         lastNearbyFailure = null;
@@ -833,10 +851,11 @@ async function loadNearbyBuses(
 
         updateLastRefreshed();
 
-        if (data.fallback) {
+        if (unavailable) {
+            updateLocationMessage("Live GPS unavailable. Use the route map or check published bus timings.");
+        } else if (data.fallback) {
             updateLocationMessage("Showing " + data.count + " nearby buses using the direct GPS feed.");
-        } else if (data.count === 0 && data.total_buses === 0) {
-            updateLocationMessage("No local electric buses are currently present in the live feed. The feed may be temporarily empty.");
+
         } else if (data.count === 0) {
             updateLocationMessage(`No Noida or Greater Noida electric depot buses were found within ${radius} km.`);
         } else if (data.data_stale || (data.buses || []).some(bus => bus.data_stale)) {
@@ -858,6 +877,7 @@ async function loadNearbyBuses(
         if (!nearbyPolling.remaining()) nearbyPolling.fail();
         if (!confirmedLocation || nearbyKey(confirmedLocation, document.getElementById("radiusSelect").value) !== nearbyKey(location, radius)) return;
         lastNearbyFailure = error;
+        setRouteFallback(true);
         const sameSearch = lastNearbyKey === nearbyKey(location, radius);
         const retained = sameSearch && currentBuses.some(bus => NoidaTrafficPolling.busVisible(bus));
         if (retained) {
@@ -935,7 +955,8 @@ function displayBuses(buses) {
     if (!buses.length) {
         clearBusMarkers();
         busList.replaceChildren();
-        showEmptyState();
+        if (routeFallback) showErrorState("Live positions unavailable. Browse mapped routes and stops while we retry.");
+        else showEmptyState();
         highlightSelectedRoute(null);
         return;
     }
@@ -1558,7 +1579,8 @@ window.getFollowedBusId = () => followedBusId;
 
 function highlightSelectedRoute(bus) {
     if (!map || !routeNetwork || !routeHelpers || !routeDirectionHelpers) return;
-    const id = routeMode === "auto" ? (bus ? reportedRoute(bus) : null) : routeMode;
+    // Automatic mode recovers by itself. Never replace the rider's manual selection.
+    const id = routeMode === "auto" ? (routeFallback ? "all" : bus ? reportedRoute(bus) : null) : routeMode;
     const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
     const select=document.getElementById("nearbyRouteDirection"),status=document.getElementById("nearbyRoutesStatus");
     const manual=routeMode!=="auto" && routes.length===1 && routeMode!=="all";
@@ -1573,7 +1595,7 @@ function highlightSelectedRoute(bus) {
         select.disabled=!manual;
         if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));
     }
-    if(routeMode==="auto"&&bus&&route){
+    if(routeMode==="auto"&&!routeFallback&&bus&&route){
         const fresh=getBusFreshness(bus);
         direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
     }

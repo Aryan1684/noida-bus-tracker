@@ -110,6 +110,16 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
+ bool _feedUnavailable = false;
+ bool _dismissedStaticRoutes = false;
+
+ Future<void> _checkTimings() async {
+   try {
+     if (await launchUrl(Uri.parse('https://margdarshi.upsrtcvlt.com/views/traveller_information_view1.html'),
+         mode: LaunchMode.externalApplication)) return;
+   } catch (_) {}
+   if (mounted) _toast('Could not open the UPSRTC timing lookup.');
+ }
  static const api='https://noida-bus-tracker.onrender.com';
  String? analyticsVisitorId;
  bool _analyticsInitialized=false;
@@ -1190,11 +1200,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       lastSearchRadius=requestedRadius;
       _lastSuccessfulLocation=requestedLocation;
       buses = next;
+      _feedUnavailable = d['feed_state']=='empty' || d['total_buses']==0 ||
+          (next.isNotEmpty && next.every((b)=>b['snapshot_stale']==true));
+      if (!_feedUnavailable) _dismissedStaticRoutes = false;
       refreshed = DateTime.now();
       error = null;
     });
 
-    if(_manualRefresh){_toast('GPS refreshed · ${next.length} nearby buses.');unawaited(_tactile());}
+    if(_manualRefresh && !_feedUnavailable){_toast('GPS refreshed · ${next.length} nearby buses.');unawaited(_tactile());}
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
     if (!enrichmentOnly) _checkNearbyAlert(next);
 
@@ -1212,6 +1225,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         final sameSearch=_lastSuccessfulLocation==requestedLocation && lastSearchRadius==requestedRadius;
         buses=sameSearch ? buses.where(_busVisible).map((b)=>{...(b as Map), 'data_stale':true, 'is_stale':true, 'prediction_applied':false, 'prediction_available':false, 'forecast_3m_available':false, 'forecast_3m':null, 'movement_is_current':false}).toList() : [];
         if(!sameSearch) refreshed=null;
+        _feedUnavailable = true;
         error = reason + (buses.isEmpty ? ' Live bus positions are not available yet.' : ' Showing last known positions, not live GPS.') + ' Retrying automatically.';
       });
     }
@@ -2105,12 +2119,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               const Padding(padding: EdgeInsets.all(20), child: Center(child: TransitLoader(label: 'Finding live electric buses…'))),
             if (loading && buses.isNotEmpty)
               const Padding(padding: EdgeInsets.symmetric(vertical: 6),child: Center(child: TransitLoader(label: 'Refreshing bus positions', compact: true))),
-            if (!loading && buses.isEmpty && error == null) _empty(),
+            if (!loading && buses.isEmpty && error == null && !_feedUnavailable) _empty(),
             for (final bus in buses)
               RouteReveal(key: ValueKey(bus['bus_id']), child: _card(bus)),
             const SizedBox(height: 18),
             const Text(
-              'Independent project. Not a government website.\n'
+              'Independent project. Not an official government app.\n'
               'Live GPS data sourced from MARGDARSHI · UPSRTC.',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -2256,6 +2270,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:const InputDecoration(hintText:'Search stops, sectors or local places…',border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')), if(!placeSearching && placeSearchFailure!=null) ListTile(title:Text(placeSearchFailure!),trailing:TextButton(onPressed:()=>_search(search.text),child:const Text('Retry'))), if(!placeSearching && placeSearchFailure==null && suggestions.isEmpty && _normalizePlace(search.text).length>=2) const ListTile(title:Text('No matching places'),subtitle:Text('Try a nearby sector, mapped bus stop or a different spelling.')) ])) ]));}
  Widget _mapCard() {
+  final routesVisible = showRoutes || (_feedUnavailable && !_dismissedStaticRoutes);
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
     final busMarkers=<Marker>[];
@@ -2350,9 +2365,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           padding: const EdgeInsets.fromLTRB(12, 10, 6, 7),
           child: Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'LIVE MAP',
+                  _feedUnavailable ? 'ROUTES' : 'LIVE MAP',
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
@@ -2360,13 +2375,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
               ),
               Tooltip(
-                message: showRoutes ? 'Hide routes' : 'Show routes',
+                message: routesVisible ? 'Hide routes' : 'Show routes',
                 child: IconButton(
                   onPressed: () {
                     if (routeData.isEmpty) unawaited(_loadRoutes());
-                    setState(() { showRoutes = !showRoutes; selectedRouteId = null; });
+                    setState(() { showRoutes = !routesVisible;
+                      _dismissedStaticRoutes = _feedUnavailable && !showRoutes;
+                      selectedRouteId = null; });
                   },
-                  icon: AnimatedSwitcher(duration: motionTime(context), child: Icon(showRoutes ? Icons.alt_route : Icons.route_outlined, key: ValueKey(showRoutes))),
+                  icon: AnimatedSwitcher(duration: motionTime(context), child: Icon(routesVisible ? Icons.alt_route : Icons.route_outlined, key: ValueKey(routesVisible))),
                 ),
               ),
               Tooltip(
@@ -2410,6 +2427,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ],
           ),
         ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: Text('Data: MARGDARSHI · Not an official government app',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
+        ),
+        if (_feedUnavailable) ...[
+          const Text('Live GPS unavailable. Routes are approximate.', textAlign: TextAlign.center),
+          Wrap(alignment: WrapAlignment.center, children: [
+            TextButton(onPressed: _openRoutes, child: const Text('Routes and stops')),
+            TextButton(onPressed: _checkTimings, child: const Text('UPSRTC timings ↗')),
+          ]),
+        ],
         if (movePin)
           const Padding(
             padding: EdgeInsets.only(bottom: 8),
@@ -2437,7 +2466,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 userAgentPackageName:
                     'com.example.noida_bus_tracker',
               ),
-              if (showRoutes && routeData.isNotEmpty)
+              if (routesVisible && routeData.isNotEmpty)
                 PolylineLayer(
                   polylines: [
                     for (final route in routeData)

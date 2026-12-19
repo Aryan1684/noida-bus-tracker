@@ -9,7 +9,7 @@
   <link rel="canonical" href="https://noidabus.netlify.app/fleet.html">
   <link rel="icon" href="assets/noida-bus-tracker-mark.svg">
   <link rel="manifest" href="manifest.json">
-  <script src="api-config.js?v=1"></script>
+  <script src="api-config.js?v=2"></script>
   <script src="map-provider.js?v=3"></script>
     <script src="site-status.js?v=4"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -17,7 +17,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script defer src="fleet-routes.js?v=2"></script>
   <script defer src="analytics.js?v=11"></script>
-  <script type="module" src="fleet-map.mjs?v=32"></script>
+  <script type="module" src="fleet-map.mjs?v=33"></script>
 <link rel="stylesheet" href="departure.css?v=2">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=9" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
@@ -53,6 +53,7 @@
         <div class="area"><span class="area-line"></span>Noida &amp; Greater Noida</div>
         <div class="title-line"><h1>Electric fleet</h1><button id="sheetToggle" class="sheet-toggle" type="button" aria-expanded="false" aria-controls="exploreBody">Explore ▴</button></div>
       </div>
+        <div id="fleetFallback" role="status" hidden style="font-size:12px;padding:5px 12px;line-height:1.5">Live GPS unavailable. Browse approximate routes and stops or <a style="color:inherit" href="https://margdarshi.upsrtcvlt.com/views/traveller_information_view1.html" target="_blank" rel="noopener noreferrer">check UPSRTC timings ↗</a>.</div>
       <div id="exploreBody" class="explore-body">
         <label class="search"><svg><use href="#i-search"/></svg><input id="query" type="search" placeholder="Bus number, route or stop" aria-label="Search buses, routes and stops" autocomplete="off"></label>
         <div class="tabs" aria-label="Explore by category"><button data-tab="Buses" aria-pressed="true">Buses</button><button data-tab="Routes" aria-pressed="false">Routes</button><button data-tab="Stops" aria-pressed="false">Stops</button></div>
@@ -80,6 +81,6 @@
       <div class="legend"><span><i class="dot moving"></i>Fresh GPS</span><span><i class="dot parked"></i>Stationary</span><span><i class="dot old"></i>Last known</span><button class="support-egg" type="button" hidden title="Discover a small surprise" aria-label="Discover a map surprise">✦</button></div>
     </section>
   </main>
-  <footer><span><svg><use href="#i-bolt"/></svg> Noida Electric Bus Tracker</span><span>Independent tracker <b>·</b> MARGDARSHI / UPSRTC</span><a href="data-sources.html">Data sources</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a><a href="support.html">Support</a></footer>
+  <footer><span><svg><use href="#i-bolt"/></svg> Noida Electric Bus Tracker</span><span>Data: MARGDARSHI / UPSRTC · Not an official government app</span><a href="data-sources.html">Data sources</a><a href="privacy.html">Privacy</a><a href="contact.html">Contact</a><a href="support.html">Support</a></footer>
 </body>
 </html>

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 execFileSync(process.execPath, ["scripts/sync-fundraiser.mjs","--check"], {stdio:"inherit"});
+execFileSync(process.execPath, ["--test","edge/fleet.test.mjs"], {stdio:"inherit"});
 const browser=await chromium.launch({headless:true});
 try{
  for(const [theme,day] of [["christmas-2026","2026-12-17"],["christmas-2026","2026-12-25"],["newyear-2027","2027-01-01"]]){
@@ -108,6 +109,43 @@ try{
     await page.close();
    }await context.close();
   }
+ }
+ // GPS outage is distinct from an empty radius, maintenance and nightly sleep.
+ {
+  const page=await browser.newPage({viewport:{width:360,height:800},reducedMotion:"reduce",serviceWorkers:"block"});
+  let outage=true;
+  await page.route("**/*",route=>{
+   const u=new URL(route.request().url());
+   if(u.hostname!=="127.0.0.1")return route.abort();
+   if(!u.pathname.startsWith("/api/"))return route.continue();
+   const headers={"access-control-allow-origin":"*"};
+   if(u.pathname.startsWith("/api/buses"))return route.fulfill({headers,status:outage?503:200,
+    json:outage?{detail:{code:"expired"}}:{buses:[],count:0,total_buses:10,feed_state:"available"}});
+   return route.fulfill({headers,json:{enabled:false}});
+  });
+  await page.goto("http://127.0.0.1:8765/index.html");
+  // Use local route geometry with a recording layer instead of hitting external tile servers.
+  await page.evaluate(async()=>{
+   map={removeLayer(){}};
+   window.L={polyline:points=>points,featureGroup:lines=>({lines,addTo(){return this;}})};
+   await initializeRouteCatalog();
+   confirmedLocation={lat:28.56,lon:77.32};
+   searchCoverageCircle={};
+   await loadNearbyBuses(confirmedLocation,true);
+  });
+  assert.ok(await page.locator("#routeFallback").isVisible());
+  assert.ok(await page.evaluate(()=>selectedRouteLayer?.lines.length>0));
+  assert.match(await page.locator("#routeFallback a").last().getAttribute("href"),/^https:\/\/margdarshi\./);
+  assert.ok(!page.url().includes("maintenance"));
+  outage=false;
+  await page.evaluate(async()=>{
+   nearbyPolling.observe({ok:true,status:200,headers:new Headers()});
+   await loadNearbyBuses(confirmedLocation,true);
+  });
+  assert.ok(await page.locator("#routeFallback").isHidden());
+  assert.ok(await page.evaluate(()=>selectedRouteLayer===null));
+  assert.ok(await page.locator("#emptyState").isVisible());
+  await page.close();
  }
  // Exercise the support flow with a deterministic clock and the real script/styles.
  for (const width of [320, 390, 1280]) {

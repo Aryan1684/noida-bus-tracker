@@ -202,6 +202,8 @@ function sourceStatus() {
         : "";
     $("feed").textContent = status[feedState] + (checked ? " · Last checked " + checked : "");
     const detail = $("feedDetail");
+    const fallback = $("fleetFallback");
+    if (fallback) fallback.hidden = feedState !== "offline";
     detail.hidden = !fleetFailure;
     detail.textContent = fleetFailure?.message || "";
     document.querySelector(".source-dot").dataset.state = feedState;
@@ -468,7 +470,7 @@ function select(kind, id) {
     $("detail").querySelector(".back")?.focus({ preventScroll: true });
 }
 async function readFleet(path) {
-    const response = await fetch(TRACKER_API + path, {
+    const response = await fetch((window.NoidaApiConfig?.fleetBase || TRACKER_API) + path, {
         cache: "no-store",
         signal: AbortSignal.timeout(18000),
     });
@@ -504,7 +506,9 @@ async function refresh(enrichmentOnly = false) {
             location.replace("./maintenance.html");
             return;
         }
-        feedState = "online";
+        const noFeed = body.feed_state === "empty" || body.buses.length === 0 ||
+            body.buses.every(bus => bus.snapshot_stale === true);
+        feedState = noFeed ? "offline" : "online";
         fleetFailure = null;
         lastRead = Date.now();
         const seen = new Set();
@@ -652,7 +656,7 @@ async function init() {
         const previousRead = lastRead;
         await refresh();
         if (lastRead !== previousRead && feedState === "online") notice("Fleet GPS refreshed · " + fleet.size + " buses.");
-        else if (feedState === "offline") notice("Refresh failed. Showing available last known positions.");
+        else if (feedState === "offline") notice(fleet.size ? "GPS interrupted. Showing last known positions." : "GPS unavailable. Browse routes and stops.");
     };
     $("layersButton").onclick = () => {
         const hidden = !$("layers").hidden;
