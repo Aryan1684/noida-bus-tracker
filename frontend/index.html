@@ -93,6 +93,80 @@
         }
         .view-nearby .app-coming-soon-card { max-height: calc(100dvh - 40px); overflow-y: auto; }
     </style>
+    <style>
+        /* Keep the map near the search field on phones, including seasonal themes. */
+        @media (max-width: 720px) {
+            #busMap .finder-mast {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                align-items: center;
+                gap: 4px 8px;
+                min-height: 0;
+                padding: 10px 12px;
+            }
+            #busMap .finder-mast > div:first-child > p,
+            #busMap .season-inline .season-greeting-copy,
+            #busMap .finder-fleet-link span,
+            #busMap .map-panel-head .eyebrow { display: none; }
+            #busMap #finder-title {
+                font-size: clamp(21px, 5.8vw, 27px);
+                line-height: 1.12;
+                letter-spacing: -.03em;
+                max-width: none;
+                margin: 0;
+                overflow-wrap: anywhere;
+            }
+            #busMap .finder-fleet-link { padding-inline: 12px; justify-content: center; }
+            .season-2026 #busMap .finder-mast { grid-template-columns: minmax(0, 1fr) 35%; }
+            .season-2026 #busMap .finder-mast > div:first-child,
+            .season-2026 #busMap .finder-mast .season-inline { display: contents; }
+            .season-2026 #busMap #finder-title { grid-area: 1 / 1; z-index: 2; }
+            .season-2026 #busMap .season-countdown { grid-area: 2 / 1; z-index: 2; padding: 0; }
+            .season-2026 #busMap .christmas-bus-art {
+                position: static;
+                grid-area: 1 / 2 / 3 / 3;
+                width: 100%;
+                height: 64px;
+                object-fit: contain;
+                opacity: 1;
+            }
+            .season-2026 #busMap .finder-fleet-link { grid-area: 3 / 1; width: 100%; }
+            .season-2026 #busMap .season-inline .christmas-toggle {
+                grid-area: 3 / 2;
+                justify-self: stretch;
+                padding: 4px;
+                min-height: 44px;
+                white-space: normal;
+                z-index: 2;
+            }
+            #busMap .finder-search { padding: 9px 10px; gap: 6px; }
+            #busMap .finder-search-heading { font-size: 13px; }
+            #busMap .area-opt-in { padding: 0; border: 0; background: none; gap: 0 8px; }
+            #busMap .area-opt-in label { padding: 0; line-height: 1.3; gap: 7px; }
+            #busMap .area-opt-in a { min-height: 26px; }
+            #busMap .finder-content .map-panel-head { padding: 6px 10px; }
+            #busMap .map-panel-head h2 { font-size: 17px; }
+        }
+        @media (min-width: 350px) and (max-width: 700px) {
+            #busMap .finder-search {
+                grid-template-columns: minmax(0, 1fr) 78px 76px;
+                grid-template-areas: "label label label" "search search search"
+                    "locate radius pin" "status status status" "consent consent consent";
+            }
+            #busMap .location-picker, #busMap .filter-row { display: contents; }
+            #busMap .search-wrap { grid-area: search; }
+            #busMap #finderLocationBtn { grid-area: locate; font-size: 13px; padding: 0 3px; white-space: normal; }
+            #busMap .select-shell {
+                grid-area: radius;
+                grid-template-columns: 1fr;
+                padding: 2px 5px;
+                gap: 0;
+                text-align: center;
+            }
+            #busMap .select-shell span { font-size: 10px; }
+            #busMap #adjustPinBtn { grid-area: pin; padding: 0 3px; }
+        }
+    </style>
 </head>
 <body class="view-nearby">
     <header class="topbar">
