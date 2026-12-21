@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v94";
+const CACHE_NAME = "noida-bus-shell-v95";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -77,6 +77,8 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  // Admin pages and scripts should never fall back to a stale app shell.
+  if (/^\/admin(?:[.\/-]|$)/.test(url.pathname)) return;
   if (url.pathname === "/app-experience.json" || url.pathname.startsWith("/api/") || url.pathname.startsWith("/fleet-data/") || url.pathname.startsWith("/downloads/") || url.pathname.startsWith("/android-update") || url.pathname === "/beta-download.js" || url.pathname === "/api-config.js") {
     return;
   }

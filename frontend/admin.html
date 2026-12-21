@@ -41,9 +41,9 @@
   </section>
   <section class="panel" aria-labelledby="routeHistoryTitle">
     <div class="panel-head"><h2 id="routeHistoryTitle">Bus route history</h2>
-      <button type="button" id="loadRouteHistory">Load route history</button></div>
+      <button type="button" id="loadRouteHistory" disabled>Load route history</button></div>
     <p>Last 14 days · One sample every 10 minutes. Majority means over half of verified GPS matches. Shared roads and uncertain matches reduce coverage. The bonus only helps close live matches. ¹ Counts include provisional roads, which receive no bonus.</p>
-    <p id="routeHistoryStatus" role="status"></p>
+    <p id="routeHistoryStatus" role="status">Loading controls… If this persists, reload the dashboard.</p>
     <div style="overflow:auto;max-height:420px"><table><thead><tr>
       <th>Bus number</th><th>All matches by route¹</th><th>Majority route</th><th>Share of verified</th><th>Verified / sampled</th><th>Max bonus</th>
     </tr></thead><tbody id="routeHistoryRows"></tbody></table></div>
@@ -377,7 +377,7 @@
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
 <script src="admin.js?v=45"></script>
-<script src="admin-route-history.js?v=2"></script>
+<script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>
 </html>
