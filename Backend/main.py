@@ -354,6 +354,8 @@ def startup_live_gps_collector():
         start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
     if BACKEND_ROLE != "processing":
+        from services.route_observations import warm_admin_report
+        threading.Thread(target=warm_admin_report, name="admin-history-warmup", daemon=True).start()
         traffic_history.start()
 
 
@@ -2015,10 +2017,25 @@ def search_location(q: str = Query(..., min_length=2, max_length=120)):
 def admin_route_observations(response: Response, x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Unauthorized")
-    from services.route_observations import report
+    from services.route_observations import admin_report
     response.headers["Cache-Control"] = "no-store"
     try:
-        return report()
+        return admin_report()
     except Exception as error:
         print(f"Route observation report unavailable: {type(error).__name__}", flush=True)
         raise HTTPException(status_code=503, detail="Route observation storage unavailable") from None
+
+
+@app.get("/admin/route-history", include_in_schema=False)
+def route_history_page():
+    from pathlib import Path
+    import secrets
+    from fastapi.responses import HTMLResponse
+    nonce = secrets.token_urlsafe(24)
+    page = Path(__file__).with_name("admin-route-history.html").read_text(encoding="utf-8")
+    return HTMLResponse(page.replace("NONCE_VALUE", nonce), headers={
+        "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (f"default-src 'none'; script-src 'nonce-{nonce}'; "
+                                    f"style-src 'nonce-{nonce}'; connect-src 'self'; "
+                                    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
+    })

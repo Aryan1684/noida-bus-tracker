@@ -278,7 +278,7 @@ def summarize(rows,now,first_bucket,version,families):
         "buses":buses}
 
 @retry_contention
-def report(now=None):
+def report(now=None, *, read_only=False):
     from services import ml_prediction_service as ml
     now=time.time() if now is None else now
     version,_,families=catalogue()
@@ -286,12 +286,41 @@ def report(now=None):
         conn=ml._connect()
         try:
             postgres=bool(ml.DATABASE_URL)
-            _ensure(conn,postgres)
+            if not read_only:
+                _ensure(conn,postgres)
             marker="%s" if postgres else "?"
             with conn.cursor() if postgres else _sqlite_cursor(conn) as cur:
+                if postgres and read_only:
+                    cur.execute("SET LOCAL statement_timeout = '7s'")
                 cur.execute("SELECT MIN(bucket) FROM bus_route_observations WHERE catalogue_version = "+marker,(version,))
                 first=cur.fetchone()[0]
                 cur.execute("SELECT bus_id,bucket,route_id,reason,provisional FROM bus_route_observations WHERE catalogue_version = "+marker+" AND bucket >= "+marker+" AND bucket <= "+marker,(version,int(now-WINDOW_SECONDS),int(now)))
                 return summarize(cur.fetchall(),now,first,version,families)
         finally:
             conn.close()
+
+
+_admin_lock = threading.Lock()
+_admin_snapshot = None
+
+
+def admin_report():
+    """Share one snapshot across authenticated requests. Never cache errors."""
+    global _admin_snapshot
+    with _admin_lock:
+        if _admin_snapshot and time.monotonic() < _admin_snapshot[0]:
+            return _admin_snapshot[1]
+        data = report(read_only=True)
+        rows = data["buses"]
+        print(f"Admin history ready buses={len(rows)} "
+              f"complete={sum('verified_slots' in b and 'history_bonus' in b for b in rows)} "
+              f"sampled={sum(b['observed_slots'] for b in rows)}", flush=True)
+        _admin_snapshot = (time.monotonic() + (120 if rows else 15), data)
+        return data
+
+
+def warm_admin_report():
+    try:
+        admin_report()
+    except Exception as exc:
+        print(f"Admin history warmup unavailable: {type(exc).__name__}", flush=True)
