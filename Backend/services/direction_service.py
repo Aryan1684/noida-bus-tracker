@@ -476,10 +476,16 @@ def _recent_motion_history(history):
 def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=None, history_points=None):
     candidates = []
     context, recent_support = _route_context(history_points)
+    from services.route_observations import preference
+    preferred, bonus = preference(bus_id)
+    if any(family != preferred and count for family, count in recent_support.items()):
+        preferred, bonus = None, 0.0
     current_history = _recent_motion_history(list(history_points or []))
 
     for route in ROUTES:
-        if not route_applies(bus_id, route):
+        listed = route_applies(bus_id, route)
+        historical = preferred == route["catalog_id"] and bonus > 0
+        if not listed and not historical:
             continue
 
         route_points = route["points"]
@@ -573,13 +579,20 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
             base_score = score
             if difference <= 55 and segment["distance"] <= 0.3:
                 score -= min(3.0, 3.0 * context.get(route["catalog_id"], 0.0))
-            candidates.append((score, route, segment, difference, base_score))
+            supported = (historical and difference <= 30 and segment["distance"] <= 0.12
+                         and not route.get("alignment_unverified")
+                         and segment_index < route.get("unverified_from_leg", len(route_points)))
+            # Outside the fleet list, require independent recent live evidence too.
+            if not listed and not (supported and recent_support.get(preferred, 0) >= 2):
+                continue
+            adjustment = bonus if supported else 0.0
+            candidates.append((score - adjustment, route, segment, difference, base_score, adjustment))
 
     if not candidates:
         return None
 
     candidates.sort(key=lambda item: item[0])
-    best_score, best_route, segment, difference, best_base_score = candidates[0]
+    best_score, best_route, segment, difference, best_base_score, applied_bonus = candidates[0]
 
     if difference > 90 or segment["distance"] > 4.0:
         return None
@@ -597,10 +610,10 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
     terminal_stop = display_route_stop(best_route.get("terminal", route_stops[-1]), best_route["id"])
     destination_ambiguous = any(
         display_route_stop(candidate_route.get("terminal", candidate_route["points"][-1]), candidate_route["id"]) != terminal_stop
-        and (score - best_score <= 2.5 or (candidate_base_score - best_base_score <= 2.5 and recent_support.get(best_route['catalog_id'], 0) < 2))
+        and (score + candidate_bonus - best_score - applied_bonus <= 2.5 or (candidate_base_score - best_base_score <= 2.5 and recent_support.get(best_route['catalog_id'], 0) < 2))
         and candidate_difference <= 35
         and difference <= 35
-        for score, candidate_route, candidate_segment, candidate_difference, candidate_base_score in candidates[1:]
+        for score, candidate_route, candidate_segment, candidate_difference, candidate_base_score, candidate_bonus in candidates[1:]
     )
     if best_route.get("alignment_unverified") or segment["index"] >= best_route.get("unverified_from_leg", len(route_stops)):
         confidence = "Low"
@@ -625,6 +638,7 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         "route_confidence": confidence,
         "route_distance_km": round(segment["distance"], 2),
         "route_context_window_minutes": ROUTE_PREDICTION_MINUTES,
+        "route_history_bonus": applied_bonus,
         "route_context_support": round(context.get(best_route["catalog_id"], 0.0), 3),
         "route_context_recent_matches": recent_support.get(best_route["catalog_id"], 0),
     }
