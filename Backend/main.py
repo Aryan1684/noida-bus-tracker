@@ -630,9 +630,19 @@ class AndroidMinimum(BaseModel):
     minimum_version: str | None = Field(..., pattern=r"^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$")
 
 
+# PhonePe and website binaries in these releases send identical headers.
+SHARED_ANDROID_BUILDS = frozenset({"2.1.16", "2.1.17"})
+
+
 @app.get("/api/android-version")
 def public_android_version(response: Response, x_app_version: str | None = Header(default=None)):
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Vary"] = "X-App-Version"
+    if x_app_version in SHARED_ANDROID_BUILDS:
+        # A valid minimum replaces any previously cached admin block.
+        return {"latest_version": x_app_version, "minimum_version": HARD_ANDROID_MINIMUM,
+                "notice_version": None, "notice_message": None,
+                "download_url": None, "message": None}
     policy = _get_mobile_version_policy()
     if x_app_version in policy["required_versions"] and _version_tuple(policy["target_version"]) > _version_tuple(policy["minimum_version"]):
         policy["minimum_version"] = policy["target_version"]

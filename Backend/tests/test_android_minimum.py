@@ -7,6 +7,27 @@ from fastapi import HTTPException
 import main
 
 class AndroidMinimumTest(unittest.TestCase):
+    def test_shared_store_builds_ignore_admin_rules_only_for_exact_versions(self):
+        policy = dict(latest_version="2.1.20", minimum_version="2.1.19",
+                      required_versions=["2.1.15", "2.1.16", "2.1.17"], target_version="2.1.20",
+                      notice_version="2.1.20", notice_message="Update", download_url="apk",
+                      message="Required")
+        with patch.object(main, "_get_mobile_version_policy", side_effect=lambda: dict(policy)) as read:
+            for version in ("2.1.16", "2.1.17"):
+                response = main.Response()
+                result = main.public_android_version(response, version)
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                self.assertEqual(response.headers["Vary"], "X-App-Version")
+                self.assertEqual(result["minimum_version"], main.HARD_ANDROID_MINIMUM)
+                self.assertEqual(result["latest_version"], version)
+                for field in ("notice_version", "notice_message", "download_url", "message"):
+                    self.assertIsNone(result[field])
+            read.assert_not_called()
+            for version in ("2.1.15", "2.1.18", "2.1.170", None):
+                result = main.public_android_version(main.Response(), version)
+                self.assertEqual(result["minimum_version"], "2.1.20" if version == "2.1.15" else "2.1.19")
+                self.assertEqual(result["notice_version"], "2.1.20")
+
     def test_announcement_and_minimum_are_independent_and_pinned(self):
         with tempfile.TemporaryDirectory() as folder, ExitStack() as stack:
             def replace(name, **kwargs):
