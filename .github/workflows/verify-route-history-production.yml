@@ -1,0 +1,24 @@
+name: Verify live admin route history assets
+on:
+  push:
+    branches: [verify/route-history-production-76]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check public dashboard assets without credentials
+        run: |
+          for attempt in 1 2 3 4 5; do
+            base=https://noidabus.netlify.app
+            curl -fsSL --max-time 12 "$base/admin.html?check=$GITHUB_RUN_ID-$attempt" -o admin.html || continue
+            grep -oE 'admin-route-history.js[?]v=[0-9]+' admin.html || true
+            curl -fsSL --max-time 12 "$base/admin-route-history.js?v=3" -o history.js || continue
+            if grep -Fq 'admin-route-history.js?v=3' admin.html && grep -Fq 'route-observations?report=3' history.js; then
+              echo 'Confirmed live admin v3 assets'
+              exit 0
+            fi
+            sleep 12
+          done
+          exit 1
