@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'update_gate.dart' show govInDistribution;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class UsageGate extends StatefulWidget {
@@ -63,11 +65,33 @@ class _UsageGateState extends State<UsageGate> {
           const SizedBox(height: 18),
           Text('Welcome to Noida Bus Tracker', style: text.headlineSmall),
           const SizedBox(height: 16),
+          if (govInDistribution) ...[
+            const Text('Independent community tracker. Noida Bus Tracker is not affiliated with the government or bus operator.'),
+            const SizedBox(height: 12),
+          ],
           Text('Usage analytics is required to use this app.', style: text.titleMedium),
           const SizedBox(height: 10),
           const Text('To count installations and diagnose problems, the app sends a random installation ID, session ID, app opens, feature usage, foreground activity updates, device model, Android version, app version and language to the tracker server.'),
           const SizedBox(height: 12),
           const Text('GPS area sharing stays separate and optional. If you do not agree to usage analytics, close the app.'),
+          if (govInDistribution) ...[
+            const SizedBox(height: 12),
+            const Text('Use location to find buses near you while the app is open, or search for a place without granting location access.'),
+            TextButton(
+              onPressed: () async {
+                final url = Uri.parse('https://noidabus.netlify.app/privacy.html');
+                try {
+                  if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
+                } catch (_) {}
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: SelectableText('Privacy notice: $url')),
+                  );
+                }
+              },
+              child: const Text('Read privacy notice'),
+            ),
+          ],
           const SizedBox(height: 20),
           if (failed) const Text('Could not save your choice. Please try again.'),
           FilledButton(onPressed: saving ? null : _agree, child: const Text('Agree and continue')),

@@ -11,5 +11,12 @@
       "Remote seasonal theme controls",
       "Permanent signing for smoother future updates"
     ]
+  },
+  "govin": {
+    "listing_url": null,
+    "published_version": null,
+    "minimum_version": "0.0.0",
+    "announce": false,
+    "notice": null
   }
 }

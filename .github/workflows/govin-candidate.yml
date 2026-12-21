@@ -1,0 +1,107 @@
+name: Gov.in AppStore signed candidate
+on:
+  push:
+    branches: ['android/govin-2.1.17']
+    paths:
+      - 'mobile/**'
+      - 'frontend/app-update-channels.json'
+      - '.github/workflows/govin-candidate.yml'
+      - 'scripts/check_govin_apk.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: govin-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  candidate:
+    if: github.repository == 'Aryan1684/noida-bus-tracker' && github.ref == 'refs/heads/android/govin-2.1.17' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check UX JavaScript syntax
+        run: |
+          for file in frontend/app.js frontend/features.js frontend/beta-download.js frontend/fleet-map.mjs frontend/admin.js frontend/community-link.js frontend/christmas.js; do
+            if [ -f "$file" ]; then node --check "$file"; fi
+          done
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate missing Android project scaffolding
+        working-directory: mobile
+        run: flutter create --platforms=android --org com.noidabus .
+
+      - name: Package the shared fleet renderer
+        run: |
+          dest=mobile/android/app/src/main/assets/fleet
+          mkdir -p "$dest/assets" "$dest/vendor"
+          cp frontend/{fleet.html,fleet-map.css,fleet-*.mjs,coach-model.mjs,fleet-routes.js,route-colors.mjs,traffic-polling.js,departure.css,api-config.js,map-provider.js,site-status.js,analytics.js,manifest.json,christmas.js,christmas.css} "$dest/"
+          cp frontend/assets/{noida-network.json,noida-bus-tracker-mark.svg,christmas-hat.svg,christmas-bus.svg,christmas-night.svg,newyear-hat.svg,newyear-bus.svg,newyear-night.svg,season-pines.svg} "$dest/assets/"
+          cp frontend/assets/noida-network.json mobile/assets/noida-network.json
+          cp frontend/app-experience.json mobile/assets/app-experience.json
+          for file in maplibre-gl@4.7.1/dist/maplibre-gl.{js,css} leaflet@1.9.4/dist/leaflet.{js,css}; do
+            curl -fsSL --retry 3 "https://cdn.jsdelivr.net/npm/$file" -o "$dest/vendor/${file##*/}"
+          done
+
+      - name: Resolve dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Remove generated placeholder test
+        working-directory: mobile
+        run: rm -f test/widget_test.dart
+
+      - name: Analyze Flutter source
+        working-directory: mobile
+        run: flutter analyze lib/ --no-fatal-infos --no-fatal-warnings
+
+      - name: Test startup and reduced motion
+        working-directory: mobile
+        run: flutter test test/departure_intro_test.dart test/update_gate_test.dart test/nearby_visuals_test.dart test/transit_loader_test.dart test/route_catalogue_test.dart test/feedback_rating_test.dart test/app_experience_test.dart test/update_channels_test.dart
+
+      - name: Exercise the compiled Gov.in update path
+        working-directory: mobile
+        run: flutter test --dart-define=APP_DISTRIBUTION=govin test/govin_test.dart
+
+      - name: Configure existing production key
+        env:
+          SIGNING_REQUIRED: 'true'
+          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 scripts/configure_android_signing.py
+
+      - name: Build Gov.in only
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if flutter build apk --release --dart-define=APP_DISTRIBUTION=govin --build-name=2.1.17 --build-number=37; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+
+      - name: Remove local signing material
+        if: always()
+        run: rm -f mobile/android/key.properties mobile/android/app/ci-release.jks
+
+      - name: Verify signature, permissions, version and shared map assets
+        run: bash scripts/check_govin_apk.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noida-bus-tracker-govin-2.1.17-37
+          path: govin-output/
+          if-no-files-found: error
+          retention-days: 60

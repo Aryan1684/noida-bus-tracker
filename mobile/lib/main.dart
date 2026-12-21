@@ -465,17 +465,33 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  Future<void> _checkForUpdate() async {
   try {
     final info = await PackageInfo.fromPlatform();
-    final manifestUri = Uri.parse('$api/api/android-version?ts=${DateTime.now().millisecondsSinceEpoch}');
-    final response = await http.get(manifestUri, headers: {'Cache-Control': 'no-cache','X-App-Version':info.version}).timeout(const Duration(seconds: 8));
-    if (response.statusCode != 200) return;
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) return;
+    final UpdateChannels channels;
+    final Map<String, dynamic> data;
+    if (govInDistribution) {
+      channels = await UpdateChannels.fetch();
+      final policy = channels.govIn;
+      if (policy == null || !policy.shouldAnnounce(info.version)) return;
+      data = {
+        'notice_version': policy.published,
+        if (policy.notice?.version == policy.published)
+          'notice_message': policy.notice?.message,
+      };
+    } else {
+      final manifestUri = Uri.parse('$api/api/android-version?ts=${DateTime.now().millisecondsSinceEpoch}');
+      final response = await http.get(manifestUri, headers: {'Cache-Control': 'no-cache','X-App-Version':info.version}).timeout(const Duration(seconds: 8));
+      if (response.statusCode != 200) return;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic>) return;
 
-    final data = decoded;
+      data = decoded;
+      channels = const UpdateChannels();
+    }
     final latest = data['notice_version']?.toString();
     if (latest == null || !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(latest) || !_isVersionNewer(latest, info.version)) return;
     final prefs = await SharedPreferences.getInstance();
-    final noticeKey = 'android_optional_notice_seen_$latest';
+    final noticeKey = govInDistribution
+        ? 'android_govin_optional_notice_seen_$latest'
+        : 'android_optional_notice_seen_$latest';
     if (prefs.getBool(noticeKey) == true || !mounted) return;
     await prefs.setBool(noticeKey, true);
     if (!mounted) return;
@@ -483,7 +499,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = data['download_url']?.toString() ?? '';
     final updateUri = Uri.tryParse(rawUrl == 'https://noidabus.netlify.app/android-update.html' && !needsAndroidUpdate(info.version,'2.1.16') ? 'https://noidabus.netlify.app/downloads/noida-bus-tracker-install.apk' : rawUrl);
-    final channels=await UpdateChannels.fetch();
+    final links = govInDistribution ? channels : await UpdateChannels.fetch();
     if(!mounted)return;
     final validUpdateUri = updateUri != null &&
         updateUri.scheme == 'https' &&
@@ -599,7 +615,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  SizedBox(
+                  if (!govInDistribution) SizedBox(
                     height: 54,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
@@ -648,7 +664,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  const SizedBox(height:8),Theme(data:ThemeData.dark(useMaterial3:true),child:UpdateStoreButtons(channels:channels)),
+                  const SizedBox(height:8),Theme(data:ThemeData.dark(useMaterial3:true),child:UpdateStoreButtons(channels:links)),
                   ...[
                     const SizedBox(height: 7),
                     TextButton(
