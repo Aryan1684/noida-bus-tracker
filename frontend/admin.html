@@ -39,6 +39,15 @@
     <div id="androidRequestVersions" class="table"></div>
     <p id="trafficStatus" role="status"></p><button id="trafficRefresh" type="button">Refresh traffic</button>
   </section>
+  <section class="panel" aria-labelledby="routeHistoryTitle">
+    <div class="panel-head"><h2 id="routeHistoryTitle">Bus route history</h2>
+      <button type="button" id="loadRouteHistory">Load route history</button></div>
+    <p>Last 14 days · One sample every 10 minutes. Majority means over half of verified GPS matches. Shared roads and uncertain matches reduce coverage. The bonus only helps close live matches. ¹ Counts include provisional roads, which receive no bonus.</p>
+    <p id="routeHistoryStatus" role="status"></p>
+    <div style="overflow:auto;max-height:420px"><table><thead><tr>
+      <th>Bus number</th><th>All matches by route¹</th><th>Majority route</th><th>Share of verified</th><th>Verified / sampled</th><th>Max bonus</th>
+    </tr></thead><tbody id="routeHistoryRows"></tbody></table></div>
+  </section>
   <section class="panel" id="trafficHistoryPanel" aria-labelledby="trafficHistoryTitle">
     <div class="panel-head"><div><span class="eyebrow">PERSISTENT REQUEST ANALYTICS</span><h2 id="trafficHistoryTitle">Traffic history</h2></div><label>Period <select id="trafficWindow"><option value="24h">24 hourly buckets</option><option value="7d">7 days</option><option value="30d">30 days</option></select></label></div>
     <p id="trafficHistoryStatus" role="status">Waiting for saved checkpoints…</p>
@@ -368,6 +377,7 @@
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
 <script src="admin.js?v=45"></script>
+<script src="admin-route-history.js?v=1"></script>
 <script src="admin-season.js?v=3"></script>
 </body>
 </html>

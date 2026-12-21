@@ -1,4 +1,4 @@
-"""Independent, sampled route evidence. Never changes public/live route assignments."""
+"""Independent, sampled route evidence. Learn weak preferences only from independent GPS matches."""
 import hashlib
 import json
 import math
@@ -196,6 +196,50 @@ def record_snapshot(buses):
         finally:
             conn.close()
 
+_preferences = (0, {})
+_next_refresh = 0
+
+
+def _preference(items, now):
+    # Keep unknown and provisional slots in the coverage denominator.
+    verified = [(b, r) for b, r, reason, p in items if r and reason == "matched" and not p]
+    counts = Counter(r for _, r in verified)
+    matched = len(verified)
+    route, hits = counts.most_common(1)[0] if counts else (None, 0)
+    times = [b for b, r in verified if r == route]
+    days = len({datetime.fromtimestamp(b, IST).date() for b in times})
+    majority = hits * 2 > matched
+    weight = 0.0
+    if (majority and hits >= 18 and days >= 3 and matched * 4 >= len(items)
+            and now - max(times) <= 3 * 86400):
+        # Maximum advantage equals 100 metres or six degrees of heading.
+        weight = 1.2 * (2 * hits / matched - 1) * min(1, hits / 48)
+    return {"majority_route": route if majority else None, "verified_slots": matched,
+            "majority_slots": hits if majority else 0, "history_bonus": round(weight, 4)}
+
+
+def refresh_preferences():
+    """Collector only. Publish a complete snapshot without blocking predictions."""
+    global _preferences, _next_refresh
+    now = time.time()
+    if now < _next_refresh:
+        return
+    _next_refresh = now + 300
+    rows = report(now)["buses"]
+    _preferences = (now + 7200, {
+        row["bus_id"]: (row["majority_route"], row["history_bonus"])
+        for row in rows if row["history_bonus"] > 0
+    })
+    _next_refresh = now + 3600
+
+
+def preference(bus_id):
+    expires, profiles = _preferences
+    if time.time() < expires:
+        return profiles.get(str(bus_id).strip().upper(), (None, 0.0))
+    return None, 0.0
+
+
 def summarize(rows,now,first_bucket,version,families):
     by_bus=defaultdict(list)
     for bus,bucket,route,reason,provisional in rows:
@@ -215,7 +259,7 @@ def summarize(rows,now,first_bucket,version,families):
         # Require distinct days, a strict majority of ALL sampled operating slots,
         # and no tie. Unknown evidence is not silently excluded from denominator.
         eligible=bool(ready and route and n>=60 and distinct_days>=7 and share>=.70 and (len(ranked)<2 or n>ranked[1][1]))
-        buses.append({"bus_id":bid,"observed_slots":total,"matched_slots":known,"unknown_slots":total-known,
+        buses.append({**_preference(items, now), "bus_id":bid,"observed_slots":total,"matched_slots":known,"unknown_slots":total-known,
             "observed_days":days,"dominant_route_id":route,"dominant_share_of_observed":round(share,4),
             "dominant_share_of_matched":round(n/known,4) if known else None,"dominant_days":distinct_days,
             "route_counts":dict(ranked),"unknown_reasons":dict(Counter(reason for _,r,reason,_ in items if not r)),

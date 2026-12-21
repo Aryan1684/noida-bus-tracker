@@ -91,8 +91,9 @@ def _run_processing(enrich):
         try:
             buses = refresh_noida_electric_buses(enrich=enrich, captured=captured)
             try:
-                from services.route_observations import record_snapshot
+                from services.route_observations import record_snapshot, refresh_preferences
                 record_snapshot(buses)
+                refresh_preferences()
             except Exception as error:
                 print(f"Route observation persistence failed: {type(error).__name__}", flush=True)
         except Exception as error:
