@@ -15,8 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 22
     env:
-      CANDIDATE_RUN: '50853630188'
-      CANDIDATE_SHA: '5d27f8b45106a6da3936703a0d5337eb102f2c9f'
+      CANDIDATE_RUN: '50855090906'
+      CANDIDATE_SHA: '10386f19670d3ce2e15a271f5cd8e6100e68cde8'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,6 +43,8 @@ jobs:
           kill -0 "$pid" || { tail -60 /tmp/emulator.log; exit 1; }
           timeout 120 adb wait-for-device || { tail -50 /tmp/emulator.log; exit 1; }
           timeout 210 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { tail -60 /tmp/emulator.log; exit 1; }
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell svc power stayon true
           adb shell input keyevent 82
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
@@ -81,6 +83,8 @@ jobs:
           set -euo pipefail
           (cd candidate && sha256sum -c SHA256SUMS.txt)
           echo 'cbb50dd682ddc0b5effd4436587b5f6f7eb305e499886e2af946d294524208ec  frontend/downloads/noida-bus-tracker-install.apk' | sha256sum -c -
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
           python3 -u scripts/test_govin_upgrade.py
 
       - name: Stop emulator
