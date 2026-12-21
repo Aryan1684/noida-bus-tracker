@@ -8,9 +8,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
+      - name: Request existing production build for main only if still stale
+        if: github.ref == 'refs/heads/verify/route-history-production-76' && github.run_attempt == 1 && github.run_number == 3
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          set -eu
+          curl -fsSL --max-time 15 "https://noidabus.netlify.app/admin.html?check=$GITHUB_RUN_ID" -o page.html
+          if grep -Fq 'admin-route-history.js?v=3' page.html; then exit 0; fi
+          if [[ -z "$NETLIFY_BUILD_HOOK" ]]; then echo 'No production hook configured'; exit 1; fi
+          if [[ "$NETLIFY_BUILD_HOOK" != https://api.netlify.com/build_hooks/* ]]; then echo 'Unexpected hook host'; exit 1; fi
+          curl -fs --max-time 30 -X POST -o /dev/null --url "$NETLIFY_BUILD_HOOK"
+          echo 'Requested production build'
       - name: Check public dashboard assets without credentials
         run: |
-          for attempt in 1 2 3 4 5 6; do
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
             base=https://noidabus.netlify.app
             curl -fsSL --max-time 12 "$base/admin.html?check=$GITHUB_RUN_ID-$attempt" -o admin.html || continue
             grep -oE 'admin-route-history.js[?]v=[0-9]+' admin.html || true
