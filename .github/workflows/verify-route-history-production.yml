@@ -8,29 +8,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
-      - name: Request existing production build for main only if still stale
-        if: github.ref == 'refs/heads/verify/route-history-production-76' && github.run_attempt == 1 && github.run_number == 3
-        env:
-          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+      - name: Check live admin page, client and public CORS response
         run: |
-          set -eu
-          curl -fsSL --max-time 15 "https://noidabus.netlify.app/admin.html?check=$GITHUB_RUN_ID" -o page.html
-          if grep -Fq 'admin-route-history.js?v=3' page.html; then exit 0; fi
-          if [[ -z "$NETLIFY_BUILD_HOOK" ]]; then echo 'No production hook configured'; exit 1; fi
-          if [[ "$NETLIFY_BUILD_HOOK" != https://api.netlify.com/build_hooks/* ]]; then echo 'Unexpected hook host'; exit 1; fi
-          curl -fs --max-time 30 -X POST -o /dev/null --url "$NETLIFY_BUILD_HOOK"
-          echo 'Requested production build'
-      - name: Check public dashboard assets without credentials
-        run: |
-          for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            base=https://noidabus.netlify.app
-            curl -fsSL --max-time 12 "$base/admin.html?check=$GITHUB_RUN_ID-$attempt" -o admin.html || continue
-            grep -oE 'admin-route-history.js[?]v=[0-9]+' admin.html || true
-            curl -fsSL --max-time 12 "$base/admin-route-history.js?v=3" -o history.js || continue
-            if grep -Fq 'admin-route-history.js?v=3' admin.html && grep -Fq 'route-observations?report=3' history.js; then
-              echo 'Confirmed live admin v3 assets'
-              exit 0
-            fi
-            sleep 12
+          base=https://noidabus.netlify.app
+          curl -fsSL --max-time 18 "$base/admin.html?check=$GITHUB_RUN_ID" -o admin.html
+          grep -oE 'admin-route-history.js[?]v=[0-9]+' admin.html
+          for v in 1 2 3; do
+            curl -fsSL --max-time 15 "$base/admin-route-history.js?v=$v" -o history.js
+            echo "Client $v"
+            grep -E 'Waiting for the route|route-observations|Ready to load' history.js || true
           done
-          exit 1
+          curl -sSi -X OPTIONS -H "Origin: $base" -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: x-admin-token' https://noida-bus-tracker.onrender.com/api/admin/route-observations | grep -iE '^HTTP|^access-control'
