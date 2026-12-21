@@ -25,6 +25,9 @@ def make_app(role):
     @app.get("/api/admin/analytics")
     def report():
         return {"local_report": True}
+    @app.get("/api/admin/route-observations")
+    def history():
+        return {"local_history": True}
     @app.post("/api/admin/forecast-model/train")
     def train():
         return {"trained": True}
@@ -33,6 +36,16 @@ def make_app(role):
 
 
 class RoleTests(unittest.TestCase):
+    def test_history_reads_shared_table_without_worker_proxy(self):
+        with patch("services.backend_role._forward") as forward, patch(
+                "services.backend_role.verify_admin_token", side_effect=lambda t: t == "test"):
+            client = make_app("api")
+            self.assertEqual(client.get("/api/admin/route-observations").status_code, 401)
+            response = client.get("/api/admin/route-observations", headers={"X-Admin-Token": "test"})
+            self.assertEqual(response.json(), {"local_history": True})
+            forward.assert_not_called()
+        self.assertEqual(make_app("processing").get("/api/admin/route-observations").status_code, 404)
+
     def test_default_monolith(self):
         self.assertEqual(read_config({}), ("monolith", "", ""))
         self.assertEqual(make_app("monolith").get("/api/buses").json(), {"count": 1})

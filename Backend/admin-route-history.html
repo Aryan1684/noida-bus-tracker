@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bus route history · Noida Bus Tracker</title>
+<style nonce="NONCE_VALUE">
+*{box-sizing:border-box}body{margin:0;background:#f2f6f6;color:#102e36;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:clamp(16px,4vw,48px)}small{color:#046d61;font-weight:750;letter-spacing:.09em}
+h1{font-size:clamp(26px,5vw,40px);letter-spacing:-.04em;margin:.25em 0}p{max-width:75ch;color:#425b64}
+form,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap}input,button{border:1px solid #98b2b4;padding:12px;border-radius:9px;font:inherit;min-width:0;max-width:100%}
+input{flex:1 1 220px}button{background:#03695c;color:white;font-weight:650;cursor:pointer;border-color:#03695c}
+button:disabled{opacity:.65}#clear{background:white;color:#03695c}#status{font-weight:600}
+.scroll{overflow:auto;max-height:65vh;background:white;border-radius:12px}table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:13px;border-bottom:1px solid #e2ebea}th{position:sticky;top:0;background:#143d45;color:white}
+td:first-child{font-weight:700}tr:hover{background:#e6f7f3}
+</style></head><body><main>
+<small>NOIDA BUS TRACKER / ADMIN</small>
+<h1>Bus route history</h1>
+<p>Last 14 days · One sample every 10 minutes. A majority requires over half of verified matches. All matches include provisional roads, which earn no bonus.</p>
+<form id="access" autocomplete="off">
+<label for="key">Admin token</label><input id="key" type="password" required autocomplete="off">
+<button id="load">Load route history</button><button id="clear" type="button">Clear</button>
+</form>
+<p id="status" role="status">Use your existing admin token. This page does not save it.</p>
+<section id="results" hidden>
+<header><label for="filter">Find a bus</label><input id="filter" placeholder="Enter bus number" type="search"></header>
+<p id="count"></p>
+<div class="scroll"><table><thead><tr><th>Bus number</th><th>All matches</th><th>Majority route</th><th>Share</th><th>Verified / sampled</th><th>Max bonus</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section></main>
+<script nonce="NONCE_VALUE">
+const byId = id => document.getElementById(id);
+let buses = [], current;
+function render(){
+  const query = byId('filter').value.trim().toUpperCase();
+  const visible = buses.filter(bus => bus.bus_id.toUpperCase().includes(query));
+  byId('count').textContent = visible.length + ' of ' + buses.length + ' buses';
+  byId('rows').replaceChildren();
+  for(const b of visible){
+    const tr = byId('rows').insertRow();
+    const counts = Object.entries(b.route_counts || {}).map(([name,n])=>name+' ('+n+')').join(', ');
+    const share = b.majority_route && b.verified_slots ? (100*b.majority_slots/b.verified_slots).toFixed(1)+'%' : '—';
+    for(const value of [b.bus_id,counts||'No match',b.majority_route||'—',share,
+      (b.verified_slots??'—')+' / '+b.observed_slots,b.history_bonus?.toFixed(4)??'—']){
+      tr.insertCell().textContent=value;
+    }
+  }
+}
+function reset(){
+  current?.abort(); current=null; buses=[]; byId('key').value=''; byId('filter').value='';
+  byId('results').hidden=true; byId('rows').replaceChildren(); byId('count').textContent='';
+  byId('status').textContent=''; byId('load').disabled=false;
+}
+byId('clear').onclick=reset;
+window.addEventListener('pagehide',reset);
+byId('filter').oninput=render;
+byId('access').onsubmit=async event=>{
+  event.preventDefault();
+  const token=byId('key').value.trim();
+  reset();
+  if(!token)return;
+  const controller=current=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  byId('load').disabled=true;
+  byId('status').textContent='Loading route history…';
+  try{
+    const response=await fetch('/api/admin/route-observations?report=3',{
+      headers:{'X-Admin-Token':token},cache:'no-store',redirect:'error',signal:controller.signal
+    });
+    if(!response.ok)throw new Error(response.status===401?'Invalid admin token.':'Report unavailable. HTTP '+response.status);
+    const data=await response.json();
+    if(current!==controller)return;
+    buses=data.buses.sort((a,b)=>b.history_bonus-a.history_bonus||a.bus_id.localeCompare(b.bus_id));
+    render();
+    byId('results').hidden=!buses.length;
+    byId('status').textContent=buses.length?buses.filter(b=>b.history_bonus>0).length+' buses eligible for weighting.':'No observations recorded in the last 14 days.';
+  }catch(error){
+    if(current===controller)byId('status').textContent=controller.signal.aborted?'The request timed out. Please retry.':error.message;
+  }finally{
+    clearTimeout(timer);
+    if(current===controller)byId('load').disabled=false;
+  }
+};
+</script></body></html>

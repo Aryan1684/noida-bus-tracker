@@ -142,6 +142,14 @@ class BackendRoleMiddleware:
         path, method = request.url.path, request.method
         route = (method, path)
         selected = route in WORKER_ROUTES or (route in REPORT_ROUTES and (self.role == "processing" or self.offload_reports))
+        # The API reads the shared observations table directly. Keep the worker
+        # endpoint available to older API deployments during a rolling update.
+        if self.role == "api" and route == ("GET", "/api/admin/route-observations"):
+            if TOKEN_HEADER in request.headers:
+                return await _unavailable()(scope, receive, send)
+            if not verify_admin_token(request.headers.get("x-admin-token")):
+                return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
+            selected = False
         if self.role == "processing":
             # Only a cheap liveness check is public; fleet and admin routes need
             # the server-to-server credential in addition to normal admin auth.
