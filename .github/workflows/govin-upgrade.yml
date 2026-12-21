@@ -1,0 +1,79 @@
+name: Check Gov.in upgrade from direct 2.1.17
+on:
+  push:
+    branches: ['android/govin-2.1.17']
+    paths:
+      - '.github/workflows/govin-upgrade.yml'
+      - 'scripts/test_govin_upgrade.py'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      CANDIDATE_RUN: '50853630188'
+      CANDIDATE_SHA: '5d27f8b45106a6da3936703a0d5337eb102f2c9f'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: true
+
+      - name: Prepare disposable Android 14 emulator
+        run: |
+          set -euo pipefail
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sdkmanager --install "system-images;android-34;google_apis;x86_64" "emulator" > /tmp/sdk.log
+          echo no | avdmanager create avd -n govin -k "system-images;android-34;google_apis;x86_64" --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd govin -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 3072 > /tmp/emulator.log 2>&1 &
+          timeout 180 adb wait-for-device || { tail -50 /tmp/emulator.log; exit 1; }
+          timeout 210 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          adb shell wm size 1080x2400
+          adb shell wm density 360
+
+      - name: Confirm source of candidate and wait for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in {1..45}; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")
+            test "$(jq -r .head_sha <<<"$run")" = "$CANDIDATE_SHA"
+            if [ "$(jq -r .status <<<"$run")" = completed ]; then
+              test "$(jq -r .conclusion <<<"$run")" = success
+              exit 0
+            fi
+            sleep 15
+          done
+          exit 1
+
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CANDIDATE_RUN }}
+          name: noida-bus-tracker-govin-2.1.17-37
+          path: candidate
+
+      - name: Install direct 36, upgrade to 37 and test clean install offline
+        run: |
+          set -euo pipefail
+          (cd candidate && sha256sum -c SHA256SUMS.txt)
+          echo 'cbb50dd682ddc0b5effd4436587b5f6f7eb305e499886e2af946d294524208ec  frontend/downloads/noida-bus-tracker-install.apk' | sha256sum -c -
+          python3 -u scripts/test_govin_upgrade.py
+
+      - name: Stop emulator
+        if: always()
+        run: adb emu kill || true
