@@ -10,7 +10,7 @@ jobs:
     steps:
       - name: Check public dashboard assets without credentials
         run: |
-          for attempt in 1 2 3 4 5; do
+          for attempt in 1 2 3 4 5 6; do
             base=https://noidabus.netlify.app
             curl -fsSL --max-time 12 "$base/admin.html?check=$GITHUB_RUN_ID-$attempt" -o admin.html || continue
             grep -oE 'admin-route-history.js[?]v=[0-9]+' admin.html || true
