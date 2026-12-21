@@ -230,6 +230,12 @@ def refresh_preferences():
         row["bus_id"]: (row["majority_route"], row["history_bonus"])
         for row in rows if row["history_bonus"] > 0
     })
+    # Log aggregate health from the same report used by the admin endpoint.
+    # Do not log vehicle IDs, locations or individual assignments.
+    print(f"Route history: buses={len(rows)} "
+          f"verified_rows={sum('verified_slots' in row for row in rows)} "
+          f"sampled={sum(row['observed_slots'] for row in rows)} "
+          f"eligible={len(_preferences[1])}", flush=True)
     _next_refresh = now + 3600
 
 

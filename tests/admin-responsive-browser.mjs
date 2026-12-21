@@ -17,6 +17,13 @@ try{
    if(url.pathname.startsWith("/api/")){
     const headers={"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS"};
     if(route.request().method()==="OPTIONS")return route.fulfill({status:204,headers});
+    if(url.pathname==="/api/admin/route-observations"){
+     if(route.request().headers()["x-admin-token"]!=="test-fixture")return route.fulfill({status:401,headers});
+     return route.fulfill({headers,json:{buses:[
+      {bus_id:"OLD",route_counts:{R1:9},observed_slots:13},
+      {bus_id:"NEW",route_counts:{R2:15},observed_slots:25,verified_slots:20,majority_route:"R2",majority_slots:15,history_bonus:0.4}
+     ]}});
+    }
     if(url.pathname==="/api/admin/seasonal-theme"){
      if(route.request().headers()["x-admin-token"]!=="test-fixture")return route.fulfill({status:401,headers});
      if(route.request().method()==="POST"){
@@ -32,6 +39,12 @@ try{
   });
   await page.goto("http://127.0.0.1:8765/admin.html");
   await page.waitForFunction(()=>document.getElementById("historyTotal")?.textContent==="123");
+  await page.click("#loadRouteHistory");
+  await page.waitForSelector("#routeHistoryRows tr:nth-child(2)",{timeout:6000});
+  const historyRows=await page.locator("#routeHistoryRows tr").allTextContents();
+  assert.match(historyRows[0],/NEW.*75\.0%/);
+  assert.match(historyRows[1],/OLD.*R1 \(9\).*Pending/);
+  assert.equal(await page.locator("#loadRouteHistory").isEnabled(),true);
   assert.equal(await page.locator("#historyCache").textContent(),"40.0%");
   assert.equal(await page.locator("#requestHistoryChart .metric-column").count(),24);
   assert.equal(await page.locator("#historyTable tr").count(),24);
