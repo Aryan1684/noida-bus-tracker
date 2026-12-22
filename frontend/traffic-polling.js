@@ -87,6 +87,10 @@
         return error?.trackerCode === "endpoint_unavailable";
     }
     function busVisibilityDeadline(bus, now = Date.now()) {
+        // Only the server may extend visibility for a stale recovery fix.
+        if (bus?.data_stale === true && bus.is_stale === true &&
+            Number.isFinite(bus.last_known_until) && bus.last_known_until * 1000 > now)
+            return bus.last_known_until * 1000;
         const raw = bus?.gps_fix_time;
         let fix = raw == null || raw === "" ? NaN : Number(raw);
         if (fix >= 1e15) fix /= 1e6;
