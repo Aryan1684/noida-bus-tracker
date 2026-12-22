@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   candidate:
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     if: github.repository == 'Aryan1684/noida-bus-tracker'
     env:
