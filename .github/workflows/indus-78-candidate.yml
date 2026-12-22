@@ -1,0 +1,63 @@
+name: Sign verified Indus build 37
+on:
+  push:
+    branches: [android/indus-78-build-37]
+    paths: ['.github/workflows/indus-78-candidate.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    if: github.repository == 'Aryan1684/noida-bus-tracker'
+    env:
+      APK: noida-bus-tracker-phonepe-2.1.17-37.apk
+      EXPECTED: 0f4947f9b3607f546ef00ba8edd958b7dffa8061d00ec5c1e06cef67784e9c0c
+    steps:
+      # Only accept the exact tested PhonePe artifact from PR 78, dde7e55c.
+      # No checkout or execution of PR code on the signing runner.
+      - name: Verify pinned archive, test signer, package and version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/Aryan1684/noida-bus-tracker/actions/artifacts/17550635549/zip > input.zip
+          echo 'f690c69bdd8f1388483d19f22ddb040b5226dd4093613e2240cfa231aa7b11bb  input.zip' | sha256sum -c -
+          unzip -p input.zip noida-bus-tracker-phonepe.apk > original.apk
+          sdk=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          echo "SDK=$(dirname "$sdk")" >> "$GITHUB_ENV"
+          "$sdk" verify --print-certs original.apk > before.txt
+          grep -F 'certificate SHA-256 digest: c524b1564ce8902081ab3f497ce76b5a3a81cafc2136aed73019f4e32edc7e76' before.txt
+          "$(dirname "$sdk")/aapt" dump badging original.apk > original.txt
+          grep -F "package: name='com.noidabus.noida_bus_tracker' versionCode='37' versionName='2.1.17'" original.txt
+      - name: Sign candidate only
+        env:
+          KEY_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ks=$(mktemp)
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$ks"
+          "$SDK/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$APK" original.apk
+      - name: Check release certificate, alignment and package
+        run: |
+          set -euo pipefail
+          "$SDK/apksigner" verify --print-certs "$APK" | tee certificate.txt
+          test "$(sed -n 's/.*certificate SHA-256 digest: //p' certificate.txt)" = "$EXPECTED"
+          "$SDK/zipalign" -c 4 "$APK"
+          "$SDK/aapt" dump badging "$APK" > signed.txt
+          diff original.txt signed.txt
+          sha256sum "$APK" | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phonepe-signed-2.1.17-37
+          path: |
+            noida-bus-tracker-phonepe-2.1.17-37.apk
+            SHA256SUMS.txt
+            certificate.txt
+          if-no-files-found: error
+          retention-days: 14
