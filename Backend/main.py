@@ -36,7 +36,9 @@ from services.database_health import database_health, start_database_health, sto
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
-from services.collector_guard import start_collector_guard
+from services.collector_guard import CollectorHandoff, start_collector_guard
+
+_collector_handoff = CollectorHandoff()
 
 BACKEND_CONFIG = read_config()
 BACKEND_ROLE = BACKEND_CONFIG[0]
@@ -347,10 +349,13 @@ def _night_optimization_active():
 
 @app.on_event("startup")
 def startup_live_gps_collector():
-    if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
+    if BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}:
         start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
-    if BACKEND_ROLE != "api":
+    if BACKEND_ROLE == "processing":
+        _collector_handoff.start(DATABASE_CONFIG["ml"], lambda: start_collector(
+            enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active))
+    elif BACKEND_ROLE != "api":
         start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
     start_database_health()
     if BACKEND_ROLE != "processing":
@@ -359,7 +364,9 @@ def startup_live_gps_collector():
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
-    if BACKEND_ROLE != "api":
+    if BACKEND_ROLE == "processing":
+        _collector_handoff.stop(stop_collector)
+    elif BACKEND_ROLE != "api":
         stop_collector()
     stop_database_health()
     if BACKEND_ROLE != "processing":
@@ -1475,6 +1482,29 @@ def _assemble_processed_buses():
     )
 
 
+# Temporary UPSRTC recovery window, ending 22 Dec 2026 at 14:00 IST.
+RECOVERY_END = 1797928200
+
+
+def visible_fleet(buses, now):
+    """Expose older Noida electric fixes only as last-known positions."""
+    result = []
+    for bus in buses:
+        if public_bus_visible(bus, now):
+            result.append(bus)
+        elif now < RECOVERY_END and is_local_electric_bus(bus):
+            # Do not mutate the shared fleet cache or change the source GPS time.
+            last = dict(bus, last_known_until=RECOVERY_END, data_stale=True,
+                        is_stale=True, gps_freshness="stale", vehicle_status="no_signal",
+                        prediction_applied=False, prediction_available=False,
+                        prediction_enabled=False, forecast_3m=None,
+                        forecast_3m_available=False, forecast_sync_status="unavailable",
+                        heading=None, gps_heading=None, movement_label="Last known location")
+            last.pop("previous_forecast_3m", None)
+            result.append(last)
+    return result
+
+
 @app.get("/api/buses")
 def get_buses():
     # The existing packaged Fleet Map understands this envelope. Keep this
@@ -1487,7 +1517,7 @@ def get_buses():
             "expires_at": sleep.get("expires_at"),
         }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
     now = time.time()
-    buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    buses = visible_fleet(get_processed_buses(), now)
 
     return {
         "count": len(buses),
@@ -1839,7 +1869,7 @@ def get_nearby_buses(
         raise HTTPException(status_code=400, detail="Invalid coordinates")
 
     now = time.time()
-    buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    buses = visible_fleet(get_processed_buses(), now)
     nearby_buses = []
 
     for source_bus in buses:
