@@ -67,10 +67,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   void initState(){super.initState();WidgetsBinding.instance.addObserver(this);_restore();_experienceTimer=Timer.periodic(const Duration(seconds:30),(_)=>_refreshExperience());}
   Future<void> _restore() async {
     try{
-      final prefs=await SharedPreferences.getInstance();
+      final prefs=await SharedPreferences.getInstance().timeout(const Duration(seconds:2));
       final saved=prefs.getString('app_palette');
       AppExperience initial=AppExperience.empty;
-      try{initial=AppExperience.parse(await rootBundle.loadString('assets/app-experience.json'));}catch(_){}
+      try{initial=AppExperience.parse(await rootBundle.loadString('assets/app-experience.json').timeout(const Duration(seconds:1)));}catch(_){}
       try{final cached=prefs.getString(experienceCache);if(cached!=null)initial=AppExperience.parse(cached);}catch(_){}
       if(mounted)setState((){
         if(appPalettes.containsKey(saved))palette=saved!;
@@ -463,6 +463,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   await _sendAnalytics(normalizedEvent,parameters);
  }
  Future<void> _checkForUpdate() async {
+  // Optional website APK notices do not describe the Indus store release.
+  // AndroidUpdateGate still enforces the required version.
+  if (distributionChannel == 'phonepe') return;
   try {
     final info = await PackageInfo.fromPlatform();
     final manifestUri = Uri.parse('$api/api/android-version?ts=${DateTime.now().millisecondsSinceEpoch}');
@@ -818,6 +821,17 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       style: TextStyle(fontSize: 13, height: 1.5, color: Color(0xFF6B7280)),
                     ),
                     const SizedBox(height: 24),
+                    if (distributionChannel == 'phonepe') ...[
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: () => _openRoutes(browseOnly: true),
+                          icon: const Icon(Icons.route_outlined),
+                          label: const Text('Browse routes offline'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -895,8 +909,22 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } finally {_openingFleet=false;}
  }
 
- Future<void> _openRoutes() async {
-  if (routeData.isEmpty) {_toast('Loading routes and stops…');await _loadRoutes();}
+ Future<void> _openRoutes({bool browseOnly = false}) async {
+  if (distributionChannel == 'phonepe' && routeData.isEmpty) {
+    // Use the bundled catalogue even if preferences or the online refresh stall.
+    try {
+      final source = await rootBundle.loadString('assets/noida-network.json')
+          .timeout(const Duration(seconds: 2));
+      if (!mounted) return;
+      if (routeData.isEmpty) {
+        _useCatalogue(source);
+        routeSource = 'Routes included with the app';
+      }
+    } catch (_) {
+      if (!mounted) return;
+    }
+    if (!browseOnly) unawaited(_loadRoutes());
+  } else if (routeData.isEmpty) {_toast('Loading routes and stops…');await _loadRoutes();}
   else unawaited(_loadRoutes());
   if (!mounted) return;
   unawaited(_analytics('routes_opened'));
@@ -916,7 +944,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     padding: EdgeInsets.all(12),
                     child: Text('Routes & stops', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
                   ),
-                  const Padding(
+                  if (browseOnly)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: Text('Expand a route to see its stops. Live bus positions are unavailable.'),
+                    )
+                  else const Padding(
                     padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
                     child: Text('Choose a route or tap a stop to centre the map and find nearby buses.', style: TextStyle(fontSize: 12, color: Color(0xFF6B7280))),
                   ),
@@ -935,10 +968,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                           title: const Text('Landmarks along the route'),
                           subtitle: Text(landmarks.join(' · ')),
                         ),
-                        if (paths.isNotEmpty) TextButton.icon(
+                        if (!browseOnly && paths.isNotEmpty) TextButton.icon(
                           icon: const Icon(Icons.map_outlined),
                           label: const Text('View route on map'),
                           onPressed: () {
+                            if (maintenanceMode) return;
                             Navigator.pop(sheetContext);
                             setState(() { selectedRouteId = route['id']; showRoutes = true; });
                             unawaited(_tactile());
@@ -953,7 +987,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                             subtitle:direction['status']==null?null:Text(direction['status'].toString())),
                           for(final name in List<String>.from(direction['stops']).where(mappedStops.containsKey)) ListTile(
                             dense:true,title:Text(name),trailing:const Icon(Icons.location_on_outlined),
-                            onTap:() async {
+                            onTap: browseOnly ? null : () async {
+                              if (maintenanceMode) return;
                               final point=mappedStops[name];
                               if(point==null) return;
                               Navigator.pop(sheetContext);
