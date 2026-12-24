@@ -28,7 +28,9 @@
     <link rel="preload" href="assets/noida-bus-tracker-mark.svg" as="image" type="image/svg+xml">
     <script src="api-config.js?v=1" defer></script>
     <script src="map-provider.js?v=3" defer></script>
-    <script src="site-status.js?v=4" defer></script>
+    <script src="site-status.js?v=5" defer></script>
+    <link rel="stylesheet" href="winter-window.css?v=1">
+    <script src="noida-weather.js?v=1" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="style.css?v=24">
     <style>
@@ -49,7 +51,7 @@
     <script src="beta-download.js?v=9" defer></script>
 <link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=6">
-<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=10" defer></script>
+<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=11" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
 <script src="support.js?v=5" defer></script>
     <style>
@@ -96,61 +98,8 @@
     <style>
         /* Keep the map near the search field on phones, including seasonal themes. */
         @media (max-width: 720px) {
-            #busMap .finder-mast {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) auto;
-                align-items: center;
-                gap: 4px 8px;
-                min-height: 0;
-                padding: 10px 12px;
-            }
-            #busMap .finder-mast > div:first-child > p,
-            #busMap .season-inline .season-greeting-copy,
             #busMap .finder-fleet-link span,
             #busMap .map-panel-head .eyebrow { display: none; }
-            #busMap #finder-title {
-                font-size: clamp(21px, 5.8vw, 27px);
-                line-height: 1.12;
-                letter-spacing: -.03em;
-                max-width: none;
-                margin: 0;
-                overflow-wrap: anywhere;
-            }
-            #busMap .finder-fleet-link { padding-inline: 12px; justify-content: center; }
-            .season-2026 #busMap .finder-mast { grid-template-columns: minmax(0, 1fr) 35%; }
-            .season-2026 #busMap .finder-mast > div:first-child { display: contents; }
-            /* Keep the countdown and effects button in one measurable group.
-               Leave the lower left cell free for the Fleet Map link. */
-            .season-2026 #busMap .finder-mast .season-inline {
-                display: grid;
-                grid-area: 2 / 1 / 4 / 3;
-                grid-template-columns: minmax(0, 1fr) 35%;
-                grid-template-rows: auto 44px;
-                grid-template-columns: subgrid;
-                grid-template-rows: subgrid;
-                gap: 4px 8px;
-                margin: 0;
-                align-self: stretch;
-            }
-            .season-2026 #busMap #finder-title { grid-area: 1 / 1; z-index: 2; }
-            .season-2026 #busMap .season-countdown { grid-area: 1 / 1; z-index: 2; padding: 0; }
-            .season-2026 #busMap .christmas-bus-art {
-                position: static;
-                grid-area: 1 / 2 / 3 / 3;
-                width: 100%;
-                height: 64px;
-                object-fit: contain;
-                opacity: 1;
-            }
-            .season-2026 #busMap .finder-fleet-link { grid-area: 3 / 1; width: 100%; z-index: 3; }
-            .season-2026 #busMap .season-inline .christmas-toggle {
-                grid-area: 2 / 2;
-                justify-self: stretch;
-                padding: 4px;
-                min-height: 44px;
-                white-space: normal;
-                z-index: 2;
-            }
             #busMap .finder-search { padding: 9px 10px; gap: 6px; }
             #busMap .finder-search-heading { font-size: 13px; }
             #busMap .area-opt-in { padding: 0; border: 0; background: none; gap: 0 8px; }
@@ -201,14 +150,18 @@
 
     <main>
         <section id="busMap" class="finder-board" aria-labelledby="finder-title">
-            <header class="finder-mast">
-                <div>
-                    <p class="finder-region">Noida · Greater Noida</p>
-                    <h1 id="finder-title">Find your <em>bus.</em></h1>
-                    <p>Choose a starting point to see electric buses near you.</p>
+            <header class="weather-mast" id="noidaWeather">
+                <div class="weather-scene" aria-hidden="true">
+                    <div class="orb"></div><div class="skyline"></div>
+                    <div class="viaduct"></div><div class="weather-bus"></div><div class="air"></div>
                 </div>
-                <div class="finder-track-art" aria-hidden="true"><i></i><i></i><i></i></div>
-                <a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a>
+                <div class="weather-copy">
+                    <div class="weather-region">Noida · Greater Noida</div>
+                    <h1 id="finder-title">Find your bus</h1>
+                    <div id="wxDetail">Choose a starting point below.</div>
+                    <div id="wxSource" hidden><span></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
+                </div>
+                <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a></div>
             </header>
             <section class="finder-search" aria-label="Choose your starting point">
                 <div class="finder-search-heading">
