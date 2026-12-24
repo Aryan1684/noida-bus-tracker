@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 34">
+  <defs>
+    <linearGradient id="steel" x2="0" y2="1">
+      <stop stop-color="#fff9ea"/><stop offset=".65" stop-color="#d7e5e9"/><stop offset="1" stop-color="#7c91a5"/>
+    </linearGradient>
+    <g id="coach">
+      <path fill="#162739" d="M14 25h90v9H14z"/>
+      <path fill="#90a3b7" d="M21 6l5-6h60l6 6z"/>
+      <rect x="1" y="4" width="116" height="26" rx="4" fill="url(#steel)"/>
+      <path stroke="#06b8b4" stroke-width="5" d="M1 23h116"/>
+      <path stroke="#21384a" stroke-width="12" d="M4 14h110"/>
+      <path stroke="#ffe3aa" stroke-width="8" stroke-dasharray="10 3" d="M8 14h103"/>
+      <path fill="#748f9e" d="M19 7h15v21H19zM84 7h15v21H84z"/>
+      <path stroke="#263c4e" stroke-width="9" stroke-dasharray="5 2" d="M20 14h12m53 0h12"/>
+    </g>
+  </defs>
+  <path stroke="#1e3447" stroke-width="21" d="M55 17h250"/>
+  <use href="#coach" x="4"/><use href="#coach" x="121"/><use href="#coach" x="238"/>
+  <path fill="url(#steel)" d="M0 30Q4 6 19 4h8v26zm360 0Q356 6 341 4h-8v26z"/>
+  <path fill="#1c3143" d="M3 20Q9 6 19 6h4l-4 14zm354 0Q351 6 341 6h-4l4 14z"/>
+  <path stroke="#06b8b4" stroke-width="5" d="M2 23h26m304 0h26"/>
+  <path stroke="#fff6bd" stroke-width="3" d="M2 26h8"/><path stroke="#ef5357" stroke-width="3" d="M350 26h8"/>
+</svg>

@@ -39,7 +39,16 @@ toggle=make("button",x?"christmas-toggle frost-toggle":"christmas-toggle");toggl
 toggle.setAttribute("aria-label",x?"Toggle Frost Mode":"Toggle decorative seasonal animation");
 toggle.onclick=()=>{if(x){frost=!frost;try{localStorage.setItem("noidaUnifiedFrost",frost?"on":"off");}catch{}}else{paused=!paused;try{localStorage.setItem("noidaSeasonMotion",paused?"off":"on");}catch{}}motion();};
 if(!nativeApp)banner.append(toggle);
-if(doc.getElementById("weatherActions")){add(doc.getElementById("weatherActions"),toggle);}else if(mast){add(mast.querySelector("div")||mast,banner);}else if(doc.body.classList.contains("view-fleet")){const head=doc.querySelector(".explorer-head");if(head)add(head,banner);}else if(isSleep){const content=doc.querySelector(".content");if(content){add(content,banner);}}
+const weatherActions = doc.getElementById("weatherActions");
+if (weatherActions) {
+    if (!nativeApp) add(weatherActions, toggle);
+    if (x && !nativeApp && (!selectedEvent || selectedEvent.id === "christmas-2026")) {
+        const card = doc.getElementById("noidaWeather");
+        card.classList.add("christmas-stop");
+        restore.push(() => card.classList.remove("christmas-stop"));
+        changeText(card.querySelector(".weather-region"), title.textContent);
+    }
+}else if(mast){add(mast.querySelector("div")||mast,banner);}else if(doc.body.classList.contains("view-fleet")){const head=doc.querySelector(".explorer-head");if(head)add(head,banner);}else if(isSleep){const content=doc.querySelector(".content");if(content){add(content,banner);}}
 if(isSleep&&(!selectedEvent||["christmas-2026","new-year-2027"].includes(selectedEvent.id))){const art=make("img","christmas-night-art");art.src=x?"assets/christmas-night.svg":"assets/newyear-night.svg";art.alt="";add(doc.querySelector(".scene"),art);change(doc.querySelector(".night-label"),'<i></i> '+(x?"CHRISTMAS NIGHT":"NEW YEAR NIGHT"));const caption=doc.querySelector(".scene-caption span:first-child");change(caption,x?"SANTA’S LAST STOP":"THE FIRST NIGHT OF A NEW JOURNEY");}
 if(isSleep&&selectedEvent){changeText(doc.querySelector(".scene-caption span:first-child"),selectedEvent.sleep_title||selectedEvent.title);}
 if(previewMode){const nav=make("nav","christmas-preview-links");nav.setAttribute("aria-label","Season previews");for(const [name,path] of [["Home","./"],["Fleet Map","fleet.html"],["Sleep page","sleep.html"]]){const a=doc.createElement("a");a.textContent=name;a.href=path+"?"+kind+"=preview";nav.append(a);}const other=doc.createElement("a");other.textContent=x?"New Year preview":"Christmas preview";other.href=(isSleep?"sleep.html":doc.body.classList.contains("view-fleet")?"fleet.html":"./")+"?"+(x?"newyear":"christmas")+"=preview";nav.append(other);banner.append(nav);}

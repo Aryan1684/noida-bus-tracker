@@ -29,7 +29,7 @@
     <script src="api-config.js?v=1" defer></script>
     <script src="map-provider.js?v=3" defer></script>
     <script src="site-status.js?v=5" defer></script>
-    <link rel="stylesheet" href="winter-window.css?v=1">
+    <link rel="stylesheet" href="winter-window.css?v=2">
     <script src="noida-weather.js?v=1" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="style.css?v=24">
@@ -51,7 +51,7 @@
     <script src="beta-download.js?v=9" defer></script>
 <link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=6">
-<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=11" defer></script>
+<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=12" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
 <script src="support.js?v=5" defer></script>
     <style>
@@ -153,7 +153,24 @@
             <header class="weather-mast" id="noidaWeather">
                 <div class="weather-scene" aria-hidden="true">
                     <div class="orb"></div><div class="skyline"></div>
-                    <div class="viaduct"></div><div class="weather-bus"></div><div class="air"></div>
+                    <div class="viaduct"><div class="aqua-train"></div></div><div class="weather-bus"></div><div class="air"></div>
+                </div>
+                <div class="holiday-stop" aria-hidden="true">
+                    <svg viewBox="0 0 130 165" class="holiday-fir">
+                        <ellipse cx="65" cy="151" rx="64" ry="8" fill="#e0f6ff"/>
+                        <path fill="#754233" d="M60 124h11v27H60z"/>
+                        <path fill="#075647" stroke="#c9efea" stroke-width="3" stroke-linejoin="round"
+                              d="M65 18L36 64l12-2-26 39 17-4-32 41q56 12 116 0L91 97l17 4-26-39 12 2z"/>
+                        <path fill="#148469" d="M65 20L39 63q25 8 52 0zM48 67L25 99q39 13 80 0L83 67q-18 8-35 0"/>
+                        <path fill="none" stroke="#ffd77a" stroke-width="2" d="M47 48q11 11 40 9M38 82q31 6 48-11M27 116q12 12 75 4"/>
+                        <g fill="#ed4351" stroke="#ffb399"><circle cx="66" cy="46" r="4"/><circle cx="45" cy="91" r="5"/><circle cx="87" cy="93" r="4"/><circle cx="75" cy="129" r="5"/><circle cx="96" cy="112" r="5"/></g>
+                        <g fill="#ffedab" class="fairy-bulbs">
+                            <path d="M65 1l4 11 12 1-9 8 3 11-10-6-10 6 3-11-9-8 12-1z"/>
+                            <circle cx="53" cy="52" r="3"/><circle cx="76" cy="57" r="3"/><circle cx="55" cy="83" r="3"/><circle cx="76" cy="77" r="3"/><circle cx="44" cy="121" r="3"/><circle cx="67" cy="122" r="3"/><circle cx="86" cy="121" r="3"/><circle cx="63" cy="99" r="4"/>
+                        </g>
+                        <path fill="#da2e43" d="M15 130h29v23H15zM87 138h24v16H87z"/>
+                        <path stroke="#ffd583" stroke-width="4" d="M29 130v23m-15-17h31m54 2v16m-13-11h26"/>
+                    </svg>
                 </div>
                 <div class="weather-copy">
                     <div class="weather-region">Noida · Greater Noida</div>
