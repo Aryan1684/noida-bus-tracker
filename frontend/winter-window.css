@@ -109,11 +109,12 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
 @media(max-width:1050px) {
   .holiday-fir {left:45%;height:73%}
   #noidaWeather .weather-copy {max-width:45%}
-  #noidaWeather .orb {left:49%}
+  #noidaWeather .orb {left:62%}
   #noidaWeather #weatherActions {flex-direction:column;align-items:end}
 }
 @media(max-width:760px){
   #noidaWeather {padding:15px 14px 105px}
+  #noidaWeather .weather-copy {max-width:73%}
   .christmas-stop .weather-region {font-size:clamp(24px,6.5vw,32px);text-wrap:balance}
   #noidaWeather.christmas-stop #finder-title {font-size:20px}
   #noidaWeather #weatherActions {flex-direction:row;align-items:center}
