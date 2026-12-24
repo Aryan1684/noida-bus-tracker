@@ -13,6 +13,11 @@ const trackerReady = (function () {
             });
             if (response.ok) {
                 const status = await response.json();
+                // Never start weather requests until the public page is confirmed awake.
+                document.documentElement.dataset.trackerOpen = String(status.enabled === false);
+                window.dispatchEvent(new CustomEvent("tracker-availability", {
+                    detail: status.enabled === false,
+                }));
                 if (status.enabled) {
                     const suffix = /\/fleet\.html$/.test(location.pathname) ? "?view=fleet" : "";
                     location.replace((status.kind === "sleep" ? "./sleep.html" : "./maintenance.html") + suffix);
