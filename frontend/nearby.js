@@ -99,7 +99,7 @@
       let mass=b.r*b.r;
       const lo=Math.floor(Math.min(x,drag.last)*100/rect.width);
       const hi=Math.ceil(Math.max(x,drag.last)*100/rect.width);
-      for(let i=Math.max(0,lo-1);i<=Math.min(100,hi+1);i++){
+      for(let i=Math.max(0,lo-1);i<=Math.min(100,hi+1) && mass<121;i++){
         mass+=s.depth[i]*.7;s.depth[i]=0;
       }
       b.r=Math.min(11,Math.sqrt(mass));
