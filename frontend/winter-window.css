@@ -146,3 +146,52 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
 #noidaWeather.newyear-stop #finder-title {font-size:clamp(19px,2vw,26px);margin:10px 0 3px}
 #noidaWeather.newyear-stop .weather-scene::after {background:linear-gradient(90deg,#171735fa,#322861da 32%,transparent 68%)}
 #noidaWeather.newyear-stop .weather-bus {background-image:url("assets/newyear-bus.svg");width:108px;height:60px;bottom:8px}
+
+/* Independent weather layers keep the controls and readings clear. */
+#noidaWeather .weather-bus::after {display:none}
+#noidaWeather[data-night=true] .weather-bus::after {display:block}
+#noidaWeather[data-night=true]:not([data-sky=sunset]) {--sky:#0b1930;--horizon:#415677}
+#noidaWeather[data-night=true] .viaduct::before {
+  content:"";position:absolute;inset:0 0 -4px;
+  background-repeat:repeat-x;
+  background-image:radial-gradient(ellipse 26px 32px at 68px 13px,#ffdc8877,transparent),
+    radial-gradient(ellipse 7px 3px at 68px 12px,#fffac0 50%,#ffbd56 72%,transparent),
+    linear-gradient(90deg,transparent 55px,#9ba9ac 55px 70px,transparent 70px),
+    linear-gradient(90deg,transparent 55px,#8093a1 55px 57px,transparent 57px);
+  background-size:144px 100%,144px 100%,144px 2px,144px 100%;
+  background-position:0 0,0 0,0 9px,0 10px;
+}
+#noidaWeather[data-fog] .air {animation:none;background:none}
+#noidaWeather[data-fog=light] .air,#noidaWeather[data-fog=dense] .air {
+  background:linear-gradient(transparent,#c6dce4b0 80%),radial-gradient(ellipse at 64% 58%,#f3fafbaf,transparent 65%);
+  opacity:.52;animation:mist-drift 14s ease-in-out infinite alternate;inset:-6%;
+}
+#noidaWeather[data-fog=dense] .air {opacity:.97;background-color:#bdcfd96b}
+@keyframes mist-drift {to{transform:translateX(5%)}}
+#noidaWeather[data-rain=true] .weather-scene::before {
+  content:"";position:absolute;bottom:0;left:0;right:0;height:20px;z-index:1;
+  background:repeating-linear-gradient(175deg,transparent 0 3px,#10203670 4px),
+    repeating-linear-gradient(90deg,#8fc2df44 0 22px,#ffce7988 43px 59px,#cadbff55 80px 144px);
+  filter:blur(1px);transform:skewX(-25deg);
+}
+#noidaWeather[data-rain=true] .air::after {
+  content:"";position:absolute;inset:-48px 0;
+  background:radial-gradient(ellipse 1.7px 4px at 12px 18px,#e6f9ffc9,transparent),
+    radial-gradient(ellipse 2px 6px at 32px 8px,#effaff90,transparent),
+    repeating-linear-gradient(103deg,transparent 0 19px,#d5f1ff33 20px 21px);
+  background-size:43px 48px,67px 96px,65px 48px;animation:wet-window 1.6s linear infinite;
+}
+@keyframes wet-window {to{background-position:0 48px,0 96px,-11px 48px}}
+#noidaWeather[data-frost=true] .weather-scene {
+  box-shadow:inset 0 0 28px 6px #f5fcffab;
+}
+#noidaWeather[data-frost=true] .air::before {
+  content:"";position:absolute;inset:0;
+  background:repeating-conic-gradient(from 20deg at 90% 8%,#faffff8c 0 2deg,transparent 3deg 11deg),#c1edff4a;
+  mask-image:linear-gradient(#000,transparent 26%,transparent 73%,#000);
+  backdrop-filter:blur(3px);
+}
+@media(prefers-reduced-motion:reduce){
+  #noidaWeather .air,#noidaWeather .air::after {animation:none!important}
+}
+.christmas-motion-off #noidaWeather .air,.christmas-motion-off #noidaWeather .air::after {animation-play-state:paused}

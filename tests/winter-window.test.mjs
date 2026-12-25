@@ -69,3 +69,27 @@ test("All three versions are available on noidabustt previews only, never on pro
     }
     assert.equal(previewSeason("deploy-preview-83--noidabustt.netlify.app",""),null);
 });
+
+test("visibility thresholds and combined weather effects",()=>{
+    const weather=extra=>describe({current:{...input,...extra}},now);
+    for (const [visibility,fog] of [[0,"dense"],[299,"dense"],[300,"light"],[1000,"light"],[1001,""],[null,""]])
+        assert.equal(weather({visibility}).fog,fog);
+    const mix=weather({visibility:120,temperature_2m:4,weather_code:63,is_day:0});
+    assert.equal(mix.fog,"dense");
+    assert.ok(mix.rain && mix.frost && mix.night);
+    assert.equal(weather({temperature_2m:5}).frost,false);
+    assert.equal(weather({weather_code:75}).rain,false);
+    const day={current:input,daily:{sunrise:[input.time-30000],sunset:[input.time+15]}};
+    assert.equal(describe(day,now).night,false);
+    assert.equal(describe(day,now+16000).night,true);
+});
+
+test("download options replace the welcome notice",()=>{
+    const home=read("index.html");
+    const dialog=home.match(/<dialog id="androidDownload"[\s\S]*?<\/dialog>/)[0];
+    assert.doesNotMatch(home,/Namaste|PhonePe Appstore <span>Coming/i);
+    assert.match(dialog,/www\.phonepeappstore\.com\/apps\/travel-and-local\/noida-bus-tracker\/com\.noidabus\.noida_bus_tracker/);
+    assert.match(dialog,/data-beta-download href="\/downloads\/noida-bus-tracker-install\.apk"/);
+    assert.match(dialog,/<button disabled[^>]*><span>Google Play Store/);
+    assert.match(dialog,/Continue to web tracker/);
+});

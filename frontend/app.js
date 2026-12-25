@@ -148,42 +148,32 @@ function compareBusRanking(a, b) {
 
 
 
-function initializeAppComingSoon() {
-    const openButton = document.getElementById("appComingSoonBtn");
-    const modal = document.getElementById("appComingSoonModal");
-    const closeButton = document.getElementById("appComingSoonClose");
-    const okayButton = document.getElementById("appComingSoonOkay");
-
-    if (!openButton || !modal) return;
-
-    function open() {
-        modal.classList.remove("hidden");
-        document.body.style.overflow = "hidden";
-        if (closeButton) closeButton.focus();
-        if (window.noidaBusAnalytics && window.noidaBusAnalytics.track) {
-            window.noidaBusAnalytics.track("android_app_modal_opened", {source:"android_app_button"});
-        }
+function initializeAndroidDownload() {
+    const dialog = document.getElementById("androidDownload");
+    const button = document.getElementById("appComingSoonBtn");
+    if (!dialog || !button || !dialog.showModal) return;
+    const skip = dialog.querySelector("#skipInstall");
+    const key = "noidaTrackerWarningAcknowledged";
+    try { skip.checked = localStorage.getItem(key) === "true"; } catch (_) {}
+    function savePreference() {
+        try {
+            if (skip.checked) localStorage.setItem(key, "true");
+            else localStorage.removeItem(key);
+        } catch (_) {}
     }
-
-    function close() {
-        modal.classList.add("hidden");
-        document.body.style.overflow = "";
-        openButton.focus();
-    }
-
-    openButton.addEventListener("click", open);
-    if (closeButton) closeButton.addEventListener("click", close);
-    if (okayButton) okayButton.addEventListener("click", close);
-
-    modal.addEventListener("click", event => {
-        if (event.target === modal) close();
+    button.addEventListener("click", () => {
+        dialog.showModal();
+        window.noidaBusAnalytics?.track?.("android_app_modal_opened", {source:"android_app_button"});
     });
-
-    document.addEventListener("keydown", event => {
-        if (event.key === "Escape" && !modal.classList.contains("hidden")) {
-            close();
-        }
+    skip.addEventListener("change", savePreference);
+    dialog.addEventListener("click", event => {
+        if (event.target === dialog || event.target.closest(".install-close, .install-web")) dialog.close();
     });
+    dialog.addEventListener("close", () => {
+        if (document.activeElement === document.body) button.focus({preventScroll:true});
+    });
+    const inApp = /;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(navigator.userAgent);
+    if (!skip.checked && !inApp && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
 }
 
 document.addEventListener(
@@ -192,8 +182,7 @@ document.addEventListener(
         initializeMap();
         bindNearbyRoutes();
         initializeRouteCatalog();
-        initializeAppComingSoon();
-        initializeWarningModal();
+        initializeAndroidDownload();
 
         const locationButton = document.getElementById("locationBtn");
         if (locationButton) {
@@ -304,65 +293,6 @@ document.addEventListener(
         }
     }
 );
-
-function initializeWarningModal() {
-    const modal = document.getElementById("warningModal");
-    if (!modal) return;
-
-    const acceptButton = document.getElementById("warningAcceptBtn");
-    const feedbackButton = document.getElementById("warningFeedbackBtn");
-    const closeButton = document.getElementById("warningCloseBtn");
-    const dontShowAgain = document.getElementById("warningDontShowAgain");
-    const acknowledgementKey = "noidaTrackerWarningAcknowledged";
-
-    try {
-        if (localStorage.getItem(acknowledgementKey) === "true") {
-            modal.classList.add("hidden");
-            return;
-        }
-    } catch (_) {}
-
-    modal.classList.remove("hidden");
-
-    function close() {
-        modal.classList.add("hidden");
-    }
-
-    if (acceptButton) {
-        acceptButton.addEventListener("click", () => {
-            try {
-                if (dontShowAgain && dontShowAgain.checked) {
-                    localStorage.setItem(acknowledgementKey, "true");
-                }
-            } catch (_) {}
-            close();
-        });
-    }
-
-    if (closeButton) {
-        closeButton.addEventListener("click", close);
-    }
-
-    if (feedbackButton) {
-        feedbackButton.addEventListener("click", () => {
-            close();
-            const siteFeedbackButton = document.getElementById("feedbackBtn");
-            if (siteFeedbackButton) {
-                window.setTimeout(() => siteFeedbackButton.click(), 350);
-            }
-        });
-    }
-
-    modal.addEventListener("click", event => {
-        if (event.target === modal) close();
-    });
-
-    document.addEventListener("keydown", event => {
-        if (event.key === "Escape" && !modal.classList.contains("hidden")) {
-            close();
-        }
-    });
-}
 
 function initializeMap() {
     map =
