@@ -1,8 +1,14 @@
 #nearby-results .finder-idle {
   min-width:0; width:100%; padding:12px 0; gap:7px;
 }
-#nearby-results .boarding-scene {
-  width:100%; height:clamp(85px,14vh,140px); object-fit:cover; border-radius:14px;
+.boarding-line {
+  display:flex;align-items:end;justify-content:center;gap:10px;
+  width:min(92%,320px);margin:0 auto 8px;
+}
+.boarding-line::before,.boarding-line::after {
+  content:"";flex:1;height:10px;margin-bottom:3px;
+  background:radial-gradient(circle at center,var(--surface) 2px,#349889 2.5px 4px,transparent 4.5px) center/33.33% 10px repeat-x,
+             linear-gradient(#349889,#349889) center/100% 2px no-repeat;
 }
 #nearby-results .finder-idle strong {font-size:19px;margin-top:4px;color:var(--text)}
 #nearby-results .finder-idle p {margin:0;max-width:38ch;color:var(--board-muted)}
