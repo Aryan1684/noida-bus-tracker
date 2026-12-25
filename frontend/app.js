@@ -855,6 +855,13 @@ function displayBuses(buses) {
     currentBuses = buses.slice();
     busCount.textContent = buses.length + " buses";
     hideAllStates();
+    // Keep the same bus under the reader's finger when polling reorders results.
+    const phoneList = matchMedia("(max-width:850px)").matches;
+    const anchorY = document.querySelector(".finder-jumps")?.getBoundingClientRect().bottom || 0;
+    const anchor = phoneList && busList.getBoundingClientRect().top < anchorY
+        ? document.elementFromPoint(innerWidth / 2, Math.ceil(anchorY) + 12)?.closest(".bus-card")
+        : null;
+    const anchorTop = anchor?.getBoundingClientRect().top;
     const existingCards = new Map(
         Array.from(busList.querySelectorAll(".bus-card")).map(card => [
             card.id,
@@ -887,6 +894,10 @@ function displayBuses(buses) {
     });
 
     if (selectedBusId) highlightBus(selectedBusId);
+    if (anchor && busList.contains(document.getElementById(anchor.id))) {
+        const shift = document.getElementById(anchor.id).getBoundingClientRect().top - anchorTop;
+        if (Math.abs(shift) > 1) window.scrollBy({top:shift,behavior:"instant"});
+    }
     highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
     if (followedBusId && map) {
         const followedBus = currentBuses.find(item => String(item.bus_id) === String(followedBusId));
@@ -1024,7 +1035,7 @@ function createBusMarker(bus) {
 
     marker.on("click", event => {
         L.DomEvent.stopPropagation(event);
-        selectBus(bus.bus_id);
+        selectBus(bus.bus_id, "marker");
     });
 
     marker.busId = bus.bus_id;
@@ -1172,7 +1183,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     document.getElementById("busList").appendChild(card);
 }
 
-function selectBus(busId) {
+function selectBus(busId, source = "card") {
     selectedBusId = busId;
 
     const list = document.getElementById("busList");
@@ -1200,7 +1211,7 @@ function selectBus(busId) {
 
     const bus = currentBuses.find(item => String(item.bus_id) === String(busId));
     updateSelectedBusPanel(bus);
-    if (bus && map) {
+    if (bus && map && source !== "refresh") {
         const position = getBusDisplayPosition(bus);
         if (Number.isFinite(position.latitude) && Number.isFinite(position.longitude)) {
             map.panTo([position.latitude, position.longitude], {animate:!uxReducedMotion(),duration:.3});
@@ -1208,6 +1219,13 @@ function selectBus(busId) {
     }
     highlightSelectedRoute(bus);
 
+    if (source === "refresh") return;
+    if (matchMedia("(max-width:850px)").matches) {
+        if (source === "card") document.getElementById("nearby-map")?.scrollIntoView({
+            behavior: uxReducedMotion() ? "instant" : "smooth", block:"start"
+        });
+        return;
+    }
     if (selectedCard) {
         selectedCard.scrollIntoView({behavior:uxReducedMotion()?"auto":"smooth",block:"nearest"});
         if(!uxReducedMotion()) selectedCard.animate?.([{opacity:.65},{opacity:1}],{duration:220});
@@ -1252,9 +1270,7 @@ function clearBusSelection() {
 }
 
 function highlightBus(busId) {
-    selectBus(
-        busId
-    );
+    selectBus(busId, "refresh");
 }
 
 function createPopupContent(bus) {

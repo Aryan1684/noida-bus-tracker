@@ -130,8 +130,8 @@
             #busMap #adjustPinBtn { grid-area: pin; padding: 0 3px; }
         }
     </style>
-    <link rel="stylesheet" href="nearby.css?v=4">
-    <script src="nearby.js?v=2" defer></script>
+    <link rel="stylesheet" href="nearby.css?v=5">
+    <script src="nearby.js?v=3" defer></script>
     <link rel="stylesheet" href="install.css?v=1">
 </head>
 <body class="view-nearby">
@@ -183,7 +183,12 @@
                 </div>
                 <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a></div>
             </header>
-            <section class="finder-search" aria-label="Choose your starting point">
+            <nav class="finder-jumps" aria-label="Nearby tracker sections">
+                <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>
+                <a href="#nearby-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3Zm6-3v15m6-12v15"/></svg>Map</a>
+                <a href="#nearby-results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>Buses <span id="jumpCount" hidden></span></a>
+            </nav>
+            <section id="start-point" class="finder-search" aria-label="Choose your starting point">
                 <div class="finder-search-heading">
                     <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
@@ -219,9 +224,6 @@
                 </div>
 
             </section>
-            <nav class="finder-jumps" aria-label="Nearby tracker sections">
-                <a href="#nearby-map">Area map ↓</a><a href="#nearby-results">Bus results ↓</a>
-            </nav>
             <div class="finder-content">
             <section class="map-panel" id="nearby-map" aria-labelledby="area-map-title">
                 <div class="map-panel-head">
@@ -458,7 +460,7 @@
     <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=7" defer></script>
-    <script src="app.js?v=79" defer></script>
+    <script src="app.js?v=80" defer></script>
     <script src="community-link.js" defer></script>
     <script src="analytics.js?v=11" defer></script>
     <script src="features.js?v=61" defer></script>

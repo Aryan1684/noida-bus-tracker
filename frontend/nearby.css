@@ -108,3 +108,107 @@ body.dark #nearby-results .bus-card[data-state=stationary]{--signal:#f5bf68}
   .ride-body{gap:5px}
   .ride-point strong{font-size:13px}
 }
+
+/* One scroll surface, with the current tracker section always within reach. */
+@media(max-width:850px) {
+  body.view-nearby main {padding:8px max(8px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+  #busMap {--jump-gap:calc(var(--tracker-top,60px) + 62px);overflow:visible;min-width:0}
+  #busMap .finder-jumps {
+    position:sticky;top:var(--tracker-top,60px);z-index:1400;
+    display:grid;grid-template-columns:1fr .9fr 1.18fr;gap:4px;
+    padding:6px;background:var(--surface);border-bottom:1px solid var(--board-line);
+    box-shadow:0 4px 10px #071c2609
+  }
+  #busMap .finder-jumps a {
+    display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;
+    min-height:44px;border-radius:12px;color:var(--text);text-decoration:none;font:650 13px system-ui
+  }
+  #busMap .finder-jumps svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #busMap .finder-jumps a[aria-current] {background:var(--fest-mid,#a41840);color:white}
+  body.dark #busMap .finder-jumps a[aria-current] {color:#211e18;background:var(--fest-gold,#eccd88)}
+  #jumpCount {font-size:11px;font-weight:750;min-width:18px;padding:2px 4px;border-radius:8px;text-align:center;background:color-mix(in srgb,currentColor 14%,transparent)}
+  #start-point,#nearby-results,#nearby-map,#nearbyRoutesPanel,#busList .bus-card {scroll-margin-top:var(--jump-gap)}
+  #busMap .finder-content {grid-template-columns:minmax(0,1fr);gap:12px;padding:6px}
+  #busMap #nearby-map {height:clamp(355px,56svh,510px);min-width:0}
+  #busMap #nearby-map:has(#nearbyRoutesPanel:not([hidden])) {height:auto}
+  #busMap #nearby-map:has(#nearbyRoutesPanel:not([hidden])) .map-shell {flex:none;height:clamp(300px,44svh,430px)}
+  #busMap .map-panel-head {flex-flow:row wrap;align-items:center;gap:4px}
+  #busMap .map-actions {gap:5px;align-items:center}
+  #busMap .map-actions button,#busMap #weatherActions>* {min-height:44px}
+  #busMap .finder-map-status {font:500 11px/1.35 system-ui;padding:8px 10px;gap:4px}
+  #busMap .finder-results {max-height:none;padding:10px;overflow:visible}
+  #nearby-results .results-section {display:flex;flex-direction:column;overflow:visible;min-width:0}
+  #nearby-results .section-header {display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:3px 0 9px;background:none}
+  #nearby-results .section-header>div:first-child {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px}
+  #nearby-results h2 {font-size:20px;margin-right:auto}
+  #nearby-results .count-label,#nearby-results .results-label {font:600 12px system-ui}
+  #nearby-results .results-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+  #nearby-results .results-actions button,#nearby-results .feature-toolbar button {
+    min-width:0;min-height:44px;padding:0 5px;justify-content:center;font-size:12px;border-radius:11px
+  }
+  #nearby-results #advancedFeatures {order:0;border:0;padding:0;margin:0 0 8px}
+  #nearby-results .feature-summary {display:none}
+  #nearby-results .section-header {order:-1}
+  #nearby-results .bus-list-scroll,#nearby-results #busList {
+    height:auto!important;max-height:none!important;min-height:0;overflow:visible!important;
+    flex:none!important;overscroll-behavior:auto!important;touch-action:auto
+  }
+  #nearby-results #busList {display:grid;grid-template-columns:minmax(0,1fr);padding:10px 0 2px;gap:10px;overflow-anchor:none}
+  #nearby-results #busList:empty {padding:0}
+  #nearby-results .bus-card {padding:8px 12px 0;touch-action:manipulation;border-radius:16px}
+  /* Allow for the action bar while the live feature controls attach. */
+  #nearby-results .bus-card:not(:has(.feature-actions))::after {content:"";display:block;height:55px}
+  #nearby-results .ride-details summary {min-height:44px}
+  #nearby-results .ride-head .favorite-button {width:44px;margin-right:-8px}
+  #nearby-results .ride-readings {line-height:1.15}
+  #nearby-results .ride-point strong {font-size:15px}
+  #nearby-results .ride-details summary,#nearby-results .ride-extra {font-size:12px}
+  #nearby-results .ride-details summary:active,#nearby-results .ride-head button:active {opacity:.65}
+  #nearby-results .ride-body {margin-top:4px}
+  #nearby-results .ride-point small {font-size:12px}
+  #nearby-results .ride-state {font-size:11px}
+  #nearby-results .ride-head .bus-select-title {white-space:normal}
+  #nearby-results .ride-head .bus-select-title span {min-width:0}
+  #nearby-results .boarding-actions button {padding-inline:10px}
+  #busMap #placeSearch,#busMap select {font-size:16px}
+  #busMap #searchSuggestions {max-height:min(38dvh,300px);overscroll-behavior:contain}
+  #busMap .search-wrap button {min-height:44px}
+  #busMap .search-wrap #clearSearch {width:44px}
+  #androidDownload {max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #androidDownload .install-close {top:7px;right:7px;width:44px;height:44px}
+  #androidDownload .install-body label {min-height:44px}
+  #androidDownload .install-hero {padding-right:54px}
+  #androidDownload .store-link {color:white}
+  #androidDownload .direct-install a[data-beta-download] {min-height:60px}
+}
+@media(max-width:380px) {
+  #busMap .finder-jumps a {font-size:12px;gap:4px}
+  #busMap .map-data-label {display:none}
+  #busMap .finder-results {padding:8px}
+  #nearby-results .bus-card {padding-inline:10px}
+  #nearby-results .ride-head .bus-select-title {font-size:14px}
+  #nearby-results .ride-head {gap:4px}
+  #nearby-results .ride-point strong {font-size:14px}
+  #nearby-results .ride-state {font-size:10px;padding-inline:6px}
+  #nearby-results .results-label {display:none}
+  #busMap .finder-map-status {font-size:10px}
+  #androidDownload .install-hero {padding-left:12px}
+}
+@media(max-width:350px) {
+  #busMap .finder-jumps svg {display:none}
+  #busMap .ride-icon {display:none}
+  #busMap .finder-search {grid-template-columns:minmax(0,1fr)}
+  #busMap .location-picker,#busMap .filter-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #busMap .search-wrap,#busMap #finderLocationBtn {grid-column:1/-1}
+  #busMap .select-shell {gap:4px;padding:0 5px}
+  #nearby-results .boarding-actions {display:grid;width:100%}
+  #androidDownload .install-hero>img {display:none}
+}
+@media(max-height:480px) and (max-width:850px) {
+  .view-nearby .topbar {position:relative}
+  #busMap .finder-jumps {top:0}
+  #busMap {--jump-gap:62px}
+  #androidDownload .install-city {display:none}
+  #androidDownload .install-hero {padding-bottom:16px}
+}
+@media(prefers-reduced-motion:reduce) {html:has(.view-nearby){scroll-behavior:auto}}
