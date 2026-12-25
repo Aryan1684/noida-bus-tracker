@@ -17,7 +17,7 @@
             throw new Error("Invalid configured tracker API base URL");
         }
         if (["localhost","127.0.0.1","[::1]"].includes(hostname)) return "http://127.0.0.1:8000";
-        if (/^deploy-preview-\d+--noidabus\.netlify\.app$/.test(hostname) || /\.run\.app$/i.test(hostname)) return "/fleet-data";
+        if (/^deploy-preview-\d+--(?:noidabus|noidabustt)\.netlify\.app$/.test(hostname) || /\.run\.app$/i.test(hostname)) return "/fleet-data";
         return "https://noida-bus-tracker.onrender.com";
     }
     window.NoidaApiConfig = Object.freeze({baseUrl:resolveApiBase(API_BASE_URL,location.hostname)});
