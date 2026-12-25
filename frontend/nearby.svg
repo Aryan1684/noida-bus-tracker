@@ -2,7 +2,7 @@
 <defs>
  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#102e42"/><stop offset=".66" stop-color="#50898a"/><stop offset="1" stop-color="#ffcb8f"/></linearGradient>
  <pattern id="windows" width="10" height="10" patternUnits="userSpaceOnUse"><path stroke="#ffd694" stroke-width="3" d="M2 3h4"/></pattern>
- <g id="tree"><path fill="#143941" d="M0 0l-12 24h5l-10 18h34L7 24h5Z"/><path fill="#e0f5ef" d="M0 0l-8 16 8-5 8 5ZM-7 24l-6 10 13-6 12 6-5-10-7-4Z"/></g>
+ <g id="tree"><path fill="#143941" d="M0 0l-12 24h5l-10 18h34L7 24h5Z"/><path fill="#397968" d="M0 0l-8 16 8-5 8 5ZM-7 24l-6 10 13-6 12 6-5-10-7-4Z"/></g>
 </defs>
 <path fill="url(#sky)" d="M0 0h400v124H0z"/>
 <circle cx="315" cy="31" r="25" fill="#ffe7ab" opacity=".13"/><circle cx="315" cy="31" r="16" fill="#ffe9bb"/>
@@ -11,7 +11,7 @@
 <path fill="url(#windows)" opacity=".65" d="M48 37h14v54H48zM78 50h16v36H78zM174 48h25v40h-25zM278 40h10v40h-10zM355 41h16v42h-16z"/>
 <path stroke="#183943" stroke-width="8" d="M0 68h400M42 68v40M136 68v40M230 68v40M324 68v40"/>
 <path fill="#c9ebe5" d="M0 46h197q11 0 22 17H0z"/><path stroke="#1d4350" stroke-width="8" stroke-dasharray="16 4" d="M0 54h207"/><path stroke="#0b9984" stroke-width="3" d="M0 61h216"/>
-<path fill="#d5e9ea" d="M0 99Q50 88 145 101T400 96v24H0Z"/>
+<path fill="#63988a" d="M0 99Q50 88 145 101T400 96v24H0Z"/>
 <use href="#tree" x="30" y="59"/><use href="#tree" x="56" y="64"/><use href="#tree" x="367" y="55"/><use href="#tree" x="389" y="64"/>
 <path stroke="#183640" stroke-width="4" d="M281 108V78h59v30"/><path stroke="#f5faf6" stroke-width="5" d="M273 77h75"/><path stroke="#ffd189" stroke-width="3" d="M284 81h53M290 98h33"/>
 <path fill="#18313b" d="M0 108h400v16H0Z"/><path stroke="#fff6cf" opacity=".6" stroke-dasharray="20 15" d="M0 118h400"/>

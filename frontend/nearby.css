@@ -28,16 +28,7 @@
   padding:8px;border-radius:9px;font-variant-numeric:tabular-nums
 }
 #nearby-results .bus-eta {padding-top:8px;border-top:1px dashed var(--board-line)}
-#nearby-results .snow-shelf {display:block;position:relative;height:39px;width:100%;cursor:grab;touch-action:none;user-select:none;
-  background:linear-gradient(transparent,#86bcce32);border-radius:9px;overflow:hidden}
-#nearby-results .snow-shelf canvas {display:block;width:100%;height:100%}
-.snow-hint {position:absolute;top:3px;left:0;right:0;text-align:center;font:600 11px/1.35 system-ui;color:var(--board-muted);pointer-events:none}
-#nearby-results .bus-card .snow-shelf {margin:-9px 0 6px}
-#nearby-results .finder-idle:has(.snow-shelf) {gap:4px;padding:5px 0}
-#nearby-results .finder-idle:has(.snow-shelf) .boarding-scene {height:clamp(70px,12vh,112px)}
 #nearby-results:has(#busList:empty) .results-section {overflow-y:auto}
-#nearby-results .bus-card:has(.snow-shelf) .bus-rank {top:55px}
-#nearby-results .snow-shelf {flex:none}
 #nearby-results .bus-meta, #nearby-results .bus-card .updated {font-size:12px}
 #nearby-results .bus-direction small {font-size:10px;color:var(--board-muted)}
 #nearby-results .bus-direction strong {font-size:14px}
