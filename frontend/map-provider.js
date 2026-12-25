@@ -1,6 +1,19 @@
 /* Optional, authorized MapTiler standby. Browser keys must be origin-restricted. */
 (function (root) {
     "use strict";
+    // MapTiler may return a valid image containing "Invalid key", bypassing tileerror.
+    // Web-only incident switch. Leave the packaged Android WebView on its own provider.
+    const useStreetTiles = /^https?:$/.test(root.location?.protocol) &&
+        !["appassets.androidplatform.net", "localhost", "127.0.0.1"].includes(root.location.hostname);
+    const streetUrl = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+    const credit = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
+    function streetStyle() {
+        return {
+            version: 8,
+            sources: { osm: { type: "raster", tiles: [streetUrl], tileSize: 256, maxzoom: 19, attribution: credit } },
+            layers: [{ id: "osm-streets", type: "raster", source: "osm" }]
+        };
+    }
     const RETRY_MS = 2 * 60 * 1000;
     const STORAGE = "noida-map-standby-until";
     let configPromise;
@@ -35,6 +48,12 @@
         return {key: standby && readUntil() > Date.now() ? standby : primary, backup:standby};
     }
     async function leaflet(layer, primaryUrl, map) {
+        if (useStreetTiles) {
+            Object.assign(layer.options, { tileSize: 256, zoomOffset: 0, maxNativeZoom: 19, attribution: credit });
+            layer.setUrl(streetUrl, true);
+            if (map) layer.addTo(map);
+            return layer;
+        }
         let active = true, switched = false, failures = [], pending = false;
         const primary = new URL(primaryUrl).searchParams.get("key");
         const ready = choose(primary);
@@ -79,5 +98,5 @@
             map.setStyle(withKey(primaryUrl, chosen.backup), {diff:false});
         });
     }
-    root.NoidaMapProvider = Object.freeze({choose, leaflet, vector, withKey, isMapFailure});
+    root.NoidaMapProvider = Object.freeze({useStreetTiles, streetStyle, choose, leaflet, vector, withKey, isMapFailure});
 })(globalThis);
