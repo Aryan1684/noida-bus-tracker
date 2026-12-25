@@ -2,7 +2,7 @@
 const start=Date.parse("2026-12-17T00:00:00+05:30"),end=Date.parse("2026-12-27T00:00:00+05:30"),nyStart=Date.parse("2026-12-31T00:00:00+05:30"),nyEnd=Date.parse("2027-01-02T00:00:00+05:30");
 function active(now=Date.now()){return now>=start&&now<end;}
 function season(now=Date.now()){return active(now)?"christmas":now>=nyStart&&now<nyEnd?"newyear":null;}
-function previewSeason(host,query){if(!/^deploy-preview-\d+--(?:noidabus|noidabus2|noidabusns|nimble-cocada-1c8db5)\.netlify\.app$/.test(host))return null;const p=new URLSearchParams(query);return p.get("christmas")==="preview"?"christmas":p.get("newyear")==="preview"?"newyear":null;}
+function previewSeason(host,query){if(!/^deploy-preview-\d+--(?:noidabus|noidabustt|noidabus2|noidabusns|nimble-cocada-1c8db5)\.netlify\.app$/.test(host))return null;const p=new URLSearchParams(query);return p.get("christmas")==="preview"?"christmas":p.get("newyear")==="preview"?"newyear":p.get("normal")==="preview"?"normal":null;}
 function preview(host,query){return previewSeason(host,query)==="christmas";}
 if(typeof module!=="undefined"&&module.exports)module.exports={active,start,end,season,preview,previewSeason};
 if(!root.document)return;
@@ -11,7 +11,9 @@ if(location.protocol==="file:"||(/;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(n
 const appEffect=nativeApp?appQuery.get("season_effect"):null,appId=nativeApp?appQuery.get("season_id"):null,appTitle=nativeApp?(appQuery.get("season_title")||"").slice(0,100):"";
 const appKind=nativeApp&&appId&&appEffect!=="none"?(appEffect==="snow"?"christmas":"newyear"):null;
 const doc=root.document, reduced=root.matchMedia("(prefers-reduced-motion: reduce)");
-const previewMode=previewSeason(location.hostname,location.search);
+const requestedPreview = previewSeason(location.hostname,location.search);
+const normalPreview = requestedPreview === "normal";
+const previewMode = normalPreview ? null : requestedPreview;
 let applied=null,decor=[],layer=null,toggle=null,paused=false,frost=true,restore=[],remoteEvents=[],selectedEvent=null,appliedKey=null,fetching=false;
 try{paused=localStorage.getItem("noidaSeasonMotion")==="off";frost=localStorage.getItem("noidaUnifiedFrost")!=="off";}catch{}
 if(nativeApp){frost=appQuery.get("season_frost")!=="off";paused=!frost;}
@@ -42,10 +44,11 @@ if(!nativeApp)banner.append(toggle);
 const weatherActions = doc.getElementById("weatherActions");
 if (weatherActions) {
     if (!nativeApp) add(weatherActions, toggle);
-    if (x && !nativeApp && (!selectedEvent || selectedEvent.id === "christmas-2026")) {
+    if (!nativeApp && (!selectedEvent || selectedEvent.id === (x ? "christmas-2026" : "new-year-2027"))) {
         const card = doc.getElementById("noidaWeather");
-        card.classList.add("christmas-stop");
-        restore.push(() => card.classList.remove("christmas-stop"));
+        const stopClass = x ? "christmas-stop" : "newyear-stop";
+        card.classList.add(stopClass);
+        restore.push(() => card.classList.remove(stopClass));
         changeText(card.querySelector(".weather-region"), title.textContent);
     }
 }else if(mast){add(mast.querySelector("div")||mast,banner);}else if(doc.body.classList.contains("view-fleet")){const head=doc.querySelector(".explorer-head");if(head)add(head,banner);}else if(isSleep){const content=doc.querySelector(".content");if(content){add(content,banner);}}
@@ -54,12 +57,12 @@ if(isSleep&&selectedEvent){changeText(doc.querySelector(".scene-caption span:fir
 if(previewMode){const nav=make("nav","christmas-preview-links");nav.setAttribute("aria-label","Season previews");for(const [name,path] of [["Home","./"],["Fleet Map","fleet.html"],["Sleep page","sleep.html"]]){const a=doc.createElement("a");a.textContent=name;a.href=path+"?"+kind+"=preview";nav.append(a);}const other=doc.createElement("a");other.textContent=x?"New Year preview":"Christmas preview";other.href=(isSleep?"sleep.html":doc.body.classList.contains("view-fleet")?"fleet.html":"./")+"?"+(x?"newyear":"christmas")+"=preview";nav.append(other);banner.append(nav);}
 layer=particles(kind);motion();}
 function clear(){if(!applied)return;doc.documentElement.classList.remove("season-2026","christmas-2026","newyear-2027","christmas-motion-off","christmas-frost");doc.body.classList.remove("season-sleep");doc.documentElement.classList.remove("remote-season-generic","remote-season-glow");if(!nativeApp)for(const name of ["--fest-mid","--fest-accent","--fest-gold","--fest-warm"])doc.documentElement.style.removeProperty(name);decor.forEach(el=>el.remove());restore.forEach(fn=>fn());decor=[];restore=[];applied=layer=toggle=null;}
-function sync(){const e=!nativeApp&&!previewMode?(root.sleepEventFor ? root.sleepEventFor(remoteEvents) : remoteEvents.find(e=>Date.parse(e.start)<=Date.now()&&Date.now()<Date.parse(e.end)))||null:null;const kind=nativeApp?(frost?appKind:null):previewMode||(e?(e.effect==="snow"?"christmas":"newyear"):null);const key=kind+":"+(e?JSON.stringify(e):"");if(key!==appliedKey){
+function sync(){const e=!nativeApp&&!requestedPreview?(root.sleepEventFor ? root.sleepEventFor(remoteEvents) : remoteEvents.find(e=>Date.parse(e.start)<=Date.now()&&Date.now()<Date.parse(e.end)))||null:null;const kind=nativeApp?(frost?appKind:null):previewMode||(e?(e.effect==="snow"?"christmas":"newyear"):null);const key=kind+":"+(e?JSON.stringify(e):"");if(key!==appliedKey){
 if (root.sleepEventFor) {
     const note = previewMode || (e?.id==="christmas-2026" ? "christmas" : e?.id==="new-year-2027" ? "newyear" : "");
     doc.documentElement.dataset.winterNote = note;
 }
 clear();selectedEvent=e;appliedKey=key;if(kind)apply(kind);}const label=doc.querySelector(".season-countdown");if(label){const day=Date.parse("2026-12-25T00:00:00+05:30"),next=Date.parse("2026-12-26T00:00:00+05:30");const now=Date.now(),days=Math.ceil((day-now)/86400000);label.textContent=now<day?(days===1?"Christmas tomorrow":days+" days to Christmas"):now<next?"Merry Christmas!":"Happy holidays!";}motion();}
-async function refreshRemote(){if(nativeApp||previewMode||fetching)return;fetching=true;try{const r=await fetch("/app-experience.json",{cache:"no-store"});if(!r.ok)throw Error("unavailable");const data=await r.json();if(data.schema!==1||!Array.isArray(data.events)||data.events.length>30)throw Error("invalid");const valid=data.events.every(e=>e&&typeof e.title==="string"&&typeof e.id==="string"&&/^#[0-9a-f]{6}$/i.test(e.color)&&/^#[0-9a-f]{6}$/i.test(e.accent)&&["snow","confetti","glow","none"].includes(e.effect)&&Number.isFinite(Date.parse(e.start))&&Date.parse(e.end)>Date.parse(e.start));if(valid){remoteEvents=data.events;sync();}}catch{}finally{fetching=false;}}
+async function refreshRemote(){if(nativeApp||requestedPreview||fetching)return;fetching=true;try{const r=await fetch("/app-experience.json",{cache:"no-store"});if(!r.ok)throw Error("unavailable");const data=await r.json();if(data.schema!==1||!Array.isArray(data.events)||data.events.length>30)throw Error("invalid");const valid=data.events.every(e=>e&&typeof e.title==="string"&&typeof e.id==="string"&&/^#[0-9a-f]{6}$/i.test(e.color)&&/^#[0-9a-f]{6}$/i.test(e.accent)&&["snow","confetti","glow","none"].includes(e.effect)&&Number.isFinite(Date.parse(e.start))&&Date.parse(e.end)>Date.parse(e.start));if(valid){remoteEvents=data.events;sync();}}catch{}finally{fetching=false;}}
 if(doc.readyState==="loading")doc.addEventListener("DOMContentLoaded",sync,{once:true});else sync();setInterval(sync,15000);if(doc.readyState==="loading")doc.addEventListener("DOMContentLoaded",refreshRemote,{once:true});else refreshRemote();setInterval(()=>{if(!doc.hidden)refreshRemote();},60000);doc.addEventListener("visibilitychange",()=>{if(!doc.hidden)sync();else motion();});root.addEventListener("pageshow",sync);reduced.addEventListener?.("change",motion);
 })(typeof window!=="undefined"?window:globalThis);

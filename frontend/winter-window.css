@@ -138,3 +138,11 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
   #noidaWeather .skyline {height:52%}
   #wxDetail {text-wrap:pretty}
 }
+
+#noidaWeather.newyear-stop .weather-region {
+  font:italic bold clamp(26px,3.2vw,46px)/1.12 Georgia,serif;
+  text-transform:none;letter-spacing:-.03em;color:#ffe4a0;text-wrap:balance;
+}
+#noidaWeather.newyear-stop #finder-title {font-size:clamp(19px,2vw,26px);margin:10px 0 3px}
+#noidaWeather.newyear-stop .weather-scene::after {background:linear-gradient(90deg,#171735fa,#322861da 32%,transparent 68%)}
+#noidaWeather.newyear-stop .weather-bus {background-image:url("assets/newyear-bus.svg");width:108px;height:60px;bottom:8px}

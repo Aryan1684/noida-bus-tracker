@@ -56,3 +56,16 @@ test("Sleep themes switch at midnight IST and respect a removed event",()=>{
     events.pop();
     assert.equal(at("2026-12-26"),undefined);
 });
+
+test("All three versions are available on noidabustt previews only, never on production",()=>{
+    const {previewSeason}=vm.runInNewContext(read("christmas.js")+";module.exports",{
+        module:{exports:{}},URLSearchParams
+    });
+    for(const mode of ["normal","christmas","newyear"]){
+        const query="?"+mode+"=preview";
+        assert.equal(previewSeason("deploy-preview-83--noidabustt.netlify.app",query),mode);
+        assert.equal(previewSeason("noidabustt.netlify.app",query),null);
+        assert.equal(previewSeason("noidabus.netlify.app",query),null);
+    }
+    assert.equal(previewSeason("deploy-preview-83--noidabustt.netlify.app",""),null);
+});

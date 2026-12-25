@@ -3,7 +3,7 @@ const el=id=>document.getElementById(id), api=window.NoidaApiConfig.baseUrl;
 const params=new URLSearchParams(location.search);
 const inApp=/;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(navigator.userAgent);
 const fromFleet=params.get("view")==="fleet"||inApp;
-const previewHost=/^deploy-preview-\d+--(?:noidabus|noidabus2|noidabusns|nimble-cocada-1c8db5)\.netlify\.app$/.test(location.hostname);
+const previewHost=/^deploy-preview-\d+--(?:noidabus|noidabustt|noidabus2|noidabusns|nimble-cocada-1c8db5)\.netlify\.app$/.test(location.hostname);
 const previewKind=previewHost?(params.get("christmas")==="preview"?"christmas":params.get("newyear")==="preview"?"newyear":params.get("normal")==="preview"?"normal":null):null;
 const preview=!!previewKind&&!inApp;
 const newyearLines=["Next stop: a brighter 2027.","New year, same electric dreams.","Even the fleet needs a midnight break.","See you on the first ride of 2027!"];
