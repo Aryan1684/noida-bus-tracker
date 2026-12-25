@@ -1,11 +1,11 @@
-const CACHE_NAME = "noida-bus-shell-v101";
+const CACHE_NAME = "noida-bus-shell-v102";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./install.css?v=1",
   "./winter-window.css?v=3",
   "./nearby.js?v=2",
-  "./nearby.css?v=3",
+  "./nearby.css?v=4",
   "./night-bus.svg",
   "./aqua-metro.svg",
   "./santa-bus.svg",
@@ -43,7 +43,7 @@ const APP_SHELL = [
   "./assets/support-sygil-qr.svg",
   "./refund-policy.html",
   "./delivery-policy.html",
-  "./app.js?v=78",
+  "./app.js?v=79",
   "./traffic-polling.js?v=6",
   "./traffic-polling.js?v=7",
   "./fleet-map.mjs?v=33",

@@ -877,8 +877,9 @@ function displayBuses(buses) {
         nextIds.add(String(bus.bus_id));
         updateOrCreateBusMarker(bus);
         const existing = existingCards.get("bus-card-" + bus.bus_id);
+        const expanded = existing?.querySelector(".ride-details")?.open;
         if (existing) existing.remove();
-        createBusCard(bus, index);
+        createBusCard(bus, index, expanded);
     });
 
     Array.from(existingCards.values()).forEach(card => {
@@ -1032,74 +1033,37 @@ function createBusMarker(bus) {
     busMarkers.push(marker);
 }
 
-function createBusCard(bus, rankIndex = 0) {
+function createBusCard(bus, rankIndex = 0, expanded = false) {
     const card = document.createElement("div");
     card.className = "bus-card rank-" + Math.min(rankIndex + 1, 3);
     card.style.animationDelay = Math.min(rankIndex * 35, 400) + "ms";
     card.id = "bus-card-" + bus.bus_id;
     card.dataset.busId = String(bus.bus_id || "");
-    card.dataset.distance = Number.isFinite(Number(bus.distance_km)) ? String(Number(bus.distance_km)) : "9999";
 
-    const heading = Number.isFinite(Number(bus.heading)) ? Number(bus.heading) : 0;
+
     const movementState = getBusMovementState(bus);
     const freshness = getBusFreshness(bus);
-    const rawSpeed = bus && bus.speed;
-    const currentSpeed = rawSpeed !== undefined && rawSpeed !== null && rawSpeed !== ""
-        ? Number(rawSpeed)
-        : NaN;
-    const isCurrentlyMoving = movementState === "moving";
-    card.dataset.moving = isCurrentlyMoving ? "true" : "false";
-
-    const nextStopValue = String(bus.likely_next_stop || bus.likely_towards || "").trim();
-    const hasMatchedNextStop = Boolean(nextStopValue && (bus.route_path_id || bus.route_id) && bus.route_confidence);
-    const rawDirection = String(bus.direction || "").trim();
-    const cardinalDirection = /^(moving|stationary|unknown|direction unavailable)$/i.test(rawDirection) ? "" : rawDirection;
-    const currentPlace = currentBusPlace(bus);
-    let directionHtml = "";
-
-    if (isCurrentlyMoving) {
-        const directionLabel = freshness.stale
-            ? hasMatchedNextStop ? "LAST KNOWN MOVEMENT TOWARDS" : "LAST KNOWN LOCATION"
-            : hasMatchedNextStop ? "MOVING TOWARDS" : "CURRENTLY MOVING THROUGH";
-        const directionText = hasMatchedNextStop
-            ? nextStopValue
-            : [currentPlace, cardinalDirection].filter(Boolean).join(" · ");
-        directionHtml = "<div class='bus-direction'><span class='direction-arrow' style='transform:rotate(" + heading + "deg)'></span><div><small>" + directionLabel + "</small><strong>" + escapeHtml(directionText) + "</strong></div></div>";
-    } else if (movementState === "no_signal") {
-        directionHtml = "<div class='bus-direction'><span class='direction-wait' aria-hidden='true'></span><div><small>LAST KNOWN MOVEMENT</small><strong>" + escapeHtml(cardinalDirection || "No signal") + "</strong></div></div>";
-    } else if (movementState === "stationary") {
-        directionHtml = "<div class='bus-direction'><span class='direction-wait stationary' aria-hidden='true'></span><div><small>STATUS</small><strong>" + (freshness.stale ? "Last known stationary" : "Stationary") + "</strong></div></div>";
-    }
-
+    const lost = movementState === "no_signal";
+    const old = lost || freshness.stale || bus.snapshot_stale === true || bus.is_stale === true;
+    const state = lost ? "offline" : old ? "delayed" : movementState;
+    card.dataset.moving = String(movementState === "moving");
+    card.dataset.state = state;
+    const status = {moving:"Moving", stationary:"Stationary", offline:"No signal",
+        delayed:"GPS delayed", unknown:"Status unknown"}[state];
     const route = reportedRoute(bus);
-    const status = freshness.stale
-        ? "Location update delayed"
-        : movementState === "moving"
-        ? "Moving"
-        : movementState === "stationary"
-        ? "Stationary"
-        : movementState === "no_signal"
-        ? "No signal"
-        : "Movement status unavailable";
-    const statusClass = freshness.stale || movementState === "no_signal"
-        ? "offline"
-        : movementState === "stationary"
-        ? "stationary"
-        : "live";
-
-    const rawLatitude = bus && bus.latitude;
-    const rawLongitude = bus && bus.longitude;
-    const latitude = rawLatitude !== undefined && rawLatitude !== null && rawLatitude !== "" ? Number(rawLatitude) : NaN;
-    const longitude = rawLongitude !== undefined && rawLongitude !== null && rawLongitude !== "" ? Number(rawLongitude) : NaN;
-    const locationText = Number.isFinite(latitude) && Number.isFinite(longitude)
-        ? latitude.toFixed(5) + ", " + longitude.toFixed(5)
-        : "Unavailable";
-    const rawDistance = bus && bus.distance_km;
-    const distance = rawDistance !== undefined && rawDistance !== null && rawDistance !== "" ? Number(rawDistance) : NaN;
-    const distanceText = Number.isFinite(distance) ? distance.toFixed(2) + " km" : "Unavailable";
-    const speedText = Number.isFinite(currentSpeed)
-        ? (Number.isInteger(currentSpeed) ? String(currentSpeed) : currentSpeed.toFixed(1)) + " km/h"
-        : "Unavailable";
+    const place = String(currentBusPlace(bus) || "").replace(/, Noida \/ Greater Noida$/i, "");
+    const bearing = String(bus.direction || "").trim();
+    const direction = /^(moving|stationary|unknown|direction unavailable|no signal)$/i.test(bearing) ? "" : bearing;
+    function reading(value) {
+        return value != null && String(value).trim() && Number.isFinite(Number(value)) && Number(value)>=0
+            ? Number(value) : null;
+    }
+    const distance = reading(bus.distance_km);
+    const speed = reading(bus.speed);
+    const distanceText = distance === null ? "—" : distance < 1
+        ? Math.round(distance * 1000) + " m" : distance.toFixed(2) + " km";
+    const speedText = speed === null ? "—" : Number(speed.toFixed(1)) + " km/h";
+    card.dataset.distance = String(distance ?? 9999);
 
     const rawMovement = bus && bus.movement_km;
     const movement = rawMovement !== undefined && rawMovement !== null && rawMovement !== "" ? Number(rawMovement) : NaN;
@@ -1111,20 +1075,14 @@ function createBusCard(bus, rankIndex = 0) {
 
     const nextStop = String(bus && (bus.likely_next_stop || bus.likely_towards) || "").trim();
     const routeMatched = Boolean(bus && (bus.route_path_id || bus.route_id) && nextStop && bus.route_confidence);
-    const routeStopLabel = routeMatched && /^(high|medium)$/i.test(String(bus.route_confidence))
-        ? "LIKELY NEXT LOCATION"
-        : routeMatched
-        ? "POSSIBLE NEXT LOCATION"
-        : "LIKELY TOWARDS";
-    const nextStopHtml = nextStop && !/unknownroute|^unknown$/i.test(nextStop)
-        ? "<div class='bus-terminal-stop'><small>" + routeStopLabel + "</small><strong>" + escapeHtml(nextStop) + "</strong></div>"
-        : "";
+    const showNext = !old && nextStop && !/unknownroute|^unknown$|unavailable/i.test(nextStop) &&
+        nextStop.toLowerCase() !== place.replace(/^near /i,"").toLowerCase();
     const lastPassedStop = String(bus && (bus.last_passed_stop || bus.last_stop) || "").trim();
     const lastStopHtml = lastPassedStop && !/not enough route history|unknownroute|^unknown$/i.test(lastPassedStop)
         ? "<div class='bus-terminal-stop'><small>PREVIOUS ROUTE LOCATION</small><strong>" + escapeHtml(lastPassedStop) + "</strong></div>"
         : "";
     const etaValue = String(bus && bus.eta_label || "").trim();
-    const etaNumeric = Number(bus && bus.eta_minutes);
+    const etaNumeric = reading(bus.eta_minutes);
     const etaLabel = /disabled/i.test(etaValue)
         ? "ETA unavailable while estimates refresh"
         : etaValue || (String(bus && bus.eta_status || "").toLowerCase() === "arriving"
@@ -1139,32 +1097,55 @@ function createBusCard(bus, rankIndex = 0) {
     const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
     const previousForecast = recentEstimate(bus, bus.previous_forecast_3m);
     const pendingLabel = previousRoute ? "Previous route estimate: " + previousRoute.next_stop + " · " + estimateTime(previousRoute) + " · updating" : "Route estimates updating…";
-    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>" + (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : previousForecast ? "<p class='updated'>Previous ML forecast · " + escapeHtml(estimateTime(previousForecast)) + " · awaiting valid current estimate</p>" : "<p class='updated'>ML forecast unavailable for current GPS fix</p>");
+    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>";
+    const forecastHtml = (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : previousForecast ? "<p class='updated'>Previous ML forecast · " + escapeHtml(estimateTime(previousForecast)) + " · awaiting valid current estimate</p>" : "<p class='updated'>ML forecast unavailable for current GPS fix</p>");
 
-    card.innerHTML =
-        "<div class='bus-card-top'>" +
-            "<div class='bus-card-identity'>" +
-                "<button type='button' class='bus-select-title' aria-label='Select bus " + escapeHtml(bus.bus_id || "unknown") + "'><h3>" + escapeHtml(bus.bus_id || "Unknown Bus") + "</h3></button>" +
-                (route ? "<span class='route-badge'>" + escapeHtml(route) + "</span>" : "") +
-            "</div>" +
-            "<div class='bus-card-tools'>" +
-                "<button class='favorite-button" + (isFavoriteBus(bus.bus_id) ? " is-favorite" : "") + "' type='button' aria-pressed='" + (isFavoriteBus(bus.bus_id) ? "true" : "false") + "' aria-label='" + (isFavoriteBus(bus.bus_id) ? "Remove bus " : "Save bus ") + escapeHtml(bus.bus_id || "") + " from favourites'><span class='favorite-icon' aria-hidden='true'><svg viewBox='0 0 24 24' focusable='false'><path d='M6 3.5h12a1 1 0 0 1 1 1v16l-7-4.4-7 4.4v-16a1 1 0 0 1 1-1Z'></path></svg></span></button>" +
-                "<span class='bus-rank'>#" + (rankIndex + 1) + "</span>" +
-            "</div>" +
-        "</div>" +
-        directionHtml +
-        lastStopHtml +
-        nextStopHtml +
-        "<div class='bus-meta-row'>" +
-            "<span class='bus-meta'>Location " + escapeHtml(currentBusPlace(bus)) + "</span>" +
-            "<span class='bus-meta'>Distance " + escapeHtml(distanceText) + "</span>" +
-            "<span class='bus-meta'>Speed " + escapeHtml(speedText) + "</span>" +
-            movementHtml +
-            historyHtml +
-        "</div>" +
-        "<p class='status status-" + statusClass + "'><span class='status-dot' aria-hidden='true'></span>" + escapeHtml(status) + "</p>" +
-        etaHtml +
-        "<p class='updated'>" + escapeHtml(freshness.ageLabel) + " · " + escapeHtml(freshness.sourceLabel) + "</p>";
+    const id = escapeHtml(bus.bus_id || "Unknown bus");
+    const saved = isFavoriteBus(bus.bus_id);
+    const age = freshness.hasAge ? freshness.ageLabel : "GPS time unknown";
+    const nextLabel = routeMatched ? (/^(high|medium)$/i.test(String(bus.route_confidence)) ? "Likely next stop" : "Possible next stop") : "Likely towards";
+    const locationLabel = old ? "Last known location" : "Current location";
+    const sector = escapeHtml(place || "Location unavailable");
+    const showEta = !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
+    card.innerHTML = `
+        <div class="ride-head">
+            <button type="button" class="bus-select-title" aria-label="Select bus ${id}">
+                <svg class="ride-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="5" y="3" width="14" height="16" rx="3"/>
+                    <path d="M5 7h14M5 13h14M8 19v2m8-2v2M9 16h.5m5 0h.5"/>
+                </svg>
+                <span>${id}</span>
+            </button>
+            <span class="ride-state">${status}</span>
+            <button type="button" class="favorite-button${saved ? " is-favorite" : ""}" aria-pressed="${saved}"
+                aria-label="${saved ? "Remove bus " + id + " from favourites" : "Save bus " + id + " to favourites"}">
+                <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"/></svg>
+            </button>
+        </div>
+        ${route ? '<div class="ride-route">Route ' + escapeHtml(route) + '</div>' : ""}
+        <div class="ride-body">
+            <div class="ride-places">
+                <div class="ride-point"><small>${locationLabel}</small><strong>${sector}</strong></div>
+                ${showNext ? `<div class="ride-point"><small>${nextLabel}</small><strong>${escapeHtml(nextStop)}</strong></div>` : ""}
+            </div>
+            <div class="ride-readings">
+                <small>${old ? "Last distance" : "Distance"}</small>
+                <strong>${distanceText}</strong>
+                <span>${old ? "Last speed " : ""}${speedText}</span>
+            </div>
+        </div>
+        ${showEta ? '<div class="ride-arrival">' + escapeHtml(etaLabel) + '</div>' : ""}
+        <details class="ride-details" ${expanded ? "open" : ""}>
+            <summary><span>${escapeHtml(age)}</span><span>Trip details</span></summary>
+            <div class="ride-extra">
+                <span class="bus-rank">#${rankIndex+1}</span>
+                <span>${old ? "Last known location" : escapeHtml(freshness.sourceLabel)}</span>
+                ${direction ? '<span>' + (old ? "Last heading" : "Heading") + " · " + escapeHtml(direction) + '</span>' : ""}
+                ${lastStopHtml}${movementHtml}${historyHtml}
+                ${old || showEta ? "" : etaHtml}
+                ${old ? "" : forecastHtml}
+            </div>
+        </details>`;
 
     const openBus = () => {
         selectBus(bus.bus_id);
@@ -1184,7 +1165,7 @@ function createBusCard(bus, rankIndex = 0) {
         });
     }
     card.addEventListener("click", event => {
-        if (event.target.closest("button, a, input, select")) return;
+        if (event.target.closest("button, a, input, select, details")) return;
         openBus();
     });
 
