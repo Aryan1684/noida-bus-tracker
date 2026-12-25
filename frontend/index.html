@@ -181,6 +181,8 @@
             #busMap #adjustPinBtn { grid-area: pin; padding: 0 3px; }
         }
     </style>
+    <link rel="stylesheet" href="nearby.css?v=1">
+    <script src="nearby.js?v=1" defer></script>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -392,9 +394,13 @@
                     </div>
 
                     <div class="finder-idle">
-                        <div class="finder-radar" aria-hidden="true"><i></i><b></b></div>
+                        <img src="nearby.svg" class="boarding-scene" alt="">
                         <strong>Where are you boarding?</strong>
-                        <p>Choose a starting point above to see buses within your search radius.</p>
+                        <p>Find buses near a stop or your current location.</p>
+                        <div class="boarding-actions">
+                            <button type="button" data-search>Search stops</button>
+                            <button type="button" data-locate>Use my location</button>
+                        </div>
                     </div>
                     <div class="bus-list-scroll">
                         <div id="emptyState" class="state empty-bus-state hidden">

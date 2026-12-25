@@ -1,0 +1,44 @@
+#nearby-results .finder-idle {
+  min-width:0; width:100%; padding:12px 0; gap:7px;
+}
+#nearby-results .boarding-scene {
+  width:100%; height:clamp(85px,14vh,140px); object-fit:cover; border-radius:14px;
+}
+#nearby-results .finder-idle strong {font-size:19px;margin-top:4px;color:var(--text)}
+#nearby-results .finder-idle p {margin:0;max-width:38ch;color:var(--board-muted)}
+.boarding-actions {display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:4px}
+#nearby-results .boarding-actions button {
+  border:1px solid var(--board-line);border-radius:22px;font:inherit;font-weight:650;font-size:13px;
+  padding:0 14px;min-height:42px;cursor:pointer;background:var(--surface);color:var(--text)
+}
+#nearby-results .boarding-actions button:first-child {background:#126457;color:white;border-color:transparent}
+#nearby-results .boarding-actions button:hover {box-shadow:0 0 0 2px #63bba885}
+#nearby-results .bus-card {
+  border-radius:16px;border:1px solid var(--board-line);border-left:4px solid var(--board-muted);
+  background:var(--surface);box-shadow:0 4px 12px #1829310c;padding:14px;
+}
+#nearby-results .bus-card[data-moving=true] {border-left-color:#24977d}
+#nearby-results .bus-card.selected {outline:2px solid var(--board-route);outline-offset:-2px;background:var(--board-soft)}
+#nearby-results .bus-select-title h3 {font:700 16px/1.3 ui-monospace,monospace;letter-spacing:.03em}
+#nearby-results .bus-direction {border-radius:10px;background:var(--board-soft);padding:9px 11px;margin:8px 0}
+#nearby-results .bus-meta-row {display:flex;flex-wrap:wrap;gap:6px}
+#nearby-results .bus-meta-row .bus-meta:first-child {flex-basis:100%}
+#nearby-results .bus-meta-row .bus-meta:is(:nth-child(2),:nth-child(3)) {
+  flex:1 1 105px;background:var(--board-soft);color:var(--board-ink);font-weight:700;
+  padding:8px;border-radius:9px;font-variant-numeric:tabular-nums
+}
+#nearby-results .bus-eta {padding-top:8px;border-top:1px dashed var(--board-line)}
+#nearby-results .snow-shelf {display:block;position:relative;height:39px;width:100%;cursor:grab;touch-action:none;user-select:none;
+  background:linear-gradient(transparent,#86bcce32);border-radius:9px;overflow:hidden}
+#nearby-results .snow-shelf canvas {display:block;width:100%;height:100%}
+.snow-hint {position:absolute;top:3px;left:0;right:0;text-align:center;font:600 11px/1.35 system-ui;color:var(--board-muted);pointer-events:none}
+#nearby-results .bus-card .snow-shelf {margin:-9px 0 6px}
+#nearby-results .finder-idle:has(.snow-shelf) {gap:4px;padding:5px 0}
+#nearby-results .finder-idle:has(.snow-shelf) .boarding-scene {height:clamp(70px,12vh,112px)}
+#nearby-results:has(#busList:empty) .results-section {overflow-y:auto}
+#nearby-results .bus-card:has(.snow-shelf) .bus-rank {top:55px}
+#nearby-results .snow-shelf {flex:none}
+#nearby-results .bus-meta, #nearby-results .bus-card .updated {font-size:12px}
+#nearby-results .bus-direction small {font-size:10px;color:var(--board-muted)}
+#nearby-results .bus-direction strong {font-size:14px}
+@media(max-width:700px){#nearby-results .boarding-actions button{min-height:44px}}
