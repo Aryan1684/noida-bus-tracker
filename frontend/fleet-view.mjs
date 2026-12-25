@@ -312,17 +312,18 @@ export async function createView(network, select, onDrag) {
         let map;
         try {
             const styleUrl = "https://api.maptiler.com/maps/streets-v2/style.json?key=" + mapKey;
-            const chosen = await globalThis.NoidaMapProvider.choose(mapKey);
+            const provider = globalThis.NoidaMapProvider;
+            const chosen = provider.useStreetTiles ? null : await provider.choose(mapKey);
             map = new maplibregl.Map({
                 container: "map",
-                style: globalThis.NoidaMapProvider.withKey(styleUrl, chosen.key),
+                style: chosen ? provider.withKey(styleUrl, chosen.key) : provider.streetStyle(),
                 center: [77.431, 28.525],
                 zoom: 11,
                 minZoom: 2,
                 maxZoom: 21,
-                attributionControl: { compact: true },
+                attributionControl: { compact: Boolean(chosen) },
             });
-            globalThis.NoidaMapProvider.vector(map, styleUrl, chosen);
+            if (chosen) provider.vector(map, styleUrl, chosen);
             return glView(map, network, select, onDrag);
         } catch (_) {
             map?.remove();
