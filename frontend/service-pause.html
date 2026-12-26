@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#12213d">
+<meta name="robots" content="noindex, nofollow">
+<title>Tracking paused for maintenance | Noida Bus Tracker</title>
+<link rel="icon" href="/assets/noida-bus-tracker-mark.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:18px;color:#172a40;background:#edf3f3;font:16px/1.55 system-ui,sans-serif}
+main{width:min(100%,530px);background:white;overflow:hidden;border-radius:24px;box-shadow:0 16px 70px #17355017}
+header{background:linear-gradient(155deg,#12213d 20%,#284765 100%);color:#fff;position:relative;overflow:hidden}
+.brand{display:flex;gap:10px;align-items:center;padding:22px 7%;font-weight:720;letter-spacing:-.025em}
+.scene{position:relative;height:118px;background:radial-gradient(circle at 76% 16%,#ffedbe 0 13px,#ffe5a917 14px 29px,transparent 30px)}
+.scene:before{content:"";position:absolute;inset:54px 0 0;border-top:5px solid #8298aa;background:repeating-linear-gradient(90deg,transparent 0 70px,#142841 70px 80px,transparent 80px 159px)}
+.scene:after{content:"";position:absolute;inset:auto 0 0;height:12px;background:#0d1d32;border-top:2px solid #99b3c5}
+.scene img{position:absolute}
+.metro{left:-28px;bottom:64px;width:min(73%,325px)}
+.bus{right:13%;bottom:12px;width:106px}
+section{padding:30px 7% 32px}
+small{font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:#976118;font-size:.73rem}
+small:before{content:"";display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:#e79b37}
+h1{font-size:clamp(1.65rem,5vw,2.15rem);letter-spacing:-.04em;line-height:1.14;margin:9px 0 14px}
+p{margin:0 0 22px;color:#495d71}
+a{display:inline-flex;text-decoration:none;background:#106b59;color:white;border-radius:12px;padding:12px 21px;font-weight:650}
+a:hover{background:#095547}
+a:focus-visible{outline:3px solid #167eaf;outline-offset:4px}
+footer{margin-top:22px;padding-top:16px;border-top:1px solid #e5ebed;color:#52687b;font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><img width="36" height="36" src="/assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+  <div class="scene" aria-hidden="true"><img class="metro" src="/aqua-metro.svg" alt=""><img class="bus" src="/night-bus.svg" alt=""></div>
+</header>
+<section>
+  <small>Emergency maintenance</small>
+  <h1>Live tracking is paused</h1>
+  <p>We’re restoring live GPS updates for Nearby Buses and the Fleet Map. Please check back in a little while.</p>
+  <a href="/" id="retry">Try again</a>
+  <footer>This notice is about the tracker only. It doesn’t indicate a change to bus services.</footer>
+</section>
+</main>
+<script>
+if (/^\/fleet(?:\.html)?\/?$/.test(location.pathname) || new URLSearchParams(location.search).get("view")==="fleet") {
+  document.getElementById("retry").href="/fleet.html";
+}
+</script>
+</body>
+</html>

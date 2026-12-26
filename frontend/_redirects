@@ -1,3 +1,17 @@
+# Emergency maintenance. Remove this block and republish to reopen tracking.
+/                     /service-pause.html 200!
+/index                /service-pause.html 200!
+/index.html           /service-pause.html 200!
+/nearby               /service-pause.html 200!
+/nearby.html          /service-pause.html 200!
+/fleet                /service-pause.html 200!
+/fleet.html           /service-pause.html 200!
+/maintenance          /service-pause.html 200!
+/maintenance.html     /service-pause.html 200!
+/sleep                /service-pause.html 200!
+/sleep.html           /service-pause.html 200!
+# End emergency maintenance.
+
 /app-experience.json https://noida-bus-tracker.onrender.com/api/app-experience 200!
 /downloads/noida-bus-tracker.apk /android-update.html 302!
 /nearby.html  /  301
