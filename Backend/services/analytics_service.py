@@ -1618,10 +1618,34 @@ def dashboard(days=30, hours=None):
     }
 
 
-def verify_admin_token(token):
-    configured = os.getenv("ADMIN_TOKEN", "")
+_verification_slots = threading.BoundedSemaphore(2)
 
-    if not configured or not token:
+
+def _verify_hash(encoded, token):
+    if not encoded.startswith("$argon2id$") or not isinstance(token, str) or not 1 <= len(token) <= 512:
         return False
+    if not _verification_slots.acquire(blocking=False):
+        return False
+    try:
+        from argon2 import PasswordHasher
+        from argon2.exceptions import InvalidHashError, VerificationError
+        try:
+            return PasswordHasher().verify(encoded, token)
+        except (InvalidHashError, VerificationError):
+            return False
+    finally:
+        _verification_slots.release()
 
-    return secrets.compare_digest(configured, token)
+
+def verify_admin_token(token):
+    encoded = os.getenv("ADMIN_TOKEN_HASH", "")
+    if encoded:
+        return _verify_hash(encoded, token)
+    configured = os.getenv("ADMIN_TOKEN", "")
+    return bool(configured and isinstance(token, str) and token.isascii()
+                and secrets.compare_digest(configured, token))
+
+
+def verify_monitor_token(token):
+    """Read-only access to aggregate traffic counters only."""
+    return _verify_hash(os.getenv("MONITOR_TOKEN_HASH", ""), token)

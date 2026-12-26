@@ -147,7 +147,7 @@ class BackendRoleMiddleware:
         if self.role == "api" and route == ("GET", "/api/admin/route-observations"):
             if TOKEN_HEADER in request.headers:
                 return await _unavailable()(scope, receive, send)
-            if not verify_admin_token(request.headers.get("x-admin-token")):
+            if not await run_in_threadpool(verify_admin_token, request.headers.get("x-admin-token")):
                 return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
             selected = False
         if self.role == "processing":
@@ -167,7 +167,7 @@ class BackendRoleMiddleware:
                 finally:
                     _WORKER_HEAVY_LIMIT.release()
         elif selected:
-            if path.startswith("/api/admin/") and not verify_admin_token(request.headers.get("x-admin-token")):
+            if path.startswith("/api/admin/") and not await run_in_threadpool(verify_admin_token, request.headers.get("x-admin-token")):
                 return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
             # Fail closed on an accidental self-proxy loop.
             if TOKEN_HEADER in request.headers:

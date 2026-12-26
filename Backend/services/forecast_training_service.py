@@ -1,4 +1,5 @@
 import io
+from services.payloads import encode_model, decode_model
 import json
 import statistics
 from contextlib import closing
@@ -745,7 +746,7 @@ def train_forecast_model(force=False):
         _training_phase = "saving_model"
         buffer = io.BytesIO()
         pickle.dump(bundle, buffer, protocol=pickle.HIGHEST_PROTOCOL)
-        payload = buffer.getvalue()
+        payload = encode_model(buffer.getvalue())
         _write_attempt(
             "promoted", sample_count, len(training_samples), len(validation_samples),
             model_mae_km, baseline_mae_km, payload, evaluation=evaluation,
@@ -795,7 +796,7 @@ def _load_model():
             elif _model_cache is None or _model_cache_artifact_at is None or metadata["model_trained_at"] != _model_cache_artifact_at:
                 artifact = _read_artifact()
                 if artifact and artifact["model_payload"] is not None:
-                    bundle = pickle.loads(bytes(artifact["model_payload"]))
+                    bundle = pickle.loads(decode_model(bytes(artifact["model_payload"])))
                     if bundle.get("feature_version") in (LEGACY_FEATURE_VERSION, FEATURE_VERSION):
                         _model_cache = bundle
                         _model_cache_artifact_at = artifact["model_trained_at"]

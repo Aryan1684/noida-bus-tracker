@@ -21,7 +21,9 @@ from fastapi import FastAPI, Query, HTTPException, Header, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.middleware.gzip import GZipMiddleware
+from services.payloads import FleetCompression
+from services import settings_pool, shared_state, runtime_metrics
+from services.analytics_service import verify_monitor_token
 from datetime import datetime, timezone
 
 from services.gps_service import get_cached_direct_live_buses, get_direct_bus_histories, get_noida_electric_buses, refresh_direct_snapshot, refresh_noida_electric_buses
@@ -255,9 +257,11 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     return {"success": True}
 
 app = FastAPI(title="Noida Electric Bus Tracker")
-app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
+app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
+app.add_middleware(shared_state.SubmissionLimit)
+app.add_middleware(runtime_metrics.Observe)
 
 app.add_middleware(
     CORSMiddleware,
@@ -277,7 +281,7 @@ app.add_middleware(
     allow_origin_regex=r"https://.*\.run\.app",
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Cache-Control", "X-Admin-Token", "X-App-Version", "X-App-Platform"],
+    allow_headers=["Idempotency-Key", "Content-Type", "Cache-Control", "X-Admin-Token", "X-App-Version", "X-App-Platform"],
     expose_headers=["Retry-After", "X-Tracker-Poll-After"],
 )
 
@@ -347,6 +351,7 @@ def _night_optimization_active():
 
 @app.on_event("startup")
 def startup_live_gps_collector():
+    runtime_metrics.start_tracing()
     if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
         start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
@@ -370,6 +375,7 @@ def shutdown_live_gps_collector():
     worker = _maintenance_refresh_thread
     if worker and worker.is_alive():
         worker.join(timeout=1)
+    settings_pool.shutdown()
 
 
 @app.get("/")
@@ -389,7 +395,7 @@ def root():
             "location_search": True,
             "feedback": bool(WEB3FORMS_FEEDBACK_KEY),
             "bus_reports": bool(WEB3FORMS_REPORT_KEY),
-            "admin_analytics": bool(os.getenv("ADMIN_TOKEN")),
+            "admin_analytics": bool(os.getenv("ADMIN_TOKEN_HASH") or os.getenv("ADMIN_TOKEN")),
         },
     }
 
@@ -468,8 +474,7 @@ def _ensure_maintenance_schema_once(connection):
 
 def _maintenance_row():
     init_analytics_db()
-    connection = analytics_connect()
-    try:
+    with settings_pool.checkout(ANALYTICS_DATABASE_URL, analytics_connect) as connection:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
             cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config FROM maintenance_settings WHERE id = 1")
@@ -503,8 +508,6 @@ def _maintenance_row():
             "android_notice_message": row[8],
             "night_sleep_config": night_sleep.config(json.loads(row[9]) if row[9] else None),
         }
-    finally:
-        connection.close()
 
 
 def get_cached_maintenance_settings(raw=False):
@@ -947,7 +950,7 @@ def _health_details():
         "feedback_configured": bool(WEB3FORMS_FEEDBACK_KEY) or feedback_email.configured(),
         "feedback_email_fallback_configured": feedback_email.configured(),
         "reports_configured": bool(WEB3FORMS_REPORT_KEY),
-        "admin_configured": bool(os.getenv("ADMIN_TOKEN")),
+        "admin_configured": bool(os.getenv("ADMIN_TOKEN_HASH") or os.getenv("ADMIN_TOKEN")),
         "live_gps_collector_running": collector_healthy,
     }
 
@@ -988,10 +991,13 @@ def submit_feedback(payload: FeedbackSubmission):
 
 
 @app.post("/api/feedback/v2")
-def submit_contact_feedback(payload: ContactFeedbackSubmission):
+def submit_contact_feedback(payload: ContactFeedbackSubmission, idempotency_key: str | None = Header(default=None)):
     if payload.rating not in {"1","2","3","4","5"} or payload.feedback_type not in {"general","feature","bus-data","location","performance","design","bug","other"}:
         raise HTTPException(status_code=422, detail="Choose a valid rating and category")
-    return _deliver_feedback(payload, str(payload.email))
+    if not payload.message.strip():
+        raise HTTPException(422, "Please provide a message")
+    return shared_state.submit_once(idempotency_key if isinstance(idempotency_key, str) else None,
+                                    payload, lambda: _deliver_feedback(payload, str(payload.email)))
 
 
 def _deliver_feedback(payload: FeedbackSubmission, email=None):
@@ -1351,9 +1357,10 @@ def admin_ingestion(
 
 @app.get("/api/admin/traffic")
 def admin_traffic(x_admin_token: str | None = Header(default=None)):
-    if not verify_admin_token(x_admin_token):
+    if not (verify_admin_token(x_admin_token) or verify_monitor_token(x_admin_token)):
         raise HTTPException(status_code=401, detail="Invalid admin token")
-    return {"admission": traffic_gate.stats(), "fleet_cache": fleet_cache.stats()}
+    return {"admission": traffic_gate.stats(), "fleet_cache": fleet_cache.stats(),
+            "latency_5m": runtime_metrics.latency()}
 
 
 @app.get("/api/admin/traffic/history")
@@ -1971,6 +1978,9 @@ def search_location(q: str = Query(..., min_length=2, max_length=120)):
         cached = _place_search_cache.get(key)
         if cached and now - cached[0] < 600:
             return {**cached[1], "cached": True}
+    shared = shared_state.read_place(key)
+    if shared is not None:
+        return {**shared, "cached": True}
     results = []
     success = False
     provider = None
@@ -2010,6 +2020,7 @@ def search_location(q: str = Query(..., min_length=2, max_length=120)):
         if len(_place_search_cache) >= 500:
             _place_search_cache.pop(next(iter(_place_search_cache)))
         _place_search_cache[key] = (time.monotonic(), result)
+    shared_state.store_place(key, result)
     return result
 
 
