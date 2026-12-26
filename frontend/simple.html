@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-analytics-path="/simple.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7f4">
+<title>Simple mode · Noida Bus Tracker</title>
+<link rel="stylesheet" href="simple.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="api-config.js?v=1"></script>
+<script defer src="site-status.js?v=5"></script>
+<script defer src="traffic-polling.js?v=7"></script>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="simple.mjs"></script>
+<script defer src="analytics.js?v=11"></script>
+</head>
+<body>
+<header><strong>Noida Bus Tracker</strong><a href="./">Full view ↗</a></header>
+<main>
+<nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
+<button id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>Use current location</button>
+<form hidden>
+<label>From<select id="from" required></select></label>
+<button type="button" id="swap" aria-label="Swap start and destination">⇅</button>
+<label>To<select id="to" required></select></label>
+<button id="find">Find buses</button>
+</form>
+<div id="map" aria-label="Bus locations"></div>
+<div id="mapError" hidden>Map unavailable. You can still use the bus list.</div>
+<section aria-live="polite"><h1></h1><p id="status"></p></section>
+<div id="cards"></div>
+<button id="more" hidden>Show more buses</button>
+<footer>UP government electric buses only · GPS from MARGDARSHI<br><span hidden>Estimates to your start use current speed. Routes are inferred, some stops are approximate. No official timetable.</span></footer>
+</main>
+</body>
+</html>

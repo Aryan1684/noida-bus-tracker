@@ -1300,6 +1300,7 @@ def audience_download_summary(days=30, hours=None, now=None):
 
 PUBLIC_PAGES = {
     "/nearby.html": "Nearby Buses",
+    "/simple.html": "Simple Mode",
     "/fleet.html": "Fleet Map",
     "/support.html": "Support",
     "/reports.html": "Reports & Feedback",
