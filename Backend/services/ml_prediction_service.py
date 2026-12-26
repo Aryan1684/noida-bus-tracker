@@ -212,7 +212,6 @@ def _insert_positions(connection, rows):
 
 @retry_contention
 def record_validation_audit(validation):
-    connection = _connect()
     recorded_at = datetime.now(timezone.utc).isoformat()
     rows = []
 
@@ -233,9 +232,10 @@ def record_validation_audit(validation):
             details.get("longitude"), str(details),
         ))
 
+    if not rows:
+        return
+    connection = _connect()
     try:
-        if not rows:
-            return
         rows = rows[-MAX_VALIDATION_LOG_ROWS:]
         if DATABASE_URL:
             with connection.cursor() as cursor:
@@ -249,14 +249,17 @@ def record_validation_audit(validation):
                 excess = current_count + len(rows) - MAX_VALIDATION_LOG_ROWS
                 if excess > 0:
                     cursor.execute("DELETE FROM gps_validation_log WHERE id IN (SELECT id FROM gps_validation_log ORDER BY id LIMIT %s)", (excess,))
-                cursor.executemany(
+                cursor.execute(
                     """
                     INSERT INTO gps_validation_log
                     (recorded_at, bus_id, upstream_id, status, reason,
                      event_timestamp, latitude, longitude, details)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    SELECT * FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[],
+                        %s::text[], %s::text[], %s::double precision[], %s::double precision[], %s::text[])
                     """,
-                    rows,
+                    tuple([float(v) if i in (6, 7) and v is not None else
+                           None if v is None else str(v) for v in column]
+                          for i, column in enumerate(zip(*rows))),
                 )
         else:
             current_count = int(

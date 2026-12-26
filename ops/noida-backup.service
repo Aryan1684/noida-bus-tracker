@@ -1,0 +1,12 @@
+[Unit]
+Description=Encrypted Noida Tracker database snapshots
+After=network-online.target
+[Service]
+Type=oneshot
+User=tracker-backup
+EnvironmentFile=/etc/noida/backup.env
+ExecStart=/bin/bash /opt/noida/ops/backup.sh
+TimeoutStartSec=1h
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

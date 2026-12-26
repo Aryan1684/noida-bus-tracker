@@ -4,6 +4,7 @@ Default monolith behavior remains unchanged. No automatic failover or quota rota
 import os
 import secrets
 import threading
+import time
 from urllib.parse import urlsplit
 
 import requests
@@ -86,9 +87,11 @@ def read_config(env=None):
 
 
 def _unavailable():
-    return JSONResponse({"detail": {"code": "processing_unavailable",
+    response = JSONResponse({"detail": {"code": "processing_unavailable",
         "message": "Live bus processing is temporarily unavailable. Please retry shortly."}},
         status_code=503, headers={"Retry-After": "10", "Cache-Control": "no-store"})
+    response.processing_failure = True
+    return response
 
 
 def _forward(method, path, query, headers, origin, token):
@@ -134,6 +137,9 @@ class BackendRoleMiddleware:
         self.app = app
         self.role, self.origin, self.token = config
         self.offload_reports = offload_reports()
+        # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
+        self.failures = 0
+        self.retry_after = 0.0
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or self.role == "monolith":
@@ -147,7 +153,7 @@ class BackendRoleMiddleware:
         if self.role == "api" and route == ("GET", "/api/admin/route-observations"):
             if TOKEN_HEADER in request.headers:
                 return await _unavailable()(scope, receive, send)
-            if not verify_admin_token(request.headers.get("x-admin-token")):
+            if not await run_in_threadpool(verify_admin_token, request.headers.get("x-admin-token")):
                 return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
             selected = False
         if self.role == "processing":
@@ -167,12 +173,23 @@ class BackendRoleMiddleware:
                 finally:
                     _WORKER_HEAVY_LIMIT.release()
         elif selected:
-            if path.startswith("/api/admin/") and not verify_admin_token(request.headers.get("x-admin-token")):
+            if path.startswith("/api/admin/") and not await run_in_threadpool(verify_admin_token, request.headers.get("x-admin-token")):
                 return await JSONResponse({"detail": "Invalid admin token"}, status_code=401)(scope, receive, send)
             # Fail closed on an accidental self-proxy loop.
             if TOKEN_HEADER in request.headers:
                 return await _unavailable()(scope, receive, send)
+            fleet = method == "GET" and path in ("/api/buses", "/api/buses/nearby")
+            if fleet and self.retry_after > time.monotonic():
+                return await _unavailable()(scope, receive, send)
             response = await run_in_threadpool(_forward, method, path, list(request.query_params.multi_items()),
                                               dict(request.headers), self.origin, self.token)
+            if fleet:
+                if getattr(response, "processing_failure", False):
+                    self.failures += 1
+                    if self.failures >= 3:
+                        self.retry_after = time.monotonic() + 10
+                elif response.status_code == 200:
+                    self.failures = 0
+                    self.retry_after = 0.0
             return await response(scope, receive, send)
         return await self.app(scope, receive, send)

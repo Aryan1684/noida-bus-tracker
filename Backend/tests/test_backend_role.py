@@ -138,3 +138,18 @@ class RoleTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FleetBreakerTests(unittest.TestCase):
+    def test_only_transport_failures_open_circuit(self):
+        from services.backend_role import _unavailable
+        client = make_app("api")
+        with patch("services.backend_role._forward", return_value=JSONResponse({"kind":"sleep"},503)) as call:
+            for _ in range(4):
+                self.assertEqual(client.get("/api/buses").json()["kind"], "sleep")
+            call.return_value = _unavailable()
+            for _ in range(4):
+                self.assertEqual(client.get("/api/buses").status_code, 503)
+            self.assertEqual(call.call_count, 7)
+            call.return_value = JSONResponse({"status":"ok"})
+            self.assertEqual(client.get("/api/health").status_code, 200)
+            self.assertEqual(call.call_count, 8)
