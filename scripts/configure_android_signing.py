@@ -1,17 +1,29 @@
 """Configure generated Flutter Gradle project from protected CI secrets, never log keys."""
-import os, base64, pathlib, re
+import os, base64, pathlib, secrets, subprocess
 keys=("SIGNING_KEYSTORE_B64","SIGNING_STORE_PASSWORD","SIGNING_KEY_ALIAS","SIGNING_KEY_PASSWORD")
 values=[os.environ.get(k,"") for k in keys]
-if not any(values):
+preview = not any(values)
+if preview:
     if os.environ.get("SIGNING_REQUIRED") == "true":
         raise SystemExit("Release publication blocked: configure all four persistent Android signing secrets first.")
-    print("No persistent signing key configured; candidate build only.")
-    raise SystemExit(0)
-if not all(values):
+    # Pin both Flutter invocations to the same disposable certificate.
+    # Never use this path for a signed candidate or publication.
+    password = secrets.token_hex(24)
+    values = ["", password, "androiddebugkey", password]
+elif not all(values):
     raise SystemExit("Incomplete Android signing configuration.")
 app=pathlib.Path("mobile/android/app")
-store=app/"ci-release.jks"
-store.write_bytes(base64.b64decode(values[0],validate=True))
+os.umask(0o077)
+store=pathlib.Path(os.environ["RUNNER_TEMP"])/"ci-preview.p12" if preview else app/"ci-release.jks"
+if preview:
+    subprocess.run([
+        "keytool", "-genkeypair", "-noprompt", "-storetype", "PKCS12",
+        "-keystore", str(store), "-alias", values[2], "-keyalg", "RSA",
+        "-keysize", "2048", "-validity", "30", "-dname", "CN=Android Debug,O=Android,C=US",
+        "-storepass:env", "PREVIEW_PASSWORD",
+    ], env={**os.environ, "PREVIEW_PASSWORD": password}, check=True)
+else:
+    store.write_bytes(base64.b64decode(values[0],validate=True))
 store.chmod(0o600)
 props=app.parent/"key.properties"
 def escape(value):
@@ -35,5 +47,8 @@ android {
         }
     }''',1)
 text=text.replace('signingConfig = signingConfigs.getByName("debug")','signingConfig = signingConfigs.getByName("production")',1)
+if preview:
+    text=text.replace('create("production")', 'create("ciPreview")').replace('signingConfigs.getByName("production")', 'signingConfigs.getByName("ciPreview")')
 gradle.write_text(text)
-print("Configured persistent release signing.")
+print("Configured one disposable Android Debug key for this run." if preview
+      else "Configured persistent release signing.")
