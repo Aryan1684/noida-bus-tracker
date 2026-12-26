@@ -27,8 +27,10 @@
     </script>
     <link rel="preload" href="assets/noida-bus-tracker-mark.svg" as="image" type="image/svg+xml">
     <script src="api-config.js?v=1" defer></script>
-    <script src="map-provider.js?v=4" defer></script>
-    <script src="site-status.js?v=4" defer></script>
+    <script src="map-provider.js?v=5" defer></script>
+    <script src="site-status.js?v=5" defer></script>
+    <link rel="stylesheet" href="winter-window.css?v=6">
+    <script src="noida-weather.js?v=2" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     <link rel="stylesheet" href="style.css?v=24">
     <style>
@@ -49,7 +51,7 @@
     <script src="beta-download.js?v=9" defer></script>
 <link rel="stylesheet" href="departure.css?v=4">
     <link rel="stylesheet" href="finder.css?v=6">
-<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=10" defer></script>
+<link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
 <script src="support.js?v=5" defer></script>
     <style>
@@ -96,61 +98,8 @@
     <style>
         /* Keep the map near the search field on phones, including seasonal themes. */
         @media (max-width: 720px) {
-            #busMap .finder-mast {
-                display: grid;
-                grid-template-columns: minmax(0, 1fr) auto;
-                align-items: center;
-                gap: 4px 8px;
-                min-height: 0;
-                padding: 10px 12px;
-            }
-            #busMap .finder-mast > div:first-child > p,
-            #busMap .season-inline .season-greeting-copy,
             #busMap .finder-fleet-link span,
             #busMap .map-panel-head .eyebrow { display: none; }
-            #busMap #finder-title {
-                font-size: clamp(21px, 5.8vw, 27px);
-                line-height: 1.12;
-                letter-spacing: -.03em;
-                max-width: none;
-                margin: 0;
-                overflow-wrap: anywhere;
-            }
-            #busMap .finder-fleet-link { padding-inline: 12px; justify-content: center; }
-            .season-2026 #busMap .finder-mast { grid-template-columns: minmax(0, 1fr) 35%; }
-            .season-2026 #busMap .finder-mast > div:first-child { display: contents; }
-            /* Keep the countdown and effects button in one measurable group.
-               Leave the lower left cell free for the Fleet Map link. */
-            .season-2026 #busMap .finder-mast .season-inline {
-                display: grid;
-                grid-area: 2 / 1 / 4 / 3;
-                grid-template-columns: minmax(0, 1fr) 35%;
-                grid-template-rows: auto 44px;
-                grid-template-columns: subgrid;
-                grid-template-rows: subgrid;
-                gap: 4px 8px;
-                margin: 0;
-                align-self: stretch;
-            }
-            .season-2026 #busMap #finder-title { grid-area: 1 / 1; z-index: 2; }
-            .season-2026 #busMap .season-countdown { grid-area: 1 / 1; z-index: 2; padding: 0; }
-            .season-2026 #busMap .christmas-bus-art {
-                position: static;
-                grid-area: 1 / 2 / 3 / 3;
-                width: 100%;
-                height: 64px;
-                object-fit: contain;
-                opacity: 1;
-            }
-            .season-2026 #busMap .finder-fleet-link { grid-area: 3 / 1; width: 100%; z-index: 3; }
-            .season-2026 #busMap .season-inline .christmas-toggle {
-                grid-area: 2 / 2;
-                justify-self: stretch;
-                padding: 4px;
-                min-height: 44px;
-                white-space: normal;
-                z-index: 2;
-            }
             #busMap .finder-search { padding: 9px 10px; gap: 6px; }
             #busMap .finder-search-heading { font-size: 13px; }
             #busMap .area-opt-in { padding: 0; border: 0; background: none; gap: 0 8px; }
@@ -181,19 +130,22 @@
             #busMap #adjustPinBtn { grid-area: pin; padding: 0 3px; }
         }
     </style>
+    <link rel="stylesheet" href="nearby.css?v=6">
+    <script src="nearby.js?v=4" defer></script>
+    <link rel="stylesheet" href="install.css?v=1">
 </head>
 <body class="view-nearby">
     <header class="topbar">
         <div class="topbar-inner">
             <a class="brand" href="./">
-                <img class="brand-symbol brand-logo" src="assets/noida-bus-tracker-mark.svg" alt="Noida Bus Tracker">
+                <img class="brand-symbol brand-logo" width="40" height="40" src="assets/noida-bus-tracker-mark.svg" alt="Noida Bus Tracker">
                 <span>
                     <strong>Noida Bus Tracker</strong>
                     <small>Live electric buses</small>
                 </span>
             </a>
             <nav class="top-actions" aria-label="Site actions">
-                <button id="appComingSoonBtn" class="get-app-button" type="button" aria-label="Download Android app (public beta)" aria-haspopup="dialog"><span class="app-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></span><span class="app-download-copy"><span class="beta-nav-label">Download app</span><span class="app-download-meta">Android · Beta</span></span></button>
+                <button id="appComingSoonBtn" class="get-app-button" type="button" aria-label="Download Android app" aria-haspopup="dialog"><span class="app-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></span><span class="app-download-copy"><span class="beta-nav-label">Download app</span><span class="app-download-meta">Android · Free</span></span></button>
                 <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeText">Dark</span></button>
             </nav>
         </div>
@@ -201,16 +153,42 @@
 
     <main>
         <section id="busMap" class="finder-board" aria-labelledby="finder-title">
-            <header class="finder-mast">
-                <div>
-                    <p class="finder-region">Noida · Greater Noida</p>
-                    <h1 id="finder-title">Find your <em>bus.</em></h1>
-                    <p>Choose a starting point to see electric buses near you.</p>
+            <header class="weather-mast" id="noidaWeather">
+                <div class="weather-scene" aria-hidden="true">
+                    <div class="orb"></div><div class="skyline"></div>
+                    <div class="viaduct"><div class="aqua-train"></div></div><div class="weather-bus"></div><div class="air"></div>
                 </div>
-                <div class="finder-track-art" aria-hidden="true"><i></i><i></i><i></i></div>
-                <a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a>
+                <div class="holiday-stop" aria-hidden="true">
+                    <svg viewBox="0 0 130 165" class="holiday-fir">
+                        <ellipse cx="65" cy="151" rx="64" ry="8" fill="#e0f6ff"/>
+                        <path fill="#754233" d="M60 124h11v27H60z"/>
+                        <path fill="#075647" stroke="#c9efea" stroke-width="3" stroke-linejoin="round"
+                              d="M65 18L36 64l12-2-26 39 17-4-32 41q56 12 116 0L91 97l17 4-26-39 12 2z"/>
+                        <path fill="#148469" d="M65 20L39 63q25 8 52 0zM48 67L25 99q39 13 80 0L83 67q-18 8-35 0"/>
+                        <path fill="none" stroke="#ffd77a" stroke-width="2" d="M47 48q11 11 40 9M38 82q31 6 48-11M27 116q12 12 75 4"/>
+                        <g fill="#ed4351" stroke="#ffb399"><circle cx="66" cy="46" r="4"/><circle cx="45" cy="91" r="5"/><circle cx="87" cy="93" r="4"/><circle cx="75" cy="129" r="5"/><circle cx="96" cy="112" r="5"/></g>
+                        <g fill="#ffedab" class="fairy-bulbs">
+                            <path d="M65 1l4 11 12 1-9 8 3 11-10-6-10 6 3-11-9-8 12-1z"/>
+                            <circle cx="53" cy="52" r="3"/><circle cx="76" cy="57" r="3"/><circle cx="55" cy="83" r="3"/><circle cx="76" cy="77" r="3"/><circle cx="44" cy="121" r="3"/><circle cx="67" cy="122" r="3"/><circle cx="86" cy="121" r="3"/><circle cx="63" cy="99" r="4"/>
+                        </g>
+                        <path fill="#da2e43" d="M15 130h29v23H15zM87 138h24v16H87z"/>
+                        <path stroke="#ffd583" stroke-width="4" d="M29 130v23m-15-17h31m54 2v16m-13-11h26"/>
+                    </svg>
+                </div>
+                <div class="weather-copy">
+                    <div class="weather-region">Noida · Greater Noida</div>
+                    <h1 id="finder-title">Find your bus</h1>
+                    <div id="wxDetail">Choose a starting point below.</div>
+                    <div id="wxSource" hidden><span></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
+                </div>
+                <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a></div>
             </header>
-            <section class="finder-search" aria-label="Choose your starting point">
+            <nav class="finder-jumps" aria-label="Nearby tracker sections">
+                <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>
+                <a href="#nearby-map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6 9 3l6 3 6-3v15l-6 3-6-3-6 3Zm6-3v15m6-12v15"/></svg>Map</a>
+                <a href="#nearby-results"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/></svg>Buses <span id="jumpCount" hidden></span></a>
+            </nav>
+            <section id="start-point" class="finder-search" aria-label="Choose your starting point">
                 <div class="finder-search-heading">
                     <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
@@ -246,9 +224,6 @@
                 </div>
 
             </section>
-            <nav class="finder-jumps" aria-label="Nearby tracker sections">
-                <a href="#nearby-map">Area map ↓</a><a href="#nearby-results">Bus results ↓</a>
-            </nav>
             <div class="finder-content">
             <section class="map-panel" id="nearby-map" aria-labelledby="area-map-title">
                 <div class="map-panel-head">
@@ -351,7 +326,7 @@
                         <span aria-hidden="true">→</span>
                         <progress aria-label="Google Play registration progress"></progress>
                     </a>
-                    <div id="loadingState" class="state hidden">
+                    <div id="loadingState" class="state hidden" role="status">
                         <div class="loader" aria-hidden="true">
                             <div class="busWrapper">
                                 <div class="busBody">
@@ -382,6 +357,7 @@
                         </div>
                         <h3>Finding buses</h3>
                         <p>Getting the latest GPS positions.</p>
+                        <div class="bus-skeleton" aria-hidden="true"><i></i><i></i><i></i></div>
                     </div>
 
                     <div id="errorState" class="state state-error hidden">
@@ -392,15 +368,20 @@
                     </div>
 
                     <div class="finder-idle">
-                        <div class="finder-radar" aria-hidden="true"><i></i><b></b></div>
+                        <div class="boarding-line" aria-hidden="true"><img loading="lazy" decoding="async" src="night-bus.svg" width="112" height="44" alt=""></div>
                         <strong>Where are you boarding?</strong>
-                        <p>Choose a starting point above to see buses within your search radius.</p>
+                        <p>Find buses near a stop or your current location.</p>
+                        <div class="boarding-actions">
+                            <button type="button" data-search>Search stops</button>
+                            <button type="button" data-locate>Use my location</button>
+                        </div>
                     </div>
                     <div class="bus-list-scroll">
-                        <div id="emptyState" class="state empty-bus-state hidden">
+                        <div role="status" id="emptyState" class="state empty-bus-state hidden">
                             <h3>No buses in this radius</h3><p>Try a wider radius or move your pin.</p>
                         </div>
                         <div id="busList" class="bus-grid"></div>
+                        <button type="button" id="moreBuses" class="small-button" aria-controls="busList" hidden></button>
                     </div>
                 </section>
             </aside>
@@ -436,14 +417,14 @@
 
         <section class="beta-launch beta-launch-bottom" aria-labelledby="beta-launch-title">
             <div class="beta-copy">
-                <p class="beta-kicker"><span>Public beta</span> Android app</p>
+                <p class="beta-kicker"><span>Available now</span> Android app</p>
                 <h2 id="beta-launch-title">Take the tracker <em>with you.</em></h2>
                 <p>The same live bus tracking and fleet map, in a free Android app.</p>
                 <div class="android-options" role="group" aria-label="Android download options">
                     <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
                     <div class="android-stores">
                         <button type="button" disabled>Google Play Store <span>Coming Soon</span></button>
-                        <button type="button" disabled>PhonePe Appstore <span>Coming Soon</span></button>
+                        <a class="phonepe-store" href="https://www.phonepeappstore.com/apps/travel-and-local/noida-bus-tracker/com.noidabus.noida_bus_tracker?page=details&amp;id=com.noidabus.noida_bus_tracker" target="_blank" rel="noopener noreferrer">PhonePe App Store ↗</a>
                     </div>
                 </div>
                 <small data-beta-status role="status">Android only · Free public beta</small>
@@ -452,7 +433,7 @@
             <div class="departure-stage" aria-hidden="true">
                 <div class="departure-phone">
                     <div class="departure-screen">
-                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
+                        <div class="departure-app"><img loading="lazy" src="assets/noida-bus-tracker-mark.svg" width="32" height="32" alt="">Noida Bus Tracker</div>
                         <div class="departure-road"><i class="departure-coach"><b></b></i></div>
                         <div class="departure-stop stop-west">Noida</div>
                         <div class="departure-stop stop-east">Greater Noida</div>
@@ -481,96 +462,44 @@
     <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=7" defer></script>
-    <script src="app.js?v=77" defer></script>
+    <script src="app.js?v=82" defer></script>
     <script src="community-link.js" defer></script>
     <script src="analytics.js?v=11" defer></script>
-    <script src="features.js?v=61" defer></script>
+    <script src="features.js?v=63" defer></script>
     <script src="server-history.js?v=3" defer></script>
     <script src="theme.js?v=10" defer></script>
 
-        <div id="warningModal" class="tracker-disclosure-modal hidden" role="dialog" aria-modal="true" aria-labelledby="trackerDisclosureTitle">
-        <div class="tracker-disclosure-card">
-            <button id="warningCloseBtn" class="tracker-disclosure-close" type="button" aria-label="Close welcome notice">×</button>
-            <header class="namaste-welcome">
-                <img class="welcome-brand" src="assets/noida-bus-tracker-mark.svg" width="80" height="80" alt="Noida Bus Tracker">
-                <span class="namaste-word" aria-hidden="true">Namaste</span>
-                <p class="eyebrow">WELCOME TO NOIDA BUS TRACKER</p>
-                <h2 id="trackerDisclosureTitle">Namaste! Welcome aboard.</h2>
-            </header>
-            <section class="tracker-info-panel" aria-labelledby="trackerDisclosureNoteTitle">
-                <div class="tracker-info-row">
-                    <div class="tracker-info-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32"><path d="M7 25V8.5C7 6.6 8.6 5 10.5 5h11C23.4 5 25 6.6 25 8.5V25M7 11h18M7 20h18M11 25v2m10-2v2M11 14h10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="24" r="1.3" fill="currentColor"/><circle cx="21" cy="24" r="1.3" fill="currentColor"/></svg>
-                    </div>
-                    <div>
-                        <h3 id="trackerDisclosureNoteTitle">A quick note before you track</h3>
-                        <p>Bus locations come from the MARGDARSHI · UPSRTC feed when available. Directions and likely last stops are estimates from recent GPS points and mapped routes, not confirmed dispatch information.</p>
-                    </div>
-                </div>
-                <div class="tracker-info-divider"></div>
-                <div class="tracker-info-row tracker-info-secondary">
-                    <div class="tracker-info-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 14v8M16 9.5v.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>
-                    </div>
-                    <p>Some buses may be missing due to feed gaps or weak GPS history. Predictions can be wrong near turns, diversions, or route changes.</p>
-                </div>
-            </section>
-            <section class="tracker-build-with-us" aria-label="Build with us">
-                <div class="tracker-build-copy">
-                    <p class="eyebrow">BUILD WITH US</p>
-                    <p>Help us improve bus tracking, route estimates, and data quality.</p>
-                </div>
-                <a class="tracker-build-email" href="mailto:raiaryan1684@gmail.com">Email to collaborate <span aria-hidden="true">↗</span></a>
-            </section>
-            <div class="tracker-disclosure-actions">
-                <button id="warningAcceptBtn" class="button button-primary" type="button">Continue to tracker <span aria-hidden="true">→</span></button>
-                <button id="warningFeedbackBtn" class="button button-secondary" type="button">Feedback &amp; suggestions</button>
+    <dialog id="androidDownload" aria-labelledby="downloadTitle">
+        <div class="install-hero">
+            <button type="button" class="install-close" aria-label="Close download screen" autofocus>×</button>
+            <img src="assets/install-icon.webp" alt="" width="44" height="44" decoding="async">
+            <div class="install-copy">
+                <small>FREE ANDROID APP</small>
+                <h2 id="downloadTitle">Noida Bus Tracker</h2>
             </div>
-            <label class="tracker-warning-preference" for="warningDontShowAgain">
-                <input id="warningDontShowAgain" type="checkbox">
-                <span>Don’t show this notice again</span>
-            </label>
-            <p class="tracker-disclosure-footnote">Independent project · Not affiliated with UPSRTC or any government department.</p>
+            <div class="install-city" aria-hidden="true">
+                <div class="skyline"></div>
+                <div class="viaduct"><div class="aqua-train"></div></div>
+                <img src="night-bus.svg" alt="" width="112" height="44">
+            </div>
         </div>
-    </div>
-
-    <div id="appComingSoonModal" class="app-coming-soon-modal hidden" role="dialog" aria-modal="true" aria-labelledby="appComingSoonTitle">
-        <div class="app-coming-soon-card">
-            <button id="appComingSoonClose" class="app-coming-soon-close" type="button" aria-label="Close">×</button>
-            <div class="departure-stage" aria-hidden="true">
-                <div class="departure-phone">
-                    <div class="departure-screen">
-                        <div class="departure-app"><img src="assets/noida-bus-tracker-mark.svg" alt="">Noida Bus Tracker</div>
-                        <div class="departure-road"><i class="departure-coach"><b></b></i></div>
-                        <div class="departure-stop stop-west">Noida</div>
-                        <div class="departure-stop stop-east">Greater Noida</div>
-                    </div>
+        <div class="install-body">
+            <p>Find nearby buses and follow your ride across Noida and Greater Noida.</p>
+            <div class="install-links" role="group" aria-label="Android download options">
+                <a class="store-link" href="https://www.phonepeappstore.com/apps/travel-and-local/noida-bus-tracker/com.noidabus.noida_bus_tracker?page=details&amp;id=com.noidabus.noida_bus_tracker" target="_blank" rel="noopener noreferrer">
+                    <span class="store-mark" aria-hidden="true">पे</span>
+                    <span><small>Download from</small>PhonePe App Store</span><span aria-hidden="true">↗</span>
+                </a>
+                <div class="direct-install">
+                    <a data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
+                    <small data-beta-status>Direct download · Android</small>
                 </div>
+                <button disabled type="button"><span>Google Play Store</span><small>Coming soon</small></button>
             </div>
-            <p class="eyebrow">ANDROID APP · PUBLIC BETA</p>
-            <h2 id="appComingSoonTitle">Meet Noida Bus Tracker for Android.</h2>
-            <p class="app-coming-soon-lead">Take nearby bus discovery, the electric fleet map and your preferred theme with you.</p>
-            <div class="app-coming-soon-points">
-                <span>Live bus tracking</span>
-                <span>Nearby bus alerts</span>
-                <span>Faster mobile experience</span>
-            </div>
-            <div class="app-coming-soon-note">
-                <strong>Install the official beta APK</strong>
-                <span>Download directly from this website. Open the file on Android and allow installation from this browser if prompted. Beta GPS and route estimates may be inaccurate.</span>
-            </div>
-            <div class="android-options" role="group" aria-label="Android download options">
-                <a class="beta-download beta-modal-download" data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
-                <div class="android-stores">
-                    <button type="button" disabled>Google Play Store <span>Coming Soon</span></button>
-                    <button type="button" disabled>PhonePe Appstore <span>Coming Soon</span></button>
-                </div>
-            </div>
-            <p class="app-coming-soon-lead" data-beta-status role="status">Android only · Free public beta</p>
-                <div class="apk-integrity"><span>SHA-256</span> <code data-beta-sha>Checking release manifest…</code><small>Built from <a href="https://github.com/Aryan1684/noida-bus-tracker/tree/main/mobile">mobile/</a> by <a href="https://github.com/Aryan1684/noida-bus-tracker/actions/workflows/mobile-build.yml">GitHub Actions</a>. <a href="downloads/android.json">Release manifest</a></small></div>
-            <button id="appComingSoonOkay" class="button button-secondary app-coming-soon-okay" type="button">Keep using the web app</button>
+            <button class="install-web" type="button">Continue to web tracker →</button>
+            <label><input id="skipInstall" type="checkbox"> Don’t show this again</label>
+            <p class="install-note">GPS locations may be delayed. Routes and arrivals are estimates.</p>
         </div>
-    </div>
-
+    </dialog>
 </body>
 </html>

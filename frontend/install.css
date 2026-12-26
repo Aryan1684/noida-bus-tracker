@@ -1,0 +1,55 @@
+html:has(#androidDownload[open]) {overflow:hidden}
+#androidDownload {
+  margin:auto; padding:0; border:0; border-radius:24px; width:min(426px,calc(100vw - 24px));
+  max-width:none;max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;
+  background:var(--surface,#fff);color:var(--text,#163332);box-shadow:0 18px 90px #00192066;
+  font:500 15px/1.4 system-ui,sans-serif;
+}
+#androidDownload::backdrop {background:#041c25a6;backdrop-filter:blur(5px)}
+#androidDownload * {box-sizing:border-box}
+#androidDownload button,#androidDownload a {font-family:inherit;text-decoration:none;cursor:pointer}
+#androidDownload :focus-visible {outline:3px solid #e7ae45;outline-offset:2px}
+.install-hero {
+  position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;
+  padding:24px 44px 108px 24px;background:radial-gradient(circle at 83% 52%,#ffe6a5 0 14px,transparent 15px),
+  linear-gradient(160deg,#062d35 10%,#136058 50%,#d29b61);color:white
+}
+.install-hero>img {border-radius:12px;background:#fff}
+.install-copy small {letter-spacing:.16em;color:#ffe2a1;font:750 10px system-ui}
+#androidDownload h2 {color:white;font:760 clamp(18px,5.5vw,25px)/1.2 system-ui;letter-spacing:-.045em;margin:3px 0}
+.install-close {position:absolute;top:12px;right:12px;border:1px solid #ffffff40;border-radius:50%;background:#10323788;color:white;width:34px;height:34px;font-size:22px;line-height:1}
+.install-city {position:absolute;inset:auto 0 0;height:105px;pointer-events:none}
+.install-city .skyline {position:absolute;height:85%;opacity:.78}
+.install-city .viaduct {position:absolute;height:48px}
+.install-city .aqua-train {animation:none;right:42%;width:188px}
+.install-city img {position:absolute;right:9%;bottom:2px;width:108px}
+.install-body {padding:18px 24px 16px;text-align:center}
+.install-body p {margin:0 auto 16px;max-width:37ch;font-size:14px;line-height:1.45;color:inherit}
+.install-links {display:grid;gap:9px}
+.install-links > * {border-radius:14px;min-height:52px;width:100%}
+.store-link {display:flex;align-items:center;text-align:left;gap:12px;background:#542698;color:#fff!important;padding:10px 16px;font-size:17px;font-weight:700}
+.store-link small {display:block;font-size:11px;font-weight:500;color:#eee5ff}
+.store-link span:last-child {margin-left:auto;font-size:21px}
+.store-mark {background:white;color:#542698;display:grid;place-items:center;border-radius:50%;width:35px;height:35px;font:bold 23px system-ui}
+.direct-install {position:relative;background:#0a514a;color:white}
+.direct-install a[data-beta-download] {display:block;padding:10px 10px 27px;font-size:15px;font-weight:700;color:white}
+.direct-install small {display:block;color:#c8ede6;font-size:11px;line-height:16px;margin:-24px 0 8px;pointer-events:none}
+.direct-install .apk-handoff {padding:8px 12px;color:white}
+.direct-install:has(.apk-handoff) small {display:none}
+.direct-install .apk-handoff a {color:white;text-decoration:underline!important}
+.install-links button:disabled {display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;border:1px solid var(--line,#d8dfdf);padding:10px 14px;font-size:14px;font-weight:650;color:var(--muted,#516362);cursor:default!important}
+.install-links button small {padding:4px 8px;background:var(--surface2,#eff3f2);border-radius:30px;font-weight:500}
+.install-web {display:block;margin:8px auto 3px;border:0;background:transparent;color:inherit;font-size:15px;font-weight:750;min-height:44px}
+.install-web:hover {text-decoration:underline}
+.install-body label {display:inline-flex;align-items:center;gap:7px;font-size:13px;min-height:32px;cursor:pointer}
+.install-body input {width:16px;height:16px;accent-color:#136058}
+.install-body .install-note {font-size:11px;color:var(--muted,#576665);margin:8px auto 0;max-width:43ch}
+.phonepe-store {display:grid;place-items:center;text-align:center;font-size:13px;font-weight:700;color:white!important;background:#542698;border-radius:10px;text-decoration:none;padding:10px}
+@media(max-height:700px),(max-width:380px){
+ .install-hero{padding:16px 44px 78px 15px;gap:8px}
+ .install-hero>img{width:34px;height:34px}
+ .install-city{height:76px}
+ .install-body{padding:12px 14px}
+ .install-body p{font-size:13px;margin-bottom:10px}
+ .install-links{gap:6px}
+}

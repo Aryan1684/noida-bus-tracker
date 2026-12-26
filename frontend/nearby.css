@@ -1,0 +1,237 @@
+#nearby-results .finder-idle {
+  min-width:0; width:100%; padding:12px 0; gap:7px;
+}
+.boarding-line {
+  display:flex;align-items:end;justify-content:center;gap:10px;
+  width:min(92%,320px);margin:0 auto 8px;
+}
+.boarding-line::before,.boarding-line::after {
+  content:"";flex:1;height:10px;margin-bottom:3px;
+  background:radial-gradient(circle at center,var(--surface) 2px,#349889 2.5px 4px,transparent 4.5px) center/33.33% 10px repeat-x,
+             linear-gradient(#349889,#349889) center/100% 2px no-repeat;
+}
+#nearby-results .finder-idle strong {font-size:19px;margin-top:4px;color:var(--text)}
+#nearby-results .finder-idle p {margin:0;max-width:38ch;color:var(--board-muted)}
+.boarding-actions {display:flex;gap:7px;flex-wrap:wrap;justify-content:center;margin-top:4px}
+#nearby-results .boarding-actions button {
+  border:1px solid var(--board-line);border-radius:22px;font:inherit;font-weight:650;font-size:13px;
+  padding:0 14px;min-height:42px;cursor:pointer;background:var(--surface);color:var(--text)
+}
+#nearby-results .boarding-actions button:first-child {background:#126457;color:white;border-color:transparent}
+#nearby-results .boarding-actions button:hover {box-shadow:0 0 0 2px #63bba885}
+#nearby-results:has(#busList:empty) .results-section {overflow-y:auto}
+#nearby-results .boarding-actions button {min-height:44px}
+#nearby-results #busList {gap:12px;align-content:start;padding:10px 4px 10px 1px}
+#nearby-results .bus-card {
+  --ride:var(--fest-mid,#a41840);
+  --signal:#087352;
+  --edge:color-mix(in srgb,var(--text) 14%,transparent);
+  --soft:color-mix(in srgb,var(--ride) 6%,var(--surface));
+  padding:10px 14px 0; min-width:0; overflow-wrap:anywhere; container-type:inline-size;
+  color:var(--text);background:var(--surface);border:1px solid var(--edge);border-radius:18px;
+  box-shadow:0 3px 9px #18263109;animation:none;transition:border-color .15s;
+}
+body.dark #nearby-results .bus-card {--ride:var(--fest-gold,#eccd88);--signal:#75e1b5}
+#nearby-results .bus-card[data-state=stationary]{--signal:#98520a}
+body.dark #nearby-results .bus-card[data-state=stationary]{--signal:#f5bf68}
+#nearby-results .bus-card:is([data-state=offline],[data-state=unknown],[data-state=delayed]){--signal:var(--muted)}
+#nearby-results .bus-card:hover{transform:none;border-color:var(--ride)}
+#nearby-results .bus-card.selected {
+  background:var(--soft)!important;border:1px solid var(--ride)!important;
+  box-shadow:inset 0 0 0 1px var(--ride)!important;outline:0
+}
+.ride-head,.ride-head .bus-select-title,.ride-state,.ride-details summary {display:flex;align-items:center}
+.ride-head {gap:8px;min-height:42px}
+#nearby-results .ride-head .bus-select-title {
+  min-width:0;flex:1;gap:10px;color:inherit;padding:0;margin:0;min-height:44px;
+  font:750 16px/1.2 system-ui;letter-spacing:.02em;text-align:left;border:0;background:none;cursor:pointer;
+}
+.ride-icon {flex:none;width:35px;height:35px;padding:6px;border-radius:11px;background:var(--ride);color:var(--surface);fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+.ride-state {flex:none;gap:6px;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:750;
+  background:color-mix(in srgb,var(--signal) 9%,var(--surface));color:var(--signal)}
+.ride-state::before {content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+#nearby-results .ride-head .favorite-button {
+  position:static;display:grid;place-items:center;flex:none;margin:0 -7px 0 0;width:40px;height:44px;
+  border:none;background:none;color:var(--muted);cursor:pointer;padding:0
+}
+.ride-head .favorite-button svg {fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#nearby-results .ride-head .favorite-button[aria-pressed=true] svg {fill:var(--ride);stroke:var(--ride)}
+.ride-route {margin:0 0 5px 45px;font:650 12px/1.4 system-ui;color:var(--ride)}
+.ride-body {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;margin-top:7px}
+.ride-point {position:relative;padding-left:18px}
+.ride-point:not(:last-child) {padding-bottom:10px}
+.ride-point:before {content:"";position:absolute;top:4px;left:0;width:9px;height:9px;border-radius:50%;box-sizing:border-box;border:2px solid var(--ride)}
+.ride-point:not(:last-child):after {content:"";position:absolute;left:4px;top:15px;bottom:-2px;border-left:1px dashed var(--ride)}
+.ride-point+.ride-point:before {border-radius:3px;background:var(--ride)}
+.ride-body small {display:block;font:600 11px/1.4 system-ui;color:var(--muted)}
+.ride-point strong {display:block;font:680 14px/1.35 system-ui;letter-spacing:-.012em}
+.ride-readings {border-radius:12px;background:var(--soft);padding:10px;min-width:90px;text-align:center;max-width:116px;font-variant-numeric:tabular-nums}
+.ride-readings strong {display:block;font-size:19px;letter-spacing:-.04em;margin:3px 0;color:var(--ride)}
+.ride-readings span {font-size:12px;font-weight:600}
+.ride-arrival {margin-top:8px;font-weight:700;color:var(--ride);font-size:13px}
+.ride-details summary {list-style:none;min-height:36px;gap:6px;font:500 12px/1.3 system-ui;cursor:pointer;color:var(--muted)}
+.ride-details summary::-webkit-details-marker {display:none}
+.ride-details summary span:last-child {margin-left:auto;font-weight:650;color:var(--ride);white-space:nowrap}
+.ride-details summary:after {content:"";width:6px;height:6px;margin:0 3px 3px 2px;border:solid var(--ride);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.ride-details[open] summary:after {transform:rotate(225deg);margin-top:6px}
+.ride-extra {display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 0;border-top:1px dashed var(--edge);font-size:12px}
+#nearby-results .ride-extra :is(.bus-rank,.bus-meta,.bus-terminal-stop,.updated) {
+  position:static;width:auto;height:auto;margin:0;padding:0;background:none;color:inherit;border:0;font-size:12px;line-height:1.45
+}
+#nearby-results .ride-extra :is(.updated,.bus-terminal-stop,.bus-meta) {flex-basis:100%}
+#nearby-results .ride-extra .bus-terminal-stop :is(small,strong){display:block;font-size:11px}
+#nearby-results .bus-card .feature-actions {
+  margin:0 -4px!important;padding:4px 0 6px!important;border-top:1px solid var(--edge);gap:4px!important;
+}
+#nearby-results .bus-card .feature-actions button {
+  background:transparent!important;color:var(--text)!important;border:0!important;box-shadow:none!important;
+  font:650 13px/1 system-ui!important;border-radius:10px!important;min-height:44px!important;padding:0 3px!important;
+  display:flex!important;align-items:center;justify-content:center;gap:6px
+}
+#nearby-results .bus-card .feature-actions button:is(:hover,[aria-pressed=true]){background:var(--soft)!important;color:var(--ride)!important}
+#nearby-results .bus-card .feature-actions button[data-f=follow]{background:var(--ride)!important;color:var(--surface)!important}
+#nearby-results .bus-card .feature-actions button[data-f=follow][aria-pressed=true]{background:var(--soft)!important;color:var(--ride)!important}
+#nearby-results .bus-card .feature-actions button::before {content:"";width:15px;height:15px;background:currentColor;mask:var(--symbol) center/contain no-repeat}
+.feature-actions [data-f=eta]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 6v6l4 2'/%3E%3C/svg%3E")}
+.feature-actions [data-f=follow]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 10L22 2 14 22 10 14Z'/%3E%3C/svg%3E")}
+.feature-actions [data-f=more]{--symbol:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='4' cy='12' r='2.5'/%3E%3Ccircle cx='12' cy='12' r='2.5'/%3E%3Ccircle cx='20' cy='12' r='2.5'/%3E%3C/svg%3E")}
+@container (max-width:310px) {
+  .ride-head{gap:4px}
+  #nearby-results .ride-head .bus-select-title{font-size:14px;gap:5px}
+  .ride-state{padding:5px 6px;font-size:10px}
+  .ride-readings{min-width:74px;max-width:85px;padding:8px 5px}
+  .ride-readings strong{font-size:16px}
+  #nearby-results .bus-card .feature-actions button::before{display:none}
+}
+@container (max-width:255px) {
+  .ride-icon {display:none}
+  .ride-body{gap:5px}
+  .ride-point strong{font-size:13px}
+}
+
+/* One scroll surface, with the current tracker section always within reach. */
+@media(max-width:850px) {
+  body.view-nearby main {padding:8px max(8px,env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+  #busMap {--jump-gap:calc(var(--tracker-top,60px) + 62px);overflow:visible;min-width:0}
+  #busMap .finder-jumps {
+    position:sticky;top:var(--tracker-top,60px);z-index:1400;
+    display:grid;grid-template-columns:1fr .9fr 1.18fr;gap:4px;
+    padding:6px;background:var(--surface);border-bottom:1px solid var(--board-line);
+    box-shadow:0 4px 10px #071c2609
+  }
+  #busMap .finder-jumps a {
+    display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;
+    min-height:44px;border-radius:12px;color:var(--text);text-decoration:none;font:650 13px system-ui
+  }
+  #busMap .finder-jumps svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #busMap .finder-jumps a[aria-current] {background:var(--fest-mid,#a41840);color:white}
+  body.dark #busMap .finder-jumps a[aria-current] {color:#211e18;background:var(--fest-gold,#eccd88)}
+  #jumpCount {font-size:11px;font-weight:750;min-width:18px;padding:2px 4px;border-radius:8px;text-align:center;background:color-mix(in srgb,currentColor 14%,transparent)}
+  #start-point,#nearby-results,#nearby-map,#nearbyRoutesPanel,#busList .bus-card {scroll-margin-top:var(--jump-gap)}
+  #busMap .finder-content {grid-template-columns:minmax(0,1fr);gap:12px;padding:6px}
+  #busMap #nearby-map {height:clamp(355px,56svh,510px);min-width:0}
+  #busMap #nearby-map:has(#nearbyRoutesPanel:not([hidden])) {height:auto}
+  #busMap #nearby-map:has(#nearbyRoutesPanel:not([hidden])) .map-shell {flex:none;height:clamp(300px,44svh,430px)}
+  #busMap .map-panel-head {flex-flow:row wrap;align-items:center;gap:4px}
+  #busMap .map-actions {gap:5px;align-items:center}
+  #busMap .map-actions button,#busMap #weatherActions>* {min-height:44px}
+  #busMap .finder-map-status {font:500 11px/1.35 system-ui;padding:8px 10px;gap:4px}
+  #busMap .finder-results {max-height:none;padding:10px;overflow:visible}
+  #nearby-results .results-section {display:flex;flex-direction:column;overflow:visible;min-width:0}
+  #nearby-results .section-header {display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding:3px 0 9px;background:none}
+  #nearby-results .section-header>div:first-child {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px}
+  #nearby-results h2 {font-size:20px;margin-right:auto}
+  #nearby-results .count-label,#nearby-results .results-label {font:600 12px system-ui}
+  #nearby-results .results-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}
+  #nearby-results .results-actions button,#nearby-results .feature-toolbar button {
+    min-width:0;min-height:44px;padding:0 5px;justify-content:center;font-size:12px;border-radius:11px
+  }
+  #nearby-results #advancedFeatures {order:0;border:0;padding:0;margin:0 0 8px}
+  #nearby-results .feature-summary {display:none}
+  #nearby-results .section-header {order:-1}
+  #nearby-results .bus-list-scroll,#nearby-results #busList {
+    height:auto!important;max-height:none!important;min-height:0;overflow:visible!important;
+    flex:none!important;overscroll-behavior:auto!important;touch-action:auto
+  }
+  #nearby-results #busList {display:grid;grid-template-columns:minmax(0,1fr);padding:10px 0 2px;gap:10px;overflow-anchor:none}
+  #nearby-results #busList:empty {padding:0}
+  #nearby-results .bus-card {padding:8px 12px 0;touch-action:manipulation;border-radius:16px}
+  /* Allow for the action bar while the live feature controls attach. */
+  #nearby-results .bus-card:not(:has(.feature-actions))::after {content:"";display:block;height:55px}
+  #nearby-results .ride-details summary {min-height:44px}
+  #nearby-results .ride-head .favorite-button {width:44px;margin-right:-8px}
+  #nearby-results .ride-readings {line-height:1.15}
+  #nearby-results .ride-point strong {font-size:15px}
+  #nearby-results .ride-details summary,#nearby-results .ride-extra {font-size:12px}
+  #nearby-results .ride-details summary:active,#nearby-results .ride-head button:active {opacity:.65}
+  #nearby-results .ride-body {margin-top:4px}
+  #nearby-results .ride-point small {font-size:12px}
+  #nearby-results .ride-state {font-size:11px}
+  #nearby-results .ride-head .bus-select-title {white-space:normal}
+  #nearby-results .ride-head .bus-select-title span {min-width:0}
+  #nearby-results .boarding-actions button {padding-inline:10px}
+  #busMap #placeSearch,#busMap select {font-size:16px}
+  #busMap #searchSuggestions {max-height:min(38dvh,300px);overscroll-behavior:contain}
+  #busMap .search-wrap button {min-height:44px}
+  #busMap .search-wrap #clearSearch {width:44px}
+  #androidDownload {max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #androidDownload .install-close {top:7px;right:7px;width:44px;height:44px}
+  #androidDownload .install-body label {min-height:44px}
+  #androidDownload .install-hero {padding-right:54px}
+  #androidDownload .store-link {color:white}
+  #androidDownload .direct-install a[data-beta-download] {min-height:60px}
+}
+@media(max-width:380px) {
+  #busMap .finder-jumps a {font-size:12px;gap:4px}
+  #busMap .map-data-label {display:none}
+  #busMap .finder-results {padding:8px}
+  #nearby-results .bus-card {padding-inline:10px}
+  #nearby-results .ride-head .bus-select-title {font-size:14px}
+  #nearby-results .ride-head {gap:4px}
+  #nearby-results .ride-point strong {font-size:14px}
+  #nearby-results .ride-state {font-size:10px;padding-inline:6px}
+  #nearby-results .results-label {display:none}
+  #busMap .finder-map-status {font-size:10px}
+  #androidDownload .install-hero {padding-left:12px}
+}
+@media(max-width:350px) {
+  #busMap .finder-jumps svg {display:none}
+  #busMap .ride-icon {display:none}
+  #busMap .finder-search {grid-template-columns:minmax(0,1fr)}
+  #busMap .location-picker,#busMap .filter-row {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #busMap .search-wrap,#busMap #finderLocationBtn {grid-column:1/-1}
+  #busMap .select-shell {gap:4px;padding:0 5px}
+  #nearby-results .boarding-actions {display:grid;width:100%}
+  #androidDownload .install-hero>img {display:none}
+}
+@media(max-height:480px) and (max-width:850px) {
+  .view-nearby .topbar {position:relative}
+  #busMap .finder-jumps {top:0}
+  #busMap {--jump-gap:62px}
+  #androidDownload .install-city {display:none}
+  #androidDownload .install-hero {padding-bottom:16px}
+}
+@media(prefers-reduced-motion:reduce) {html:has(.view-nearby){scroll-behavior:auto}}
+
+/* Reserve the card footprint while the first GPS request is pending. */
+#moreBuses[hidden]{display:none}
+#moreBuses:not([hidden]){
+  display:block;max-width:100%;min-height:44px;margin:12px auto;
+  padding:10px 18px;white-space:normal;font-variant-numeric:tabular-nums
+}
+#nearby-results .bus-card{min-width:0;overflow-wrap:anywhere}
+#nearby-results #busCount,#jumpCount{font-variant-numeric:tabular-nums}
+#noidaWeather #wxSource{min-height:1.4em}
+#noidaWeather #wxSource[hidden]{display:block;visibility:hidden}
+.bus-skeleton{width:min(100%,420px);padding:12px;display:grid;gap:10px}
+.bus-skeleton i{display:block;height:10px;border-radius:6px;background:currentColor;opacity:.11}
+.bus-skeleton i:nth-child(2){width:78%}
+.bus-skeleton i:last-child{width:52%}
+@media(max-width:420px){
+  #moreBuses:not([hidden]){width:100%;margin-block:12px 24px}
+  #nearby-results .bus-list-scroll{min-width:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .bus-skeleton{animation:bus-loading 1s ease-in-out alternate infinite}
+  @keyframes bus-loading{to{opacity:.48}}
+}

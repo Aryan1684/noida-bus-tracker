@@ -1,5 +1,5 @@
 (function () {
-    const API = window.NoidaApiConfig?.baseUrl || (typeof TRACKER_API === "string" ? TRACKER_API : "https://noida-bus-tracker.onrender.com");
+    const API = window.NoidaApiConfig?.baseUrl || (typeof TRACKER_API === "string" ? TRACKER_API : "https://noida-bus-tracker-processing.onrender.com");
     const SESSION_KEY = "noidaBusAnalyticsSession";
     const VISITOR_KEY = "noidaBusAnalyticsVisitor";
     const DEMAND_CONSENT_KEY = "noidaBusBroadAreaConsentV2";
