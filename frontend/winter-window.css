@@ -201,3 +201,4 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
   @view-transition {navigation:auto}
   ::view-transition-old(root),::view-transition-new(root){animation-duration:140ms}
 }
+#noidaWeather #weatherActions :is(.christmas-toggle,.finder-fleet-link){min-height:44px}

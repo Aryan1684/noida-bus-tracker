@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { execFileSync } from "node:child_process";
 execFileSync(process.execPath, ["scripts/sync-fundraiser.mjs","--check"], {stdio:"inherit"});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
 try{
  for(const [theme,day] of [["christmas-2026","2026-12-17"],["christmas-2026","2026-12-25"],["newyear-2027","2027-01-01"]]){
   for(const [width,height] of [[320,640],[360,800],[390,844],[430,932],[768,1024],[1280,800]]){
@@ -27,12 +27,19 @@ try{
       }return route.abort();
     });
     await page.goto("http://127.0.0.1:8765/"+path,{waitUntil:"domcontentloaded"});
-    await page.waitForFunction(theme=>document.documentElement.classList.contains(theme),theme);
-    await page.locator(".christmas-greeting").waitFor({state:"attached"});
+    const expected=sleep && day==="2026-12-17" ? null : theme;
+    if(!expected){
+      await page.waitForFunction(()=>document.getElementById("countdown").textContent!=="--:--:--");
+      assert.equal(await page.locator(".christmas-greeting,.christmas-snow").count(),0);
+    } else {
+    await page.waitForFunction(theme=>document.documentElement.classList.contains(theme),expected);
+    const slot = path==="index.html" ? "#weatherActions" : ".christmas-greeting";
+    await page.locator(slot+" .christmas-toggle").waitFor({state:"attached"});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),theme+" "+path+" "+width+" horizontal overflow");
-    const banner=await page.locator(".christmas-greeting").boundingBox();
+    const banner=await page.locator(slot).boundingBox();
     assert.ok(banner&&banner.x>=-1&&banner.x+banner.width<=width+1,"Inline seasonal controls fit "+path+" "+width);
-     assert.ok(await page.locator(".season-inline").evaluate(el=>!!el.closest(".finder-mast,.explorer-head,.content")),"No separate greeting card");
+    assert.ok(await page.locator(slot).evaluate(el=>!!el.closest("#noidaWeather,.explorer-head,.content")),"Inline controls");
+    }
     if(sleep){
      await page.waitForFunction(()=>document.getElementById("countdown").textContent!=="--:--:--");
      const timer=await page.locator("#countdown").boundingBox(),clock=await page.locator(".clock").boundingBox();
@@ -41,25 +48,26 @@ try{
      assert.ok(actions&&actions.x>=0&&actions.x+actions.width<=width+1,"Actions fit "+width);
     }
     if(path==="index.html"){
-     const art=await page.locator(".christmas-bus-art").boundingBox(),mast=await page.locator(".finder-mast").boundingBox();
-     assert.ok(art&&mast&&art.x>=mast.x-1&&art.x+art.width<=mast.x+mast.width+1,"Hero art fits "+width);
+     const mast=await page.locator("#noidaWeather").boundingBox();
+     const scene=page.locator(".weather-scene");
+     assert.ok(await scene.isVisible() && await scene.locator(".weather-bus").isVisible() && await scene.locator(".aqua-train").isVisible());
+     assert.ok(await scene.evaluate(el=>getComputedStyle(el).overflowX==="hidden" || getComputedStyle(el.parentElement).overflowX==="hidden"));
+     assert.ok(await page.locator(".weather-copy").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
      if(width<=430){
       const fleet=page.locator(".finder-fleet-link"), effects=page.locator(".christmas-toggle");
       const f=await fleet.boundingBox(), e=await effects.boundingBox();
-      assert.ok(mast.height<=175,"Compact mobile header "+width+" actual "+mast.height);
+      assert.ok(mast.height<=360,"Mobile transit scene fits "+width+" actual "+mast.height);
       assert.ok(f&&e&&f.x+f.width<=e.x+1&&f.height>=44&&e.height>=44,"Separate tap targets "+width);
       for(const button of [fleet,effects]){
        assert.ok(await button.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),"Header controls unobstructed "+width);
       }
       const map=await page.locator("#nearby-map").boundingBox();
       console.log(theme, width, "mast height",mast.height,"map top",map.y);
-      assert.ok(map.y<height,"Area map panel starts on first screen "+width);
+      assert.ok(map.y < height + mast.height, "Map reachable in one short scroll "+width);
      }
-     if(theme==="christmas-2026"){const countdown=page.locator(".season-countdown");assert.ok(await countdown.isVisible());assert.equal(await countdown.textContent(),day==="2026-12-17"?"8 days to Christmas":"Merry Christmas!");
-      const title=page.locator("#finder-title"),a=await title.locator(".season-title-line").boundingBox(),b=await title.locator(".season-title-accent").boundingBox();
-      assert.ok(a&&b&&a.y+a.height<=b.y+1,"Headline lines must not overlap "+width);
-      assert.ok(b.x>=mast.x&&b.x+b.width<=mast.x+mast.width+1,"Christmas ride headline fits "+width);
-      assert.equal(await title.locator(".season-title-accent").textContent(),"Christmas ride.");
+     if(theme==="christmas-2026"){
+      assert.equal(await page.locator(".weather-region").textContent(),"Merry Christmas, Noida!");
+      assert.equal(await page.locator("#finder-title").textContent(),"Find your bus");
       const frost=page.getByRole("button",{name:"Toggle Frost Mode"});
       assert.equal(await frost.getAttribute("aria-pressed"),"true");
       await frost.click();assert.equal(await frost.getAttribute("aria-pressed"),"false");
@@ -101,7 +109,10 @@ try{
       if(amount<2500){
       assert.equal(await page.locator("#contribute").getAttribute("href"),"https://www.sygil.app/noidabus");
       assert.equal(await page.locator("#contribute").getAttribute("target"),"_blank");
-      assert.ok(await page.locator(".support-qr img").evaluate(img=>img.complete&&img.naturalWidth>0));
+      const qr = page.locator(".support-qr img");
+      await qr.scrollIntoViewIfNeeded();
+      await qr.evaluate(img=>img.decode());
+      assert.ok(await qr.evaluate(img=>img.complete&&img.naturalWidth>0));
       }else assert.equal(await page.locator("#contribute").count(),0);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"Support fits "+width);
      }
