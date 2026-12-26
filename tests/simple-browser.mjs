@@ -33,6 +33,8 @@ try {
         assert.match(await page.innerText(".card"),/550 m/);
         await fit();
         if (process.env.LEAFLET_DIR) {
+            const credit = await page.locator(".leaflet-control-attribution").boundingBox();
+            assert.ok(credit.height <= 36,"Keep the map credits compact");
             await page.tap(".card");
             await page.waitForSelector(".leaflet-popup");
         }

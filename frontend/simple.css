@@ -1,9 +1,9 @@
 * { box-sizing:border-box }
 [hidden] { display:none!important }
 body { margin:0 auto; padding:0 14px 32px; max-width:680px; color:#122f32; background:#f5f7f4; font:16px/1.4 system-ui,sans-serif }
-header,nav,button,a,.card { display:flex; align-items:center; justify-content:center }
+header,nav,button,header a,nav a,.card { display:flex; align-items:center; justify-content:center }
 header { justify-content:space-between; min-height:58px; letter-spacing:-.4px }
-a { color:#00675b; font-size:14px; font-weight:650; min-height:44px; text-decoration:none }
+header a,nav a { color:#00675b; font-size:14px; font-weight:650; min-height:44px; text-decoration:none }
 nav { background:#e2eae5; padding:4px; border-radius:16px }
 nav a { flex:1; color:#44615c; border-radius:12px }
 [aria-current],.card { background:white; box-shadow:0 2px 4px #173c3410 }
