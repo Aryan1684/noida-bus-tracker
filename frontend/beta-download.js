@@ -45,7 +45,7 @@
         retry.download = "noida-bus-tracker.apk";
         retry.textContent = "try the download again";
         handoff.append(retry, document.createTextNode(". The browser controls download progress. "));
-        if(lastRelease && lastRelease.apk_path!==installUrl){const counted=document.createElement("a");counted.href="https://noida-bus-tracker.onrender.com/api/android-download?v="+encodeURIComponent(lastRelease.version);counted.textContent="Alternative download";handoff.append(counted);}
+        if(lastRelease && lastRelease.apk_path!==installUrl){const counted=document.createElement("a");counted.href="https://noida-bus-tracker-processing.onrender.com/api/android-download?v="+encodeURIComponent(lastRelease.version);counted.textContent="Alternative download";handoff.append(counted);}
         } catch (_) {}
         try {
             window.noidaBusAnalytics?.track?.("apk_download_clicked", {
