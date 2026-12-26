@@ -53,7 +53,8 @@ class MLConcurrencyPostgresTests(unittest.TestCase):
                 tasks=[pool.submit(fn) for fn in (audit,ingest,gps,model)]
                 for task in tasks:
                     task.result(timeout=45)
-        with psycopg.connect(dsn) as db:
+        # Finish each verification read before a separate connection rechecks schema grants.
+        with psycopg.connect(dsn, autocommit=True) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM gps_validation_log").fetchone()[0],12)
             label = "Station O'Reilly"
             with patch.object(ml, "DATABASE_URL", dsn), patch.object(ml, "ensure_migrated"):
