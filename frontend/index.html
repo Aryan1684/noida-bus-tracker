@@ -133,6 +133,7 @@
     <link rel="stylesheet" href="nearby.css?v=6">
     <script src="nearby.js?v=4" defer></script>
     <link rel="stylesheet" href="install.css?v=1">
+    <style>.finder-search-heading .simple-link { margin-left:auto; display:inline-flex; align-items:center; min-height:44px; color:var(--board-route); font-size:13px; }</style>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -192,6 +193,7 @@
                 <div class="finder-search-heading">
                     <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
+                    <a class="simple-link" href="simple.html">Simple mode ↗</a>
                 </div>
                 <div class="location-picker map-search">
                     <div class="search-wrap">
@@ -371,6 +373,7 @@
                         <div class="boarding-line" aria-hidden="true"><img loading="lazy" decoding="async" src="night-bus.svg" width="112" height="44" alt=""></div>
                         <strong>Where are you boarding?</strong>
                         <p>Find buses near a stop or your current location.</p>
+                        <a href="simple.html#trip" style="display:inline-flex;align-items:center;min-height:44px;color:var(--board-route)">Plan a direct trip →</a>
                         <div class="boarding-actions">
                             <button type="button" data-search>Search stops</button>
                             <button type="button" data-locate>Use my location</button>

@@ -1,0 +1,30 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0 auto; padding:0 14px 32px; max-width:680px; color:#122f32; background:#f5f7f4; font:16px/1.4 system-ui,sans-serif }
+header,nav,button,a,.card { display:flex; align-items:center; justify-content:center }
+header { justify-content:space-between; min-height:58px; letter-spacing:-.4px }
+a { color:#00675b; font-size:14px; font-weight:650; min-height:44px; text-decoration:none }
+nav { background:#e2eae5; padding:4px; border-radius:16px }
+nav a { flex:1; color:#44615c; border-radius:12px }
+[aria-current],.card { background:white; box-shadow:0 2px 4px #173c3410 }
+[aria-current] { color:#005c4c }
+button,select { width:100%; min-height:48px; border:0; border-radius:13px; font:inherit; cursor:pointer }
+button { background:#00695b; color:white; gap:9px; font-weight:650 }
+button:disabled { opacity:.7 }
+button svg { width:20px; fill:none; stroke:currentColor; stroke-width:2 }
+#locate,form,#more { margin-top:12px }
+form { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) 46px }
+label { display:flex; align-items:center; background:white; padding-left:10px; color:#48655d; font-size:13px; font-weight:600; border-radius:12px }
+select { min-width:0; margin:0 6px; background:white; color:#123536; font-size:16px }
+#swap { grid-area:1/2/3; background:#d7ebe4; color:#005548; font-size:24px }
+#find { grid-column:1/-1 }
+#map { margin-top:14px; height:clamp(200px,34svh,330px); border-radius:18px; background:#e1eae4; isolation:isolate }
+#mapError,footer,p { color:#4d6462; font-size:14px; margin:6px 0 0 }
+h1 { font-size:19px; margin:18px 0 4px; letter-spacing:-.5px }
+.card { margin-top:10px; padding:14px; border:1px solid #dee7e1; color:#142e30; text-align:left; justify-content:space-between }
+.card small { display:block; color:#4d6462; font-size:13px; font-weight:450; margin-top:3px }
+.card b { border-radius:9px; padding:6px 9px; background:#def4e8; color:#075947; font-size:14px; flex:none }
+.card:focus,.card:hover { border-color:#007365 }
+footer { text-align:center; font-size:12px; margin-top:20px }
+#cards[aria-busy=true] { height:150px; background:linear-gradient(#e7ede8 46%,transparent 46% 54%,#e7ede8 54%); border-radius:14px }
+@media (max-width:360px) { .card { padding:10px } .card b { max-width:100px } }
