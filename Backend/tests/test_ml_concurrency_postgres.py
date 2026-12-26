@@ -19,6 +19,15 @@ class MLConcurrencyPostgresTests(unittest.TestCase):
         with psycopg.connect(DSN,autocommit=True) as db:
             db.execute("CREATE DATABASE ml_concurrency_test")
         dsn=make_conninfo(DSN,dbname="ml_concurrency_test")
+        from services import settings_pool
+        try:
+            with settings_pool.checkout(dsn, None) as first:
+                pid = first.info.backend_pid
+            with settings_pool.checkout(dsn, None) as second:
+                self.assertEqual(second.info.backend_pid, pid)
+                self.assertEqual(second.execute("SELECT 1").fetchone(), (1,))
+        finally:
+            settings_pool.shutdown()
         now=time.time()
         gate=threading.Barrier(4)
         def audit():
@@ -46,6 +55,11 @@ class MLConcurrencyPostgresTests(unittest.TestCase):
                     task.result(timeout=45)
         with psycopg.connect(dsn) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM gps_validation_log").fetchone()[0],12)
+            label = "Station O'Reilly"
+            with patch.object(ml, "DATABASE_URL", dsn), patch.object(ml, "ensure_migrated"):
+                ml.record_validation_audit({"rejected":[{"bus_id":"T", "reason":label,
+                    "details":{"latitude":28.5,"longitude":77.4}}]})
+            self.assertEqual(db.execute("SELECT reason, latitude FROM gps_validation_log WHERE bus_id=%s", ("T",)).fetchone(), (label, 28.5))
             self.assertEqual(db.execute("SELECT count(*) FROM ingestion_log").fetchone()[0],5)
             self.assertEqual(db.execute("SELECT count(*) FROM bus_positions").fetchone()[0],1)
             self.assertEqual(db.execute("SELECT count(*) FROM pg_class WHERE relname IN ('bus_positions','gps_validation_log','ingestion_log','forecast_model_artifacts','bus_route_observations') AND relrowsecurity").fetchone()[0],5)

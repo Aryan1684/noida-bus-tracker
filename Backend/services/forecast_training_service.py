@@ -1,4 +1,5 @@
 import io
+import logging
 from services.payloads import encode_model, decode_model
 import json
 import statistics
@@ -747,6 +748,9 @@ def train_forecast_model(force=False):
         buffer = io.BytesIO()
         pickle.dump(bundle, buffer, protocol=pickle.HIGHEST_PROTOCOL)
         payload = encode_model(buffer.getvalue())
+        logging.getLogger("uvicorn.error").info(json.dumps({
+            "event": "model_upload", "raw_bytes": buffer.tell(), "stored_bytes": len(payload)
+        }))
         _write_attempt(
             "promoted", sample_count, len(training_samples), len(validation_samples),
             model_mae_km, baseline_mae_km, payload, evaluation=evaluation,

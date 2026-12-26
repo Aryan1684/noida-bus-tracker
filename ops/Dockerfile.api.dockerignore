@@ -1,0 +1,12 @@
+**
+!Backend/
+!Backend/main.py
+!Backend/requirements.txt
+!Backend/admin-route-history.html
+!Backend/services/
+!Backend/services/*.py
+!Backend/services/*.json
+!Backend/utils/
+!Backend/utils/*.py
+!ops/
+!ops/api_entry.py

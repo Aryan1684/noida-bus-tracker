@@ -64,7 +64,7 @@ def submit_once(key, payload, deliver):
     if not re.fullmatch(r"[A-Za-z0-9_-]{24,100}", key):
         raise HTTPException(400, "Invalid Idempotency-Key")
     name = "nbt:feedback:v1:" + hashlib.sha256(key.encode()).hexdigest()
-    digest = hashlib.sha256(payload.model_dump_json(exclude={"time"}).encode()).hexdigest()
+    digest = hashlib.sha256(payload.model_dump_json(exclude={"time", "idempotency_key"}).encode()).hexdigest()
     pending = json.dumps({"digest": digest})
     # Keep a pending reservation on ambiguous delivery. Never store message or email.
     old = command(lambda r: r.set(name, pending, nx=True, ex=1800, get=True) or "reserved")

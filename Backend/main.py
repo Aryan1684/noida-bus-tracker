@@ -222,6 +222,7 @@ class FeedbackSubmission(BaseModel):
 
 
 class ContactFeedbackSubmission(FeedbackSubmission):
+    idempotency_key: str | None = Field(default=None, max_length=100)
     email: EmailStr = Field(max_length=254)
 
 
@@ -996,7 +997,7 @@ def submit_contact_feedback(payload: ContactFeedbackSubmission, idempotency_key:
         raise HTTPException(status_code=422, detail="Choose a valid rating and category")
     if not payload.message.strip():
         raise HTTPException(422, "Please provide a message")
-    return shared_state.submit_once(idempotency_key if isinstance(idempotency_key, str) else None,
+    return shared_state.submit_once(idempotency_key if isinstance(idempotency_key, str) else payload.idempotency_key,
                                     payload, lambda: _deliver_feedback(payload, str(payload.email)))
 
 

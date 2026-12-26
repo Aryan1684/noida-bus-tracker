@@ -76,3 +76,23 @@ class RuntimeTests(TestCase):
         for _ in range(60):
             self.assertEqual(client.post("/api/report").status_code, 200)
         self.assertEqual(client.post("/api/report").status_code, 429)
+
+    def test_feedback_retry_with_json_key(self):
+        # Browser clients can send a body key without requiring a new CORS header.
+        body = dict(rating="5", email="reader@example.com", feedback_type="feature",
+                    message="more routes", idempotency_key="b"*32)
+        store = {}
+        def save(key, value, **options):
+            old = store.get(key)
+            if not (old and options.get("nx")):
+                store[key] = value
+            return old if options.get("get") else True
+        with patch.dict(os.environ, TRACKER_REDIS_URL="redis://unused"), \
+             patch.object(shared_state, "redis_client") as redis, \
+             patch.object(main, "_deliver_feedback", return_value={"success":True}) as send:
+            redis.return_value.set.side_effect = save
+            for _ in range(2):
+                self.assertEqual(self.client.post("/api/feedback/v2", json=body).status_code, 200)
+            send.assert_called_once()
+            self.assertNotIn(body["email"], str(store))
+            self.assertNotIn(body["message"], str(store))

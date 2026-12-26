@@ -1,6 +1,7 @@
 import json
 import os
 import queue
+import time as clock
 import secrets
 import sqlite3
 import threading
@@ -374,10 +375,11 @@ def _write_event_batch(payloads):
 def _run_event_worker():
     while True:
         payloads = [_event_queue.get()]
-        # Never wait for a full batch: drain only items already queued.
+        # Allow a short burst to share a connection without delaying synchronous writes.
+        deadline = clock.monotonic() + 0.05
         while len(payloads) < 20:
             try:
-                payloads.append(_event_queue.get_nowait())
+                payloads.append(_event_queue.get(timeout=max(0, deadline - clock.monotonic())))
             except queue.Empty:
                 break
         try:

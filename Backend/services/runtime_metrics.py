@@ -80,4 +80,8 @@ class Observe:
                     log.warning(json.dumps(dict(event="request", route=route, status=status, ms=ms, bytes=size)))
                 if now >= self.next_report:
                     self.next_report = now + 60
-                    log.info(json.dumps(dict(event="latency_5m", routes=latency())))
+                    report = latency()
+                    log.info(json.dumps(dict(event="latency_5m", routes=report)))
+                    for endpoint, sample in report.items():
+                        if sample["samples"] >= 20 and sample["p95_ms"] > 2000:
+                            log.warning(json.dumps(dict(event="slow_p95", route=endpoint, **sample)))
