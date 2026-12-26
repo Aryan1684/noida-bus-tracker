@@ -88,6 +88,21 @@ function getBusFreshness(bus) {
     return {ageSeconds, hasAge, stale, ageLabel, sourceLabel};
 }
 
+function hasLiveBusFix(bus) {
+    const freshness = getBusFreshness(bus);
+    return freshness.hasAge && !freshness.stale && !bus.is_stale && !bus.snapshot_stale &&
+        String(bus.vehicle_status || "").toLowerCase() !== "no_signal";
+}
+
+function nearbyGpsMessage(buses, radius) {
+    const live = buses.filter(hasLiveBusFix).length;
+    const count = buses.length;
+    const area = count + (count === 1 ? " bus" : " buses") + " within " + radius + " km.";
+    if (!live) return "Showing last known positions for " + area;
+    if (live < count) return area + " Live GPS for " + live + " of " + count + ".";
+    return area + (buses.some(bus => bus.enrichment_status === "pending") ? " Route estimates are updating…" : "");
+}
+
 function getBusMovementState(bus) {
     const status = String(bus && bus.vehicle_status || "").toLowerCase();
     const movementStatus = String(bus && bus.movement_status || "").toLowerCase();
@@ -744,7 +759,7 @@ async function loadNearbyBuses(
                 }),
                 count: 0,
                 total_buses: allBuses.length,
-                fallback: true,
+                data_stale: fallbackData.data_stale === true,
                 enrichment_pending: fallbackData.enrichment_pending === true
             };
             data.count = data.buses.length;
@@ -753,6 +768,7 @@ async function loadNearbyBuses(
         if (!automaticRefresh) document.querySelector('#loadingState p').textContent = 'Checking returned GPS fixes and matching nearby electric buses…';
         const { eligibleBus } = await import("./fleet-motion.mjs");
         data.buses = (data.buses || []).filter(bus => eligibleBus(bus) && NoidaTrafficPolling.busVisible(bus));
+        if (data.data_stale) data.buses = data.buses.map(bus => ({...bus, data_stale: true}));
         data.count = data.buses.length;
         if (!confirmedLocation || confirmedLocation.lat !== location.lat || confirmedLocation.lon !== location.lon || String(document.getElementById("radiusSelect").value) !== String(radius)) return;
         lastNearbyKey = nearbyKey(location, radius);
@@ -763,20 +779,12 @@ async function loadNearbyBuses(
 
         updateLastRefreshed();
 
-        if (data.fallback) {
-            updateLocationMessage("Showing " + data.count + " nearby buses using the direct GPS feed.");
-        } else if (data.count === 0 && data.total_buses === 0) {
+        if (data.count === 0 && data.total_buses === 0) {
             updateLocationMessage("No local electric buses are currently present in the live feed. The feed may be temporarily empty.");
         } else if (data.count === 0) {
             updateLocationMessage(`No Noida or Greater Noida electric depot buses were found within ${radius} km.`);
-        } else if (data.data_stale || (data.buses || []).some(bus => bus.data_stale)) {
-            updateLocationMessage(
-                `Live GPS temporarily unavailable. Showing the last available bus positions (${data.count} buses within ${radius} km).`
-            );
         } else {
-            updateLocationMessage(
-                `${data.count} electric buses found within ${radius} km.` + (data.buses.some(bus => bus.enrichment_status === "pending") ? " Route estimates are updating…" : "")
-            );
+            updateLocationMessage(nearbyGpsMessage(data.buses, radius));
         }
 
     } catch (error) {

@@ -108,6 +108,7 @@
         });
         var closest = sorted[0] || null;
         var activeCount = buses.filter(function (b) {
+            if (typeof hasLiveBusFix === "function") return hasLiveBusFix(b);
             var stale = typeof getBusFreshness === "function" ? getBusFreshness(b).stale : Boolean(b.data_stale);
             return !stale && String(b.vehicle_status || "").toLowerCase() !== "no_signal";
         }).length;

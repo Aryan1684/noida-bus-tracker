@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../frontend/app.js', import.meta.url),'utf8');
+const statusCode=src.slice(src.indexOf('function getBusFreshness('),src.indexOf('function getBusMovementState('));
+const message=vm.runInNewContext(statusCode+'\nnearbyGpsMessage');
+test('a single stale GPS fix cannot mark the whole area offline',()=>{
+    const live={gps_age_seconds:30,vehicle_status:'stationary'};
+    const stale={gps_age_seconds:20,data_stale:true};
+    assert.equal(message([...Array(7).fill(live),stale],5),'8 buses within 5 km. Live GPS for 7 of 8.');
+    assert.equal(message([live],3),'1 bus within 3 km.');
+    assert.match(message([{...live,enrichment_status:'pending'}],3),/estimates are updating/);
+});
+test('only confirmed current positions contribute to the live count',()=>{
+    const old=[{gps_age_seconds:121},{gps_age_seconds:10,snapshot_stale:true},
+      {gps_age_seconds:20,vehicle_status:'no_signal'},{gps_age_seconds:10,is_stale:true},
+      {gps_age_seconds:null},{gps_age_seconds:20,data_stale:true}];
+    assert.match(message(old,5),/last known positions for 6 buses/);
+    assert.match(message([...old,{gps_age_seconds:120}],5),/Live GPS for 1 of 7/);
+});
 function render(bus,expanded=false){
     const card={dataset:{},style:{},addEventListener(){},querySelector(){return null}};
     const ctx={
