@@ -319,14 +319,14 @@ function initializeMap() {
             12
         );
 
-    globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", {
+    globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=", {
             tileSize: 512,
             zoomOffset: -1,
             minZoom: 1,
             maxZoom: 20,
             attribution:
                 "&copy; MapTiler &copy; OpenStreetMap contributors"
-        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", map);
+        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=", map);
 }
 
 
@@ -824,6 +824,10 @@ async function loadNearbyBuses(
     }
 }
 
+const BUS_PAGE_SIZE = 10;
+let cardLimit = BUS_PAGE_SIZE;
+let cardSearch = null;
+
 function displayBuses(buses) {
     const now = Date.now();
     buses = (buses || []).filter(bus => NoidaTrafficPolling.busVisible(bus, now)).map(bus => ({...bus, _visibilityDeadline: NoidaTrafficPolling.busVisibilityDeadline(bus, now)}));
@@ -885,12 +889,37 @@ function displayBuses(buses) {
         return;
     }
 
+    // Keep the whole marker layer, but limit expensive card construction.
+    const search = lastNearbyKey;
+    if (search !== cardSearch) {
+        cardSearch = search;
+        cardLimit = BUS_PAGE_SIZE;
+    }
+    busList.dataset.total = String(buses.length);
+    const more = document.getElementById("moreBuses");
+    more.hidden = buses.length <= cardLimit;
+    if (!more.hidden) {
+        more.textContent = "Show " + Math.min(BUS_PAGE_SIZE, buses.length - cardLimit)
+            + " more · " + cardLimit + " of " + buses.length;
+        more.onclick = () => {
+            const firstNew = cardLimit;
+            cardLimit += BUS_PAGE_SIZE;
+            displayBuses(currentBuses);
+            const first = busList.children[firstNew];
+            if (first) {
+                first.tabIndex = -1;
+                first.focus({preventScroll:true});
+                first.scrollIntoView({block:"nearest", behavior:uxReducedMotion() ? "instant" : "smooth"});
+            }
+        };
+    }
     const nextIds = new Set();
 
     buses.forEach((bus, index) => {
         bus._rank = index + 1;
-        nextIds.add(String(bus.bus_id));
         updateOrCreateBusMarker(bus);
+        if (index >= cardLimit) return;
+        nextIds.add(String(bus.bus_id));
         const existing = existingCards.get("bus-card-" + bus.bus_id);
         const expanded = existing?.querySelector(".ride-details")?.open;
         if (existing) existing.remove();
@@ -1193,6 +1222,9 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
 
 function selectBus(busId, source = "card") {
     selectedBusId = busId;
+    if (!document.getElementById("bus-card-" + busId) && currentBuses.some(b => String(b.bus_id) === String(busId))) {
+        displayBuses(currentBuses);
+    }
 
     const list = document.getElementById("busList");
     const selectedCard = document.getElementById("bus-card-" + busId);
@@ -1540,6 +1572,7 @@ function clearBusMarkers() {
 }
 
 function showLoadingState() {
+    cardLimit = BUS_PAGE_SIZE;
     hideAllStates();
 
     clearBusMarkers();
@@ -1603,6 +1636,7 @@ function showEmptyState() {
 }
 
 function hideAllStates() {
+    document.getElementById("moreBuses").hidden = true;
     document
         .getElementById(
             "loadingState"
@@ -1877,7 +1911,7 @@ async function searchPlaces(query) {
     );
     suggestions.classList.remove("hidden");
 
-    const timeoutId = setTimeout(() => controller.abort(), 18000);
+    const timeoutId = setTimeout(() => controller.abort(), 10000);
 
     try {
         let externalResults = [];

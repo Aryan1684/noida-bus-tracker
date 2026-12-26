@@ -43,7 +43,7 @@
     async function choose(primary) {
         const configured = await config();
         const backup = configured.key;
-        if (configured.active && backup) return {key:backup, backup:""};
+        if ((configured.active || !primary) && backup) return {key:backup, backup:""};
         const standby = backup && backup !== primary ? backup : "";
         return {key: standby && readUntil() > Date.now() ? standby : primary, backup:standby};
     }
@@ -58,6 +58,12 @@
         const primary = new URL(primaryUrl).searchParams.get("key");
         const ready = choose(primary);
         const chosen = await ready;
+        if (!chosen.key) {
+            Object.assign(layer.options, {tileSize:256, zoomOffset:0, maxNativeZoom:19, attribution:credit});
+            layer.setUrl(streetUrl, true);
+            if (map) layer.addTo(map);
+            return layer;
+        }
         if (chosen.key !== primary) layer.setUrl(withKey(primaryUrl, chosen.key));
         function switchTo(backup) {
             if (!active || switched || !backup || backup === primary) return;

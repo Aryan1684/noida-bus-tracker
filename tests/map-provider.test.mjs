@@ -49,3 +49,11 @@ test("explicit secondary migration starts on secondary without rotating",async()
     assert.match(urls[0],/key=secondary$/); assert.equal(urls[1],"added");
     assert.equal((await provider.choose("primary")).backup,"");
 });
+
+test("a deployment without a browser key can still draw the street map", async () => {
+    const calls = [];
+    const layer = {options:{},setUrl:url=>calls.push(url),addTo:()=>calls.push("added")};
+    await setup().leaflet(layer,"https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=",{});
+    assert.deepEqual(calls,["https://tile.openstreetmap.org/{z}/{x}/{y}.png","added"]);
+    assert.equal((await setup("from-config").choose("")).key,"from-config");
+});

@@ -192,11 +192,11 @@ function demandMap(cells, mode = "legacy") {
     }
     if (!map) {
         map = L.map("map").setView([28.5355, 77.3910], 11);
-        globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", {
+        globalThis.NoidaMapProvider.leaflet(L.tileLayer("https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=", {
             tileSize: 512,
             zoomOffset: -1,
             attribution: "&copy; MapTiler &copy; OpenStreetMap contributors"
-        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=zDrcI9pwHS3FLOHuWQm3", map);
+        }), "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=", map);
         layer = L.layerGroup().addTo(map);
     }
     layer.clearLayers();

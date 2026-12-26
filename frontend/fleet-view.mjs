@@ -1,7 +1,7 @@
 import { drawCoach } from "./coach-model.mjs";
 import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
-const mapKey = "zDrcI9pwHS3FLOHuWQm3";
+const mapKey = "";
 import { routeColors } from "./route-colors.mjs?v=6";
 import { mappedRoutes, routeColor, visibleStopEntries } from "./fleet-catalogue.mjs";
 export { routeColors, visibleStopEntries };
@@ -316,14 +316,14 @@ export async function createView(network, select, onDrag) {
             const chosen = provider.useStreetTiles ? null : await provider.choose(mapKey);
             map = new maplibregl.Map({
                 container: "map",
-                style: chosen ? provider.withKey(styleUrl, chosen.key) : provider.streetStyle(),
+                style: chosen?.key ? provider.withKey(styleUrl, chosen.key) : provider.streetStyle(),
                 center: [77.431, 28.525],
                 zoom: 11,
                 minZoom: 2,
                 maxZoom: 21,
                 attributionControl: { compact: Boolean(chosen) },
             });
-            if (chosen) provider.vector(map, styleUrl, chosen);
+            if (chosen?.key) provider.vector(map, styleUrl, chosen);
             return glView(map, network, select, onDrag);
         } catch (_) {
             map?.remove();

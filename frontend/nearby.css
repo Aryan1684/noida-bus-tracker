@@ -212,3 +212,26 @@ body.dark #nearby-results .bus-card[data-state=stationary]{--signal:#f5bf68}
   #androidDownload .install-hero {padding-bottom:16px}
 }
 @media(prefers-reduced-motion:reduce) {html:has(.view-nearby){scroll-behavior:auto}}
+
+/* Reserve the card footprint while the first GPS request is pending. */
+#moreBuses[hidden]{display:none}
+#moreBuses:not([hidden]){
+  display:block;max-width:100%;min-height:44px;margin:12px auto;
+  padding:10px 18px;white-space:normal;font-variant-numeric:tabular-nums
+}
+#nearby-results .bus-card{min-width:0;overflow-wrap:anywhere}
+#nearby-results #busCount,#jumpCount{font-variant-numeric:tabular-nums}
+#noidaWeather #wxSource{min-height:1.4em}
+#noidaWeather #wxSource[hidden]{display:block;visibility:hidden}
+.bus-skeleton{width:min(100%,420px);padding:12px;display:grid;gap:10px}
+.bus-skeleton i{display:block;height:10px;border-radius:6px;background:currentColor;opacity:.11}
+.bus-skeleton i:nth-child(2){width:78%}
+.bus-skeleton i:last-child{width:52%}
+@media(max-width:420px){
+  #moreBuses:not([hidden]){width:100%;margin-block:12px 24px}
+  #nearby-results .bus-list-scroll{min-width:0}
+}
+@media(prefers-reduced-motion:no-preference){
+  .bus-skeleton{animation:bus-loading 1s ease-in-out alternate infinite}
+  @keyframes bus-loading{to{opacity:.48}}
+}

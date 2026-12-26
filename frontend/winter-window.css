@@ -196,3 +196,8 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
   #noidaWeather .air,#noidaWeather .air::after {animation:none!important}
 }
 .christmas-motion-off #noidaWeather .air,.christmas-motion-off #noidaWeather .air::after {animation-play-state:paused}
+
+@media (prefers-reduced-motion:no-preference) {
+  @view-transition {navigation:auto}
+  ::view-transition-old(root),::view-transition-new(root){animation-duration:140ms}
+}

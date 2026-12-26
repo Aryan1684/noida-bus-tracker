@@ -730,6 +730,8 @@
             }
         }
         document.addEventListener("keydown", onKey);
+        let retryKey;
+        form.addEventListener("input", () => { retryKey = null; });
         form.addEventListener("submit", function (event) {
             event.preventDefault();
             if (busy || !form.reportValidity()) return;
@@ -747,9 +749,16 @@
             close.disabled=cancel.disabled=true;
             status.classList.remove("report-status-error");
             status.textContent = "Sending feedback...";
+            const headers = { "Content-Type": "application/json", "Accept": "application/json" };
+            if (window.crypto?.randomUUID) {
+                retryKey ||= window.crypto.randomUUID();
+                payload.idempotency_key = retryKey;
+            }
+            const controller = new AbortController();
+            const deadline = setTimeout(() => controller.abort(), 30000);
             fetch(API + "/api/feedback/v2", {
-                method: "POST",
-                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                method: "POST", signal: controller.signal,
+                headers,
                 body: JSON.stringify(payload)
             }).then(function (response) {
                 return response.json().then(function (data) {
@@ -791,7 +800,8 @@
             }).catch(function (error) {
                 busy=false;close.disabled=cancel.disabled=false;
                 status.classList.add("report-status-error");
-                status.textContent = error.status===422 ? "Please check your email, rating, category and message." :
+                status.textContent = error.status===409 ? "Your previous submission is still pending. Please wait before retrying." :
+                    error.status===422 ? "Please check your email, rating, category and message." :
                     error.status===429 ? "Feedback service is busy. Please try again in a moment." :
                     error.status>=500 ? "Feedback service temporarily unavailable. Your message is retained below; try again later." :
                     "Submission could not be confirmed. Your message is retained below. Check your connection before retrying.";
@@ -799,7 +809,7 @@
                     submitButton.disabled = false;
                     submitButton.textContent = "Try again";
                 }
-            });
+            }).finally(() => clearTimeout(deadline));
         });
         stars[0]?.focus();
     }

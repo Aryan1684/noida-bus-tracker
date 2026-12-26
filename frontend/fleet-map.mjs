@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=14";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=15";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";

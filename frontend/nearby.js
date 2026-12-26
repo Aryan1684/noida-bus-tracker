@@ -43,7 +43,7 @@
     schedule();
   }
   function updateCount() {
-    const total = list.childElementCount;
+    const total = list.childElementCount ? Number(list.dataset.total) || list.childElementCount : 0;
     count.hidden = !total;
     count.textContent = total > 99 ? '99+' : String(total);
     schedule();
