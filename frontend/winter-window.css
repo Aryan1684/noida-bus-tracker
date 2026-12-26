@@ -129,7 +129,8 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
   @keyframes evening-ride {from{right:100%}43%,58%{right:16%}to{right:-125px}}
   @keyframes metro-crossing {from{right:-195px}35%{right:2%}65%{right:37%}to{right:100%}}
 }
-.christmas-motion-off :is(.night-train,.weather-scene * ) {animation-play-state:paused}
+/* Only the general Effects switch pauses vehicles. Frost controls the weather layers. */
+.christmas-motion-off:not(.christmas-2026) :is(.night-train,.weather-bus,.weather-scene .aqua-train) {animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.night-train {animation:none}}
 
 #noidaWeather .weather-bus {filter:drop-shadow(0 3px 2px #08172499)}
