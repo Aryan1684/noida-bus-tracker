@@ -93,6 +93,19 @@ class FleetRedisTests(unittest.TestCase):
             client.get("/api/buses")
         self.assertEqual(self.store.values, {})
 
+    def test_live_gps_pending_route_stays_pending(self):
+        bus = {"gps_fix_time": 1760000000, "enrichment_status": "pending"}
+        data = {"feed_state": "available", "count": 1, "buses": [bus], "enrichment_pending": True}
+        for stale in (True, False):
+            bus["snapshot_stale"] = stale
+            self.forward.return_value = JSONResponse(data)
+            first = self.replica().get("/api/buses")
+            self.assertEqual(first.headers.get("x-tracker-fleet-cache"), None if stale else "stored")
+        hit = self.replica().get("/api/buses")
+        self.assertEqual(hit.headers["x-tracker-fleet-cache"], "hit")
+        self.assertEqual(hit.json(), data)
+        self.assertEqual(self.forward.call_count, 2)
+
     def test_opt_out(self):
         os.environ["FLEET_REDIS_CACHE"] = "0"
         client = self.replica()

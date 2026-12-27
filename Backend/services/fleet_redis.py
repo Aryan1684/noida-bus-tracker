@@ -74,8 +74,16 @@ class FleetCache:
         except (ValueError, RecursionError):
             return
         if (not isinstance(data, dict) or data.get("feed_state") != "available"
-                or data.get("maintenance") or data.get("enrichment_pending")
+                or data.get("maintenance")
                 or not isinstance(data.get("buses"), list) or data.get("count") != len(data["buses"])):
+            return
+        # Enrichment may lag for some vehicles for the entire GPS cycle.
+        # Share the original payload including all pending and freshness flags.
+        if any(not isinstance(bus, dict) or bus.get("snapshot_stale") for bus in data["buses"]):
+            return
+        if data.get("enrichment_pending") and not any(
+                bus.get("enrichment_status") == "pending" and bus.get("gps_fix_time")
+                for bus in data["buses"]):
             return
         hint = response.headers.get("x-tracker-poll-after", "")
         if hint and not hint.isdecimal():
