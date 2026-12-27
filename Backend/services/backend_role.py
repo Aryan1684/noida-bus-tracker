@@ -99,6 +99,12 @@ def _unavailable():
     return response
 
 
+def _passive_response():
+    return JSONResponse({"detail": {"code": "collector_standby"}}, status_code=503,
+                        headers={"Cache-Control": "no-store", "Retry-After": "10",
+                                 "X-Tracker-Passive": "1"})
+
+
 def _forward(method, path, query, headers, origin, token):
     admin = path.startswith("/api/admin/")
     # Dashboard status cards load concurrently; keep expensive reports/training
@@ -131,7 +137,10 @@ def _forward(method, path, query, headers, origin, token):
             for key in ("content-type", "retry-after", "x-tracker-poll-after"):
                 if key in upstream.headers:
                     result_headers[key] = upstream.headers[key]
-            return Response(bytes(chunks), status_code=upstream.status_code, headers=result_headers)
+            response = Response(bytes(chunks), status_code=upstream.status_code, headers=result_headers)
+            if upstream.status_code == 503 and upstream.headers.get("x-tracker-passive") == "1":
+                response.processing_failure = True
+            return response
     except requests.RequestException:
         return _unavailable()
     finally:
@@ -139,9 +148,19 @@ def _forward(method, path, query, headers, origin, token):
 
 
 class BackendRoleMiddleware:
-    def __init__(self, app, config, cache_allowed=None):
+    def __init__(self, app, config, cache_allowed=None, election=None):
         self.app = app
         self.role, self.origin, self.token = config
+        self.election = election
+        self.backup = None
+        self.prefer_backup = False
+        if self.role == "api" and os.getenv("TRACKER_BACKUP_WORKER_URL"):
+            _, other, _ = read_config({"BACKEND_ROLE": "api",
+                "TRACKER_WORKER_URL": os.environ["TRACKER_BACKUP_WORKER_URL"],
+                "TRACKER_WORKER_TOKEN": self.token})
+            if other == self.origin:
+                raise ValueError("Backup must be a different processing service")
+            self.backup = other
         self.offload_reports = offload_reports()
         # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
         self.pending = None
@@ -178,8 +197,11 @@ class BackendRoleMiddleware:
             if method == "GET" and path == "/api/livez":
                 return await self.app(scope, receive, send)
             provided = request.headers.get(TOKEN_HEADER, "")
+            waiting = self.election and not self.election.ready.is_set()
             if (self.standby and method == "GET" and path in ("/api/buses", "/api/buses/nearby")
                     and secrets.compare_digest(provided.encode(), self.standby.encode())):
+                if waiting:
+                    return await _passive_response()(scope, receive, send)
                 # The standby is web-only. Never bypass the website sleep schedule.
                 if not self.cache_allowed or not self.cache_allowed():
                     return await JSONResponse({"maintenance": True, "kind": "sleep"}, 503,
@@ -188,6 +210,8 @@ class BackendRoleMiddleware:
             if not selected or not secrets.compare_digest(provided.encode(), self.token.encode()):
                 response = JSONResponse({"detail": "Not found"}, status_code=404)
                 return await response(scope, receive, send)
+            if waiting:
+                return await _passive_response()(scope, receive, send)
             if route in HEAVY_ROUTES:
                 if not _WORKER_HEAVY_LIMIT.acquire(blocking=False):
                     return await busy()(scope, receive, send)
@@ -247,10 +271,24 @@ class BackendRoleMiddleware:
         if not task.cancelled():
             task.exception()  # Observe errors even if all callers disconnected.
 
+    async def _read_worker(self, method, path, query, headers, origin, token):
+        # Only public idempotent reads. No replay of maintenance, throttled reads,
+        # authenticated reports or training. Prefer the last reachable leader.
+        use_backup = self.prefer_backup
+        first, second = (self.backup, origin) if use_backup else (origin, self.backup)
+        result = await run_in_threadpool(_forward, method, path, query, headers, first, token)
+        if second and (getattr(result, "processing_failure", False) or result.status_code in (502, 504)):
+            result = await run_in_threadpool(_forward, method, path, query, headers, second, token)
+            if result.status_code == 200:
+                self.prefer_backup = not use_backup
+        return result
+
     async def _fetch(self, method, path, query, headers, fleet):
         # Count failures once per worker call, regardless of waiting clients.
         args = (method, path, query, headers, self.origin, self.token)
         if not fleet:
+            if method == "GET" and path == "/api/health":
+                return await self._read_worker(*args)
             return await run_in_threadpool(_forward, *args)
 
         # Keep queued Nearby reads off the thread pool. The outer traffic gate
@@ -263,7 +301,7 @@ class BackendRoleMiddleware:
         try:
             if self.retry_after > time.monotonic():
                 return _unavailable()
-            response = await run_in_threadpool(_forward, *args)
+            response = await self._read_worker(*args)
             if getattr(response, "processing_failure", False):
                 self.failures += 1
                 if self.failures >= 3:

@@ -74,3 +74,17 @@ class MLConcurrencyPostgresTests(unittest.TestCase):
             rows = db.execute("SELECT bus_id, details FROM gps_validation_log ORDER BY id DESC LIMIT 11").fetchall()
             expected = [(item["bus_id"], str(item["validation_trace"])) for item in accepted]
             self.assertEqual(rows[::-1], expected + [("FAIL", str({"note": label}))])
+
+    def test_exclusive_gps_takeover(self):
+        import psycopg
+        from services.collector_guard import CollectorGuard, LeaseBusy
+        with psycopg.connect(DSN, autocommit=True) as standby:
+            candidate = CollectorGuard(standby)
+            with psycopg.connect(DSN, autocommit=True) as primary:
+                owner = CollectorGuard(primary)
+                owner.acquire()
+                owner.check()
+                with self.assertRaises(LeaseBusy):
+                    candidate.acquire()
+            candidate.acquire()
+            candidate.check()

@@ -12,6 +12,10 @@ _HEARTBEAT_SECONDS = 5
 _guard = None
 
 
+class LeaseBusy(RuntimeError):
+    pass
+
+
 class CollectorGuard:
     def __init__(self, connection, lock_id=COLLECTOR_LOCK):
         self.lock_id = lock_id
@@ -24,7 +28,7 @@ class CollectorGuard:
             cur.execute("SELECT pg_backend_pid(), pg_try_advisory_lock(%s)", (self.lock_id,))
             self.pid, acquired = cur.fetchone()
         if not acquired:
-            raise RuntimeError("Another worker holds this ML database lease")
+            raise LeaseBusy("Another worker holds this ML database lease")
 
     def check(self):
         # Validate that the same session still owns this exact session lock.
@@ -74,3 +78,46 @@ def start_collector_guard(database_url, *, lock_id=COLLECTOR_LOCK):
     # existing collector threads can still be finishing a database operation.
     _guard = guard
     return guard
+
+
+class CollectorElection:
+    """Wait off the HTTP event loop. Only the lock owner may start polling."""
+
+    def __init__(self):
+        self.ready = threading.Event()
+        self.stopped = threading.Event()
+        self.lock = threading.Lock()
+
+    def start(self, database_url, activate):
+        if not database_url:
+            raise RuntimeError("Election requires a PostgreSQL session")
+        threading.Thread(target=self.run, args=(database_url, activate),
+                         name="collector-election", daemon=True).start()
+
+    def run(self, database_url, activate):
+        while not self.stopped.is_set():
+            try:
+                start_collector_guard(database_url)
+            except LeaseBusy:
+                self.stopped.wait(10)
+                continue
+            except Exception as exc:
+                print("GPS lease check failed:", type(exc).__name__, flush=True)
+                self.stopped.wait(30)
+                continue
+            with self.lock:
+                if self.stopped.is_set():
+                    return
+                try:
+                    activate()
+                except Exception as exc:
+                    print("GPS startup failed:", type(exc).__name__, flush=True)
+                    os._exit(1)
+                self.ready.set()
+                print("GPS collector elected", flush=True)
+                return
+
+    def stop(self):
+        with self.lock:
+            self.stopped.set()
+            self.ready.clear()
