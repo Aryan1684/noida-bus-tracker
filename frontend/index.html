@@ -53,7 +53,7 @@
     <link rel="stylesheet" href="finder.css?v=6">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
-<script src="support.js?v=5" defer></script>
+<script src="support.js?v=6" defer></script>
     <style>
         .android-options {
             display: flex;
@@ -98,7 +98,6 @@
     <style>
         /* Keep the map near the search field on phones, including seasonal themes. */
         @media (max-width: 720px) {
-            #busMap .finder-fleet-link span,
             #busMap .map-panel-head .eyebrow { display: none; }
             #busMap .finder-search { padding: 9px 10px; gap: 6px; }
             #busMap .finder-search-heading { font-size: 13px; }
@@ -133,8 +132,8 @@
     <link rel="stylesheet" href="nearby.css?v=6">
     <script src="nearby.js?v=4" defer></script>
     <link rel="stylesheet" href="install.css?v=1">
-    <link rel="stylesheet" href="mode-switch.css?v=3">
-    <script src="mode-switch.js?v=2"></script>
+    <link rel="stylesheet" href="mode-switch.css?v=4">
+    <script src="mode-switch.js?v=3"></script>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -183,7 +182,7 @@
                     <div id="wxDetail">Choose a starting point below.</div>
                     <div id="wxSource" hidden><span></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
                 </div>
-                <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map <span>New</span></a></div>
+                <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map</a></div>
             </header>
             <nav class="finder-jumps" aria-label="Nearby tracker sections">
                 <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>
@@ -194,7 +193,7 @@
                 <div class="finder-search-heading">
                     <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
-                    <a class="simple-link" href="simple.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 8-5 8 5-8 5zM4 14l8 5 8-5"/></svg>Simple mode</a>
+                    <a class="simple-link" href="simple.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 8-5 8 5-8 5zM4 14l8 5 8-5"/></svg>Simple mode <span class="mode-new">New</span></a>
                 </div>
                 <div class="location-picker map-search">
                     <div class="search-wrap">

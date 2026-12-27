@@ -1,5 +1,5 @@
-// The two halves meet on an opaque navy frame, even on browsers without
-// cross-document View Transitions. Only direct tracker switches opt in.
+// On modern browsers the old page stays as a snapshot until the incoming
+// document is ready. Both halves then run on the same animation timeline.
 (() => {
     const key = "nbt-mode-wipe-v2";
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -43,6 +43,25 @@
         root.append(cover);
     }
 
+    window.addEventListener("pagehide",clear);
+    if ("onpagereveal" in window && window.navigation && CSS.supports("view-transition-name","tracker-ink")) {
+        window.addEventListener("pagereveal",event=>{
+            const previous = navigation.activation?.from?.url;
+            const transition = event.viewTransition;
+            if (!transition || !previous || reduced.matches) return;
+            const origin = mode(new URL(previous));
+            if (!origin || !current || origin===current) return;
+            overlay(current,"continuous");
+            const sheet = cover;
+            transition.ready.then(()=>{
+                if (cover===sheet) sheet.classList.add("running");
+            },()=>{ if (cover===sheet) clear(); });
+            transition.finished.finally(()=>{ if (cover===sheet) clear(); });
+            timeout = setTimeout(clear,1900);
+        });
+        return;
+    }
+
     // Resolve before the destination paints. Expire abandoned navigations.
     let incoming;
     try {
@@ -52,7 +71,11 @@
     if (incoming && incoming.target===current && Date.now()-incoming.at < 9000 && !reduced.matches) {
         overlay(current,"unwind");
         cover.querySelector(".mode-stroke path").addEventListener("animationend",clear,{once:true});
-        timeout = setTimeout(clear,1200);
+        const sheet = cover;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if (cover===sheet) sheet.classList.add("running");
+        }));
+        timeout = setTimeout(clear,1700);
     }
     window.addEventListener("pageshow",event=>{ if (event.persisted) clear(); });
     document.addEventListener("click",event=>{
