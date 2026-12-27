@@ -25,12 +25,13 @@
 <label>To<select id="to" required></select></label>
 <button id="find">Find buses</button>
 </form>
+<div id="summary" hidden aria-live="polite"></div>
 <div id="map" aria-label="Bus locations"></div>
 <div id="mapError" hidden>Map unavailable. You can still use the bus list.</div>
 <section aria-live="polite"><h1></h1><p id="status"></p></section>
 <div id="cards"></div>
 <button id="more" hidden>Show more buses</button>
-<footer>UP government electric buses only · GPS from MARGDARSHI<br><span hidden>Estimates to your start use current speed. Routes are inferred, some stops are approximate. No official timetable.</span></footer>
+<footer>UP government electric buses only · GPS from MARGDARSHI<br><span hidden>Arrival estimates use up to 45 min of GPS history or current speed. Routes and stops are approximate. No official timetable. Fares use ₹2/km rounded to ₹20, ₹30 or ₹50. Confirm on board.</span></footer>
 </main>
 </body>
 </html>

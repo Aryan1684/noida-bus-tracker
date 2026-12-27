@@ -61,7 +61,25 @@ function draw(fit) {
     if (fit && bounds.isValid()) map.fitBounds(bounds,{padding:[24,24],maxZoom:15,animate:false});
 }
 
+function summary() {
+    const panel = $("#summary");
+    panel.hidden = !routes.length;
+    panel.replaceChildren();
+    if (!routes.length) return;
+    const next = results[0];
+    const options = next && !next.shared ? [next.line] : routes;
+    const fares = [...new Set(options.map(r=>r.fare))].sort((a,b)=>a-b);
+    const distances = options.map(r=>r.rideKm.toFixed(1));
+    const range = [...new Set([Math.min(...distances),Math.max(...distances)])].join("–");
+    if (next) {
+        panel.append(text("strong","Next bus · "+next.eta),
+            text("span",next.bus_id+" → "+from.value+(next.stopped?" · Stopped":"")));
+    }
+    panel.append(text("span",range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / ")));
+}
+
 function list() {
+    summary();
     cards.replaceChildren();
     for (const bus of results.slice(0,limit)) {
         const card = document.createElement(map?"button":"div");
@@ -69,8 +87,12 @@ function list() {
         const info = text("span",bus.bus_id);
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
-        info.append(text("small",bus.line?.label || bus.nearby_place || "GPS location"),
+        info.append(text("small",bus.shared ? "Shared corridor to "+to.value : bus.line?.label || bus.nearby_place || "GPS location"),
             text("small",(fresh(bus)?"GPS":"Last known")+" · "+time));
+        if (bus.line) {
+            info.append(text("small",bus.km.toFixed(1)+" km to start"+(bus.stopped?" · Stopped":"")));
+            if (!bus.shared) info.append(text("small",bus.line.rideKm.toFixed(1)+" km ride · Est. ₹"+bus.line.fare));
+        }
         card.append(info,text("b",bus.badge));
         card.onclick = () => {
             if (!map) return;
@@ -107,6 +129,7 @@ async function load(first=false) {
     const timeout = setTimeout(()=>current.abort(),12000);
     const token = version;
     if (first) {
+        summary();
         cards.replaceChildren();
         more.hidden = true;
         cards.setAttribute("aria-busy","true");
@@ -127,12 +150,13 @@ async function load(first=false) {
         clearTimeout(expiry);
         if (trip) {
             // Keep the GPS freshness cutoff even when the next refresh is delayed.
+            const estimates = arrivals(network,routes,buses);
             const update = () => {
                 if (version!==token) return;
                 const elapsed = Math.floor((Date.now()-now)/1000);
-                results = arrivals(network,routes,buses.map(b=>({
+                results = estimates.map(b=>({
                     ...b,gps_age_seconds:b.gps_age_seconds==null ? null : Number(b.gps_age_seconds)+elapsed
-                })));
+                })).filter(fresh);
                 for (const b of results) b.badge = b.eta;
                 message(results.length ? "Estimated arrival at "+from.value : "No approaching buses confirmed",
                     "Mapped routes · "+routes.map(r=>r.id).join(", ")+" · GPS estimates only");
@@ -203,6 +227,7 @@ form.onsubmit = event => {
     if (from.value===to.value) return;
     routes = direct(catalogue,from.value,to.value);
     if (!routes.length) return message("No direct route mapped","Try another start or destination.");
+    summary();
     query = "/api/buses";
     draw(true);
     load(true);

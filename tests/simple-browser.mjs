@@ -44,6 +44,7 @@ try {
         await page.tap("#find");
         await page.waitForSelector(".card");
         assert.match(await page.innerText(".card"),/~\d+ min/);
+        assert.match(await page.innerText("#summary"),/Next bus.*min[\s\S]*₹/);
         await fit();
         await page.tap("#swap");
         await page.getByText("No approaching buses confirmed").waitFor();

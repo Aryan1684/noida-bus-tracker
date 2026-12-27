@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { lines, direct, arrivals } from "../frontend/direct-trips.mjs";
+import { lines, direct, arrivals, fareFor } from "../frontend/direct-trips.mjs";
 
 const network = JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
 const all = lines(network);
@@ -29,4 +29,31 @@ test("rejects stale, stopped, ambiguous, reverse, off-route and already passed f
         {route_confidence:"low"},{enrichment_status:"pending"},{speed_valid:false}]) {
         assert.deepEqual(arrivals(network,options,[{...bus,...patch}]),[],JSON.stringify(patch));
     }
+});
+
+test("Jagat Farm and fare bands use the passenger journey",()=>{
+    const routes = direct(all,"Jagat Farm","Pari Chowk Gol Chakkar");
+    assert.ok(routes.some(r=>r.id==="R1"));
+    assert.deepEqual([12,12.5,14,20,21,60].map(fareFor),[20,20,30,30,50,50]);
+    assert.ok(routes.every(r=>r.rideKm>0 && r.fare===fareFor(r.rideKm)));
+});
+
+test("45-minute GPS trail matches direction without a route tag and handles a short stop",()=>{
+    const point = (time,x)=>({time,longitude:77+x/98,latitude:28});
+    const mock = {stops:{A:[77,28],B:[77+2/98,28],C:[77+16/98,28]},
+        routes:[{id:"R1",paths:[[[77,28],[77+16/98,28]],[[77+16/98,28],[77,28]]],
+            directions:[{stops:["A","B","C"]},{stops:["C","B","A"]}]}]};
+    const paths = lines(mock);
+    const fix = {...point(4000,1.8),gps_age_seconds:15,gps_fix_time:4000,speed:0,
+        vehicle_status:"stationary",speed_history:[point(3750,0.6),point(3820,1.3),point(3890,1.8)]};
+    const match = (bus,start="B",end="C")=>arrivals(mock,direct(paths,start,end),[bus]);
+    const [next] = match(fix);
+    assert.equal(next.minutes,2);
+    assert.equal(next.line.fare,30);
+    assert.equal(next.historical,true);
+    assert.equal(match(fix,"B","A").length,0);
+    assert.equal(match({...fix,speed_history:fix.speed_history.map(p=>({...p,time:p.time-2700}))}).length,0);
+    const long = {...mock,stops:{...mock.stops,B:[77+10/98,28]}};
+    const [far] = arrivals(long,direct(lines(long),"B","C"),[{...fix,speed:50,vehicle_status:"moving"}]);
+    assert.equal(far.minutes,29);
 });

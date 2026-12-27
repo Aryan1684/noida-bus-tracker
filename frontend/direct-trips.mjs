@@ -15,20 +15,28 @@ export function lines(network) {
 }
 
 // Approximate local kilometres on the mapped road, including bends.
+const segments = new WeakMap();
 function project(path, point) {
-    let along = 0, best = {offset:Infinity};
-    for (let i=1; i<path.length; i++) {
-        const [x,y] = path[i-1];
-        const dx = (path[i][0]-x)*98, dy = (path[i][1]-y)*111;
-        const px = (point[0]-x)*98, py = (point[1]-y)*111;
-        const length = Math.hypot(dx,dy);
-        if (!length) continue;
-        const t = Math.max(0,Math.min(1,(px*dx+py*dy)/(length*length)));
-        const offset = Math.hypot(px-t*dx,py-t*dy);
-        if (offset < best.offset) best = {offset, km:along+t*length};
-        along += length;
+    if (!segments.has(path)) {
+        let km = 0;
+        segments.set(path,path.slice(1).map(([lon,lat],i)=>{
+            const [x,y] = path[i];
+            const dx = (lon-x)*98, dy = (lat-y)*111;
+            const length = Math.hypot(dx,dy);
+            const segment = {x,y,dx,dy,length,km};
+            km += length;
+            return segment;
+        }));
     }
-    return best;
+    let best = Infinity, km = 0;
+    for (const s of segments.get(path)) {
+        const px = (point[0]-s.x)*98, py = (point[1]-s.y)*111;
+        const t = Math.max(0,Math.min(1,(px*s.dx+py*s.dy)/(s.length*s.length || 1)));
+        const x = px-t*s.dx, y = py-t*s.dy;
+        const squared = x*x+y*y;
+        if (squared < best) { best = squared; km = s.km+t*s.length; }
+    }
+    return {offset:Math.sqrt(best),km};
 }
 
 export function direct(lines, from, to) {
@@ -37,7 +45,10 @@ export function direct(lines, from, to) {
         const end = line.stops.findIndex(s=>s.name===to);
         if (start < 0 || end <= start) return [];
         const origin = line.stops[start].point, destination = line.stops[end].point;
-        return [{...line, origin, destination, boarding:project(line.path,origin)}];
+        const boarding = project(line.path,origin);
+        const rideKm = project(line.path,destination).km - boarding.km;
+        if (!(rideKm > 0)) return [];
+        return [{...line, origin, destination, boarding, rideKm, fare:fareFor(rideKm)}];
     });
 }
 
@@ -46,27 +57,97 @@ export function fresh(bus) {
         && bus.gps_age_seconds != null && bus.gps_age_seconds >= 0 && bus.gps_age_seconds < 120;
 }
 
-export function arrivals(network, routes, buses) {
-    const matches = [];
-    for (const bus of buses) {
-        if (!fresh(bus) || !/^(medium|high)$/i.test(bus.route_confidence)) continue;
-        const direction = busDirection(network,bus.route_id,{
-            pathId:bus.route_path_id, confidence:bus.route_confidence, fresh:true,
-            moving:bus.vehicle_status !== "stationary" && bus.movement_status !== "stationary"
-                && bus.speed_valid !== false && bus.speed >= 3 && bus.speed <= 90,
-            ambiguous:/unknown/i.test(bus.destination_confidence),
-            pending:["pending","unavailable"].includes(bus.enrichment_status)
-        });
-        const line = routes.find(r=>r.id===direction?.routeId && r.index===direction.index);
-        if (!line || line.boarding.offset > 0.4) continue;
-        const position = project(line.path,[bus.longitude,bus.latitude]);
-        const km = line.boarding.km-position.km;
-        if (position.offset > 0.25 || km < -0.06) continue;
-        // Extrapolate only short trips. Don't count down past a possible arrival.
-        const minutes = km*60/bus.speed - bus.gps_age_seconds/60;
-        const eta = km < 0.1 ? "Near start" : minutes > 0 && minutes <= 60
-            ? "~"+Math.ceil(minutes)+" min" : "ETA uncertain";
-        matches.push({...bus,line,eta,minutes:minutes>0 ? minutes : km<0.1 ? 0 : Infinity});
+export function fareFor(km) {
+    const estimate = km*2;
+    // Use the lower band for exact ties.
+    return [20,30,50].reduce((a,b)=>Math.abs(estimate-b)<Math.abs(estimate-a)?b:a);
+}
+
+function trail(bus) {
+    const fix = Number(bus.gps_fix_time) || bus.history_server_time-bus.gps_age_seconds;
+    const cutoff = Math.max(fix+Number(bus.gps_age_seconds),bus.history_server_time||0)-45*60;
+    return (bus.speed_history || []).filter(p=>p.time>=cutoff && p.time<fix
+        && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
+        .sort((a,b)=>b.time-a.time);
+}
+
+// Walk backwards through a continuous trip. Ignore GPS jitter and stop at
+// a turnaround, a large data gap or an implausible jump between roads.
+function measure(line,bus,points) {
+    const position = project(line.path,[bus.longitude,bus.latitude]);
+    if (position.offset>0.25) return null;
+    const fix = Number(bus.gps_fix_time) || bus.history_server_time-bus.gps_age_seconds;
+    let last = position, previous = fix, distance = 0, seconds = 0, samples = 0;
+    let error = position.offset, movingAgo = Infinity;
+    for (const p of points) {
+        const dt = previous-p.time;
+        if (dt<10) continue;
+        if (dt>300) break;
+        const q = project(line.path,[p.longitude,p.latitude]);
+        if (q.offset>0.25 || Math.abs(last.km-q.km)>dt*95/3600+0.08) break;
+        const progress = position.km-q.km;
+        if (progress < distance-0.12) {
+            if (distance<0.12) return null;
+            break;
+        }
+        if (progress>=0.12 && !Number.isFinite(movingAgo)) movingAgo = fix-p.time;
+        distance = Math.max(distance,progress);
+        seconds = fix-p.time;
+        error += q.offset;
+        samples++;
+        previous = p.time;
+        last = q;
     }
-    return matches.sort((a,b)=>a.minutes-b.minutes);
+    return {line,position,seconds,distance,samples,movingAgo,
+        score:Math.min(distance,15)+Math.min(samples,20)*0.1-error/(samples+1)*4};
+}
+
+function matchingLine(network,all,routes,bus) {
+    const points = trail(bus);
+    const reported = bus.route_path_id && /^(medium|high)$/i.test(bus.route_confidence)
+        && !/unknown/i.test(bus.destination_confidence) && !["pending","unavailable"].includes(bus.enrichment_status);
+    const tracked = /^(medium|high)$/i.test(bus.route_match_confidence) && bus.matched_route_id;
+    const pathId = reported ? bus.route_path_id : tracked;
+    let candidates = all;
+    if (pathId) {
+        candidates = all.filter(line=>{
+            const direction = busDirection(network,reported ? bus.route_id : line.id,{
+                pathId,confidence:reported ? bus.route_confidence : bus.route_match_confidence,
+                fresh:true,moving:true
+            });
+            return direction?.routeId===line.id && direction.index===line.index;
+        });
+    }
+    const selected = line=>routes.find(r=>r.path===line.path);
+    if (!candidates.some(selected)) return null;
+    const possible = candidates.map(l=>measure(l,bus,points)).filter(Boolean)
+        .filter(m=>reported || (m.samples>=2 && m.distance>=0.2 && m.movingAgo<=360))
+        .sort((a,b)=>b.score-a.score);
+    const best = possible[0];
+    if (!best || !selected(best.line)) return null;
+    // A shared road alone is insufficient evidence of the requested branch.
+    const tied = possible.filter(m=>best.score-m.score<0.25);
+    if (tied.some(m=>!selected(m.line))) return null;
+    return {...best,line:selected(best.line),shared:tied.length>1};
+}
+
+export function arrivals(network,routes,buses) {
+    const matches = [], all = lines(network);
+    for (const bus of buses) {
+        if (!fresh(bus) || !Number.isFinite(bus.latitude) || !Number.isFinite(bus.longitude)) continue;
+        const match = matchingLine(network,all,routes,bus);
+        if (!match) continue;
+        const {line,position,distance,seconds,movingAgo,shared} = match;
+        const km = Math.max(0,line.boarding.km-position.km);
+        if (line.boarding.offset>0.4 || position.km>line.boarding.km+0.06) continue;
+        const stopped = bus.vehicle_status==="stationary" || bus.movement_status==="stationary"
+            || bus.speed_valid===false || !(bus.speed>=3 && bus.speed<=90);
+        if (stopped && movingAgo>360) continue;
+        const historical = distance>=0.12 && seconds>=45;
+        const speed = historical ? Math.min(75,Math.max(5,distance*3600/seconds)) : bus.speed;
+        if (!(speed>0)) continue;
+        const minutes = km<=0.3 ? 2 : Math.max(2,Math.ceil(km*60/speed-(stopped?0:bus.gps_age_seconds/60)));
+        matches.push({...bus,line,shared,stopped,km,historical,minutes,eta:"~"+minutes+" min"});
+    }
+    return matches.sort((a,b)=>a.minutes-b.minutes || a.km-b.km);
 }
