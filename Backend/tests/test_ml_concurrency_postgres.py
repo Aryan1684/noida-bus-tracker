@@ -64,3 +64,13 @@ class MLConcurrencyPostgresTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM ingestion_log").fetchone()[0],5)
             self.assertEqual(db.execute("SELECT count(*) FROM bus_positions").fetchone()[0],1)
             self.assertEqual(db.execute("SELECT count(*) FROM pg_class WHERE relname IN ('bus_positions','gps_validation_log','ingestion_log','forecast_model_artifacts','bus_route_observations') AND relrowsecurity").fetchone()[0],5)
+            accepted = [{"bus_id": f"BUS{i}", "validation_trace": {
+                "bus_id": f"BUS{i}", "stages": ["ordered" if i % 2 else "unchanged", "visible"]
+            }} for i in range(10)]
+            with patch.object(ml, "DATABASE_URL", dsn), patch.object(ml, "ensure_migrated"), \
+                    patch.dict(os.environ, COMPACT_GPS_AUDIT="1"):
+                ml.record_validation_audit({"accepted": accepted, "rejected": [
+                    {"bus_id": "FAIL", "reason": label, "details": {"note": label}}]})
+            rows = db.execute("SELECT bus_id, details FROM gps_validation_log ORDER BY id DESC LIMIT 11").fetchall()
+            expected = [(item["bus_id"], str(item["validation_trace"])) for item in accepted]
+            self.assertEqual(rows[::-1], expected + [("FAIL", str({"note": label}))])
