@@ -595,7 +595,7 @@ function renderPlatformActivity(analytics) {
             box.innerHTML = shown.map(x => {
                 const time = x.time ? new Date(x.time).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "—";
                 const view = x.page_name || {"/fleet.html":"Fleet Map","/nearby.html":"Nearby Buses","/mobile":"Native app","/mobile/fleet":"Native Fleet Map"}[x.path] || x.path;
-                const subject = [view,x.bus_id || x.place].filter(Boolean).join(" · ") || "—";
+                const subject = [view,x.bus_id].filter(Boolean).join(" · ") || "—";
                 return '<div class="activity-event"><div><strong>'+esc(x.event)+'</strong><small>'+esc(subject)+'</small></div><div><span>'+esc(time)+'</span><small>'+esc([x.device,x.app_version].filter(Boolean).join(" · ") || "—")+'</small></div></div>';
             }).join("");
         });
@@ -735,7 +735,7 @@ async function load() {
             tableRows("versionTable", analytics.app_versions, "name", { visitors: true });
             tableRows("busTable", analytics.top_buses, "bus_id");
             tableRows("sharedBusTable", analytics.top_shared_buses, "bus_id");
-            tableRows("searchTable", analytics.top_searches, "name");
+            tableRows("searchTable", analytics.top_search_areas || [], "name");
             tableRows("referrerTable", analytics.referrers, "name");
             renderPlatformActivity(analytics);
             demandData = analytics.demand_cells_by_platform || {};

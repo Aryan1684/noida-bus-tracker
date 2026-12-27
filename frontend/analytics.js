@@ -270,12 +270,7 @@
                 track("bus_selected", { bus_id: busId });
                 return;
             }
-
-            if (target.matches(".search-result")) {
-                track("place_search", {
-                    place: (target.textContent || "").trim().slice(0, 120)
-                });
-            }
+            // The search handler already reports a coarse area without visitor or session IDs.
         });
     }
 
