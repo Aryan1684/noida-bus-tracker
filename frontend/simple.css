@@ -34,3 +34,11 @@ footer { text-align:center; font-size:12px; margin-top:20px }
 .card.passed b { color:#374959; background:#e9eef2 }
 .card.possible b { color:#824710; background:#ffeed6 }
 @media (max-width:600px) { #map.trip-map { height:clamp(154px,23svh,220px) } }
+#choices { display:flex; gap:7px; margin:10px -4px 0; padding:4px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin }
+#choices button { flex:none; width:auto; display:grid; justify-items:start; gap:2px; min-height:55px; max-width:80%; border:1px solid #c6d5cc; border-top:4px solid var(--route,#859792); padding:6px 11px; border-radius:11px; background:white; color:#153536; font-size:14px; text-align:left; scroll-snap-align:start }
+#choices small { font-weight:500; font-size:12px }
+#choices [aria-pressed=true] { background:#153c37; color:white; border-color:#153c37; border-top-color:var(--route,#153c37) }
+#choices + #map.trip-map { margin-top:7px; height:clamp(208px,32svh,320px) }
+.trip-stop { display:grid; place-items:center; background:#164eb5; color:white; border:2px solid white; border-radius:50%; box-shadow:0 1px 5px #0005; font:700 13px system-ui }
+.trip-stop.stop-B { background:#ac360e }
+form label { white-space:nowrap }

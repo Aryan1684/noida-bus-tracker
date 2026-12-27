@@ -4,7 +4,8 @@ const $ = selector => document.querySelector(selector);
 const form = $("form"), from = $("#from"), to = $("#to"), locate = $("#locate");
 const cards = $("#cards"), more = $("#more");
 let network, catalogue, trip, locationPoint, routes, query, request, timer;
-let expiry;
+let expiry, refreshTrip;
+const choices = $("#choices");
 let map, layer, results = [], limit, version = 0;
 
 function message(title, detail="") {
@@ -18,6 +19,7 @@ function initMap() {
         $("#mapError").hidden = false;
         return;
     }
+    $("#mapError").textContent = "Some background tiles are unavailable. Routes and buses can still be shown.";
     map = L.map("map",{zoomControl:false,preferCanvas:true}).setView([28.54,77.42],11);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
         attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
@@ -37,16 +39,62 @@ function marker(point, label, color) {
         .bindPopup(text("strong",label)).addTo(layer);
 }
 
+function routeName(line) {
+    return line.id===line.via ? line.id : line.id+" · "+line.via;
+}
+
+function routeChoices(options) {
+    choices.replaceChildren();
+    choices.hidden = !options.length;
+    const items = options.length>1 ? [null,...options] : options;
+    for (const line of items) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-pressed",String(line===items[0]));
+        if (line) {
+            button.style.setProperty("--route",line.color);
+            const shortest = options.length>1 && line.rideKm.toFixed(1)===options[0].rideKm.toFixed(1);
+            button.append(text("span",(shortest?"Shortest · ":"")+line.via),
+                text("small",(line.id===line.via?"":line.id+" · ")+line.rideKm.toFixed(1)+" km · ₹"+line.fare));
+        } else {
+            button.append(text("span","All routes"),text("small",options.length+" options"));
+        }
+        button.onclick = () => {
+            routes = line ? [line] : options;
+            for (const item of choices.children) item.setAttribute("aria-pressed",String(item===button));
+            button.scrollIntoView({block:"nearest",inline:"nearest"});
+            limit = 10;
+            refreshTrip?.();
+            draw(true);
+            list();
+        };
+        choices.append(button);
+    }
+    choices.scrollLeft = 0;
+}
+
 function draw(fit) {
     if (!map) return;
     layer.clearLayers();
     const bounds = L.latLngBounds([]);
     if (trip) {
-        for (const line of routes) {
-            for (const [name,point] of [[from.value,line.origin],[to.value,line.destination]]) {
-                const coords = [point[1],point[0]];
-                marker(coords,name,name===from.value?"#2457cc":"#c34310").bringToFront();
-                bounds.extend(coords);
+        // Draw the shortest ride last so it stays visible on overlapping roads.
+        for (const line of routes.slice().reverse()) {
+            const points = line.ridePath.map(([lon,lat])=>[lat,lon]);
+            const primary = line===routes[0];
+            if (primary) L.polyline(points,{color:"white",weight:9,opacity:0.9,interactive:false}).addTo(layer);
+            const road = L.polyline(points,{color:line.color,weight:primary?5:4,
+                opacity:primary?1:0.8,dashArray:primary?null:"7 6",smoothFactor:0.6})
+                .bindPopup(text("strong",line.via+" · "+line.rideKm.toFixed(1)+" km · ₹"+line.fare))
+                .addTo(layer);
+            bounds.extend(road.getBounds());
+        }
+        const primary = routes[0];
+        if (primary) {
+            for (const [label,name,point] of [["A",primary.from,primary.ridePath[0]],["B",primary.to,primary.ridePath.at(-1)]]) {
+                const icon = L.divIcon({className:"trip-stop stop-"+label,html:label,iconSize:[24,24],iconAnchor:[12,12]});
+                L.marker([point[1],point[0]],{icon,title:label+" · "+name})
+                    .bindPopup(text("strong",name)).addTo(layer);
             }
         }
     } else if (locationPoint) {
@@ -56,7 +104,8 @@ function draw(fit) {
     for (const bus of results) {
         const point = [bus.latitude,bus.longitude];
         bus.pin = marker(point,bus.bus_id+" · "+bus.badge,bus.passed?"#67717c":bus.uncertain?"#a45305":fresh(bus)?"#00675b":"#667275");
-        bounds.extend(point);
+        if (bus.passed) bus.pin.setRadius(5);
+        if (!trip) bounds.extend(point);
     }
     if (fit && bounds.isValid()) map.fitBounds(bounds,{padding:[24,24],maxZoom:15,animate:false});
 }
@@ -73,7 +122,7 @@ function summary() {
     const range = [...new Set([Math.min(...distances),Math.max(...distances)])].join("–");
     if (next) {
         panel.append(text("strong",(next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta),
-            text("span",next.bus_id+" → "+from.value+(next.stopped?" · Stopped":"")));
+            text("span",next.bus_id+" → "+from.value+(next.stopped?" · Stopped":"")+(next.shared||next.uncertain?"":" · "+next.line.via)));
     }
     if (!next && results.length) {
         panel.append(text("strong",results.length+" in this direction"),
@@ -98,7 +147,7 @@ function list() {
         const info = text("span",bus.bus_id);
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
-        info.append(text("small",bus.uncertain ? "Same direction · Destination unconfirmed" : bus.shared ? "Shared corridor to "+to.value : bus.line?.label || bus.nearby_place || "GPS location"),
+        info.append(text("small",bus.uncertain ? "Same direction · Destination unconfirmed" : bus.shared ? "Shared corridor to "+to.value : bus.line ? routeName(bus.line) : bus.nearby_place || "GPS location"),
             text("small",(fresh(bus)?"GPS":"Last known")+" · "+time));
         if (bus.line) {
             const progress = bus.passed ? (bus.line.rideKm-bus.remaining).toFixed(1)+" km past "+from.value : bus.km.toFixed(1)+" km to start";
@@ -126,6 +175,8 @@ function reset() {
     query = null;
     results = [];
     routes = [];
+    refreshTrip = null;
+    routeChoices([]);
     limit = 10;
     layer?.clearLayers();
     locate.disabled = false;
@@ -162,7 +213,7 @@ async function load(first=false) {
         clearTimeout(expiry);
         if (trip) {
             // Keep the GPS freshness cutoff even when the next refresh is delayed.
-            const estimates = arrivals(network,routes,buses,{includeDirection:true});
+            let estimates;
             const update = () => {
                 if (version!==token) return;
                 const elapsed = Math.floor((Date.now()-now)/1000);
@@ -182,7 +233,12 @@ async function load(first=false) {
                     expiry = setTimeout(update,seconds*1000+50);
                 }
             };
-            update();
+            refreshTrip = () => {
+                clearTimeout(expiry);
+                estimates = arrivals(network,routes,buses,{includeDirection:true});
+                update();
+            };
+            refreshTrip();
         } else {
             results = buses.filter(b=>Number.isFinite(b.distance_km)).sort((a,b)=>a.distance_km-b.distance_km);
             for (const b of results) b.badge = b.distance_km < 1 ? Math.round(b.distance_km*1000)+" m" : b.distance_km.toFixed(1)+" km";
@@ -193,6 +249,7 @@ async function load(first=false) {
     } catch {
         if (token!==version || current!==request) return;
         clearTimeout(expiry);
+        refreshTrip = null;
         results = [];
         draw(false);
         message("Live GPS unavailable","Trying again in a minute.");
@@ -243,6 +300,7 @@ form.onsubmit = event => {
     if (from.value===to.value) return;
     routes = direct(catalogue,from.value,to.value);
     if (!routes.length) return message("No direct route mapped","Try another start or destination.");
+    routeChoices(routes);
     summary();
     query = "/api/buses";
     draw(true);
@@ -292,7 +350,7 @@ if (await trackerReady) {
         clearTimeout(timer);
         clearTimeout(expiry);
         if (document.hidden) { request?.abort(); request=null; }
-        if (!document.hidden && query) { results=[]; draw(true); load(true); }
+        if (!document.hidden && query) { refreshTrip=null; results=[]; draw(true); load(true); }
     });
     mode();
 }

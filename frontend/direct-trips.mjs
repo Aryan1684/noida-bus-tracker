@@ -1,4 +1,4 @@
-import { mappedRoutes } from "./fleet-catalogue.mjs";
+import { mappedRoutes, routeColor } from "./fleet-catalogue.mjs";
 import { busDirection } from "./fleet-direction.mjs?v=2";
 
 // Group platform names for searching, keeping direction-specific coordinates.
@@ -9,7 +9,7 @@ function stopName(name) {
 
 export function lines(network) {
     return mappedRoutes(network).flatMap(route => (route.directions || []).map((direction,index) => ({
-        id: route.id, index, label: direction.label, path: route.paths[index],
+        id: route.id, index, color:routeColor(route), label: direction.label, path: route.paths[index],
         stops: direction.stops.map(name => ({name:stopName(name), point:network.stops[name]}))
     })));
 }
@@ -23,20 +23,42 @@ function project(path, point) {
             const [x,y] = path[i];
             const dx = (lon-x)*98, dy = (lat-y)*111;
             const length = Math.hypot(dx,dy);
-            const segment = {x,y,dx,dy,length,km};
+            const segment = {x,y,dx,dy,length,km,i};
             km += length;
             return segment;
         }));
     }
-    let best = Infinity, km = 0;
+    let best = Infinity, km = 0, index = 0, fraction = 0;
     for (const s of segments.get(path)) {
         const px = (point[0]-s.x)*98, py = (point[1]-s.y)*111;
         const t = Math.max(0,Math.min(1,(px*s.dx+py*s.dy)/(s.length*s.length || 1)));
         const x = px-t*s.dx, y = py-t*s.dy;
         const squared = x*x+y*y;
-        if (squared < best) { best = squared; km = s.km+t*s.length; }
+        if (squared < best) { best = squared; km = s.km+t*s.length; index = s.i; fraction = t; }
     }
-    return {offset:Math.sqrt(best),km};
+    return {offset:Math.sqrt(best),km,index,fraction};
+}
+
+// Interpolate the two stop projections so only the passenger's leg is drawn.
+function at(path,{index,fraction}) {
+    return path[index].map((v,i)=>v+(path[index+1][i]-v)*fraction);
+}
+
+function viaName(line,between) {
+    const names = between.map(s=>s.name);
+    const landmarks = {
+        R1:["Ek Murti Chowk","Ek Murti"],
+        R2:["Chaar Murti / Gaur Chowk","4 Murti"],
+        R3:["Noida Phase 2","Phase 2"],
+        R4:["Sector 62","Sector 62"],
+        R5:["Sector 16","Sector 16"],
+        "Via Vijay Nagar":["Gaur City 2 (Taj Highway)","Vijay Nagar"],
+        "N-R8":["Advant Sector 142","Advant"]
+    };
+    if (line.id==="Expressway") return "Expressway";
+    const pivot = landmarks[line.id];
+    if (pivot && names.includes(pivot[0])) return pivot[1];
+    return names[Math.floor(names.length/2)] || line.id;
 }
 
 export function direct(lines, from, to) {
@@ -46,10 +68,14 @@ export function direct(lines, from, to) {
         if (start < 0 || end <= start) return [];
         const origin = line.stops[start].point, destination = line.stops[end].point;
         const boarding = project(line.path,origin);
-        const rideKm = project(line.path,destination).km - boarding.km;
+        const alighting = project(line.path,destination);
+        const rideKm = alighting.km - boarding.km;
         if (!(rideKm > 0)) return [];
-        return [{...line, from, to, origin, destination, boarding, rideKm, fare:fareFor(rideKm)}];
-    });
+        const ridePath = [at(line.path,boarding),...line.path.slice(boarding.index+1,alighting.index+1),
+            at(line.path,alighting)];
+        const via = viaName(line,line.stops.slice(start+1,end));
+        return [{...line, from, to, origin, destination, boarding, rideKm, ridePath, via, fare:fareFor(rideKm)}];
+    }).sort((a,b)=>a.rideKm-b.rideKm);
 }
 
 export function fresh(bus) {

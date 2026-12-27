@@ -76,3 +76,20 @@ test("direction view keeps a shared approach and distinguishes a bus past boardi
     assert.deepEqual(find("C","B"),[]);
     assert.ok(find("A","C").every(b=>b.passed));
 });
+
+test("ranks the mapped ride in either direction and clips paths at both stops",()=>{
+    for (const [a,b] of [["Botanical Garden","Pari Chowk Gol Chakkar"],["Pari Chowk Gol Chakkar","Botanical Garden"]]) {
+        const rides = direct(all,a,b);
+        assert.deepEqual(rides.slice(0,3).map(r=>r.via),["Phase 2","Expressway","4 Murti"]);
+        for (const [i,r] of rides.entries()) {
+            if (i) assert.ok(r.rideKm>=rides[i-1].rideKm);
+            const km = r.ridePath.slice(1).reduce((sum,[x,y],j)=>sum+Math.hypot(
+                98*(x-r.ridePath[j][0]),111*(y-r.ridePath[j][1])),0);
+            assert.ok(Math.abs(km-r.rideKm)<0.001);
+        }
+    }
+    const [short] = direct(all,"Jagat Farm","Pari Chowk Gol Chakkar");
+    assert.ok(short.ridePath.length < short.path.length/2);
+    const [part] = direct([{path:[[77,28],[77.5,28]],stops:[{name:"A",point:[77.1,28]},{name:"B",point:[77.2,28]}]}],"A","B");
+    assert.deepEqual(part.ridePath,[[77.1,28],[77.2,28]]);
+});
