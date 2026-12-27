@@ -1,7 +1,0 @@
-<!doctype html><meta name="viewport" content="width=device-width"><title>Mode motion check</title>
-<style>body{display:flex;font:16px system-ui;gap:16px}iframe{flex:none;border:1px solid gray}pre{white-space:pre-wrap}</style>
-<iframe width="390" height="760" src="/"></iframe><pre></pre>
-<script>
-const f=document.querySelector('iframe'), log=t=>document.querySelector('pre').textContent+=t+'\n';
-window.addEventListener('message',e=>{if(e.source===f.contentWindow && e.origin===location.origin && typeof e.data==='string')log(e.data)});
-</script>

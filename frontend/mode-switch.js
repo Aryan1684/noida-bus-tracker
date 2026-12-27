@@ -113,22 +113,3 @@
         timeout = setTimeout(navigate, 600);
     });
 })();
-
-if (window.parent !== window && location.ancestorOrigins?.[0]===location.origin && parent.location.pathname.startsWith("/mode-check")) {
- let active,last,frames;
- function tick(t){
- if(active && last) frames.push(t-last);
- last=t;
- requestAnimationFrame(tick);
- }
- requestAnimationFrame(tick);
- document.addEventListener("animationstart",e=>{
- if(!["mode-cover","mode-uncover"].includes(e.animationName))return;
- active=e.animationName;frames=[];last=0;
- },true);
- document.addEventListener("animationend",e=>{
- if(active && (e.animationName==="mode-uncover"||(active==="mode-cover" && e.animationName==="snap-roof"))){
- parent.postMessage(location.pathname+' '+active+' '+frames.map(Math.round).join(' '),location.origin);active=null;
- }
- },true);
-}
