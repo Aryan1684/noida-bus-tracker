@@ -51,9 +51,12 @@
         canvas.width = Math.ceil(w * scale);
         canvas.height = Math.ceil(h * scale);
         const ctx = canvas.getContext("2d");
-        if (!ctx) {
-            if (opening) clear();
-            else sheet.style.background = "#192342";
+        if (!ctx || typeof Path2D === "undefined") {
+            sheet.classList.add("covered");
+            if (opening) {
+                clearTimeout(timeout);
+                timeout = setTimeout(clear, 310);
+            }
             return;
         }
         const curve = new Path2D("M-12 23 C17 -10 90 -15 102 24 C117 73 74 114 30 102 C-22 87 -1 16 48 16 C101 16 85 87 40 82 C4 78 24 35 58 45 C88 54 101 81 107 115");
@@ -63,11 +66,14 @@
         ctx.setLineDash([670,670]);
         const stops = opening ? drawOut : drawIn;
         const duration = opening ? 475 : 505;
-        let start;
+        const start = performance.now() + (opening ? 155 : 0);
         function paint(now) {
             if (sheet !== cover) return;
-            start ??= now;
-            const progress = Math.max(0, (now - start - (opening ? 155 : 0)) / duration);
+            if (now < start) {
+                frame = requestAnimationFrame(paint);
+                return;
+            }
+            const progress = (now - start) / duration;
             if (progress >= 1) {
                 if (opening) clear();
                 else sheet.classList.add("covered");
@@ -84,8 +90,12 @@
             ctx.stroke(curve);
             frame = requestAnimationFrame(paint);
         }
-        // Draw the first frame synchronously to bridge the solid hold and the reveal.
-        paint(performance.now());
+        // Keep a single solid frame under the bus until the brush begins to retract.
+        if (opening) {
+            ctx.fillStyle = ctx.strokeStyle;
+            ctx.fillRect(0,0,100,100);
+        }
+        frame = requestAnimationFrame(paint);
     }
 
     let transfer;
