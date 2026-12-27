@@ -39,10 +39,12 @@ from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffi
 from services.traffic_history import traffic_history
 from services import fleet_redis
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
-from services.collector_guard import start_collector_guard
+from services.collector_guard import CollectorElection, start_collector_guard
 
 BACKEND_CONFIG = read_config()
 BACKEND_ROLE = BACKEND_CONFIG[0]
+election = (CollectorElection() if BACKEND_ROLE == "processing"
+            and os.getenv("ENABLE_COLLECTOR_ELECTION") == "1" else None)
 if BACKEND_ROLE != "monolith" and not (DATABASE_CONFIG["ml"] and ANALYTICS_DATABASE_URL):
     raise ValueError("Split backend requires shared PostgreSQL ML and analytics databases")
 
@@ -259,7 +261,7 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     return {"success": True}
 
 app = FastAPI(title="Noida Electric Bus Tracker")
-app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG,
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG, election=election,
                    cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
 app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
@@ -355,11 +357,16 @@ def _night_optimization_active():
 @app.on_event("startup")
 def startup_live_gps_collector():
     runtime_metrics.start_tracing()
-    if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
+    if (BACKEND_ROLE == "processing" and not election) or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
         start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
     if BACKEND_ROLE != "api":
-        start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+        def activate():
+            start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+        if election:
+            election.start(DATABASE_CONFIG["ml"], activate)
+        else:
+            activate()
     start_database_health()
     if BACKEND_ROLE != "processing":
         from services.route_observations import warm_admin_report
@@ -369,6 +376,8 @@ def startup_live_gps_collector():
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
+    if election:
+        election.stop()
     if BACKEND_ROLE != "api":
         stop_collector()
     stop_database_health()

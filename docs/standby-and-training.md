@@ -59,3 +59,34 @@ Health has two separate slots. Set TRAFFIC_FLEET_INFLIGHT=16 to roll back
 admission after restarting. Explicit environment overrides still take precedence.
 Keep polling staggered and honor 429 Retry-After. Do not increase limits without
 measuring peak memory and stale-feed behavior with representative payloads.
+
+## Independent processing replica (opt-in)
+
+Two split processing hosts must use the same **session-mode** PostgreSQL ML
+database, lock ID, worker credential, analytics settings and GPS configuration.
+Never run an unguarded collector alongside this pair. Keep a single process
+per host. The API and both processing hosts need outbound access to their
+dependencies. This feature adds no new service on its own.
+
+1. Verify both hosts can use the same database session lock and that the
+   primary uses BACKEND_ROLE=processing. Stage this on disposable data first.
+2. Set ENABLE_COLLECTOR_ELECTION=1 on the primary processing service, then on
+   the secondary. Leave the flag off on API-only replicas. Keep health probes
+   on /api/livez. An idle candidate returns 503 with X-Tracker-Passive: 1
+   on authenticated fleet requests. A losing candidate retries every 10 s.
+3. On API only set TRACKER_BACKUP_WORKER_URL to the second trusted HTTPS
+   processing origin. This host receives the same server token and Nearby
+   coordinates. Only fleet and public health reads retry once, on transport
+   failure, an explicitly passive worker, or HTTP 502/504. A successful
+   alternate becomes preferred. Admin requests always target the primary.
+4. Verify failover by stopping the owner in staging. Check the new owner
+   obtains the lease, fetches fresh GPS and continues history sync. Restart
+   the old owner and verify it waits. Restore by stopping the secondary,
+   confirming the primary owns the lease, then removing the backup URL and
+   election flags. Do not force-unlock a running collector.
+
+Limits: this is a session lease, not write fencing. A database partition
+can leave a short overlap before the heartbeat terminates a former owner.
+An unhealthy process that still holds its session will not be replaced.
+A shared database outage, provider suspension or stale upstream GPS is not
+repaired by election. Requests during startup can fail until the new snapshot.
