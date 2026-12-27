@@ -72,8 +72,12 @@ try {
         assert.equal(await choices.count(),6);
         if (process.env.LEAFLET_DIR) assert.deepEqual(await page.locator(".trip-stop").allTextContents(),["A","B"]);
         assert.match(await choices.first().innerText(),/Preferred · Expressway/);
+        assert.match(await page.innerText("footer"),/All fares are estimates. The actual fare may differ/);
+        for (const option of (await choices.allTextContents()).filter(s=>s.includes("₹"))) {
+            assert.match(option,/Est. ₹/);
+        }
         assert.equal(await choices.first().getAttribute("aria-pressed"),"true");
-        assert.match(await page.innerText("#summary"),/25.9 km ride · Est. ₹30/);
+        assert.match(await page.innerText("#summary"),/25.9 km ride · Estimated fare ₹30/);
         assert.match(await choices.nth(2).innerText(),/Shortest · Phase 2/);
         const requests = calls.length;
         await choices.nth(1).tap();
@@ -87,7 +91,7 @@ try {
         await page.tap("#swap");
         await page.getByText("No approaching buses confirmed").waitFor();
         assert.equal(await choices.first().getAttribute("aria-pressed"),"true");
-        assert.match(await page.innerText("#summary"),/26.9 km ride · Est. ₹30/);
+        assert.match(await page.innerText("#summary"),/26.9 km ride · Estimated fare ₹30/);
         assert.match(await choices.nth(2).innerText(),/24.4 km/);
         await fit();
         assert.deepEqual(errors,[]);

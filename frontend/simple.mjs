@@ -60,7 +60,7 @@ function routeChoices(options) {
             button.style.setProperty("--route",line.color);
             const shortest = options.length>1 && line.rideKm.toFixed(1)===options[0].rideKm.toFixed(1);
             button.append(text("span",(line.preferred?"Preferred · ":shortest?"Shortest · ":"")+line.via),
-                text("small",(line.id===line.via?"":line.id+" · ")+line.rideKm.toFixed(1)+" km · ₹"+line.fare));
+                text("small",(line.id===line.via?"":line.id+" · ")+line.rideKm.toFixed(1)+" km · Est. ₹"+line.fare));
         } else {
             button.append(text("span","All routes"),text("small",options.length+" options"));
         }
@@ -96,7 +96,7 @@ function draw(fit) {
             if (primary) L.polyline(points,{color:"white",weight:9,opacity:0.9,interactive:false}).addTo(layer);
             const road = L.polyline(points,{color:line.color,weight:primary?5:4,
                 opacity:primary?1:0.8,dashArray:primary?null:"7 6",smoothFactor:0.6})
-                .bindPopup(text("strong",line.via+" · "+line.rideKm.toFixed(1)+" km · ₹"+line.fare))
+                .bindPopup(text("strong",line.via+" · "+line.rideKm.toFixed(1)+" km · Est. ₹"+line.fare))
                 .addTo(layer);
             bounds.extend(road.getBounds());
         }
@@ -148,7 +148,7 @@ function summary() {
     const pickup = !next ? "" : next.arrived ? "Arrived at "+from.value
         : (next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta;
     if (pickup) panel.append(text("strong",pickup+" · "));
-    panel.append(range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / "));
+    panel.append(range+" km ride · Estimated fare "+fares.map(f=>"₹"+f).join(" / "));
 }
 
 function list() {
