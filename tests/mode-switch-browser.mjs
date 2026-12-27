@@ -10,10 +10,10 @@ try {
         page.setDefaultTimeout(10000);
         await page.addInitScript(()=>{
             localStorage.setItem("noidaTrackerWarningAcknowledged","true");
-            window.addEventListener("pagereveal",e=>{
-                if (e.viewTransition) e.viewTransition.ready.then(()=>{
-                    window.reveals = document.getAnimations().map(a=>a.animationName);
-                });
+            document.addEventListener("animationstart",event=>{
+                if (event.animationName==="ink-in") sessionStorage.setItem("wipeStart",document.documentElement.dataset.reveal);
+                if (event.animationName==="ink-out") window.wipeEnd = document.documentElement.dataset.reveal;
+                if (event.animationName==="snap-roof") window.logoAssembled = true;
             });
         });
         await page.route("**/*",route=>{
@@ -29,16 +29,20 @@ try {
             return route.abort();
         });
         await page.goto("http://127.0.0.1:8776/");
-        for (const [selector,target,animation] of [[".simple-link","/simple.html","lift-sheet"],[".normal-link","/","lower-sheet"]]) {
+        for (const [selector,target,animation] of [[".simple-link","/simple.html","simple"],[".normal-link","/","normal"]]) {
             const button=page.locator(selector);
             await button.scrollIntoViewIfNeeded();
             const rect=await button.boundingBox();
             assert.ok(rect.height>=44 && rect.x>=0 && rect.x+rect.width<=width+1);
             await button.tap();
             await page.waitForURL("http://127.0.0.1:8776"+target);
-            if (motion==="no-preference") await page.waitForFunction(name=>window.reveals?.includes(name),animation);
+            if (motion==="no-preference") {
+                await page.waitForFunction(name=>window.wipeEnd===name && window.logoAssembled,animation);
+                assert.equal(await page.evaluate(()=>sessionStorage.getItem("wipeStart")),animation);
+            }
             else assert.equal(await page.evaluate(()=>document.documentElement.dataset.reveal),undefined);
             await page.waitForFunction(()=>!document.documentElement.dataset.reveal);
+            assert.equal(await page.locator(".mode-wipe").count(),0);
         }
         assert.equal(visits.filter(v=>v==="/simple.html").length,1);
         console.log(width,motion,"round trip passed");

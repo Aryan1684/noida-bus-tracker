@@ -11,32 +11,50 @@ header a.normal-link { background:#dfede8; color:#005247 }
     #busMap .finder-search-heading .simple-link, header a.normal-link { padding:0 8px; font-size:12px; gap:4px }
     header a.normal-link svg { display:none }
 }
+.mode-wipe {
+    position:fixed; inset:0; overflow:hidden; z-index:2147483647; isolation:isolate;
+    display:grid; place-items:center; touch-action:none; pointer-events:none;
+}
+.mode-wipe.curl { pointer-events:auto }
+.mode-stroke { width:100%; height:100%; position:absolute; inset:0 }
+.mode-stroke path { fill:none; stroke:#192342; stroke-linecap:round; stroke-linejoin:round }
+[data-reveal="normal"] .mode-stroke { transform:scaleX(-1) }
+.curl .mode-stroke path { animation:ink-in 410ms linear both }
+.unwind .mode-stroke path { animation:ink-out 405ms 415ms linear both }
+@keyframes ink-in {
+    0% { stroke-dasharray:0 2; stroke-width:2 }
+    35% { stroke-dasharray:.33 2; stroke-width:10 }
+    65% { stroke-dasharray:.67 2; stroke-width:25 }
+    90% { stroke-dasharray:.97 2; stroke-width:49 }
+    100% { stroke-dasharray:1 2; stroke-width:76 }
+}
+@keyframes ink-out {
+    0% { stroke-dasharray:1 2; stroke-dashoffset:0; stroke-width:76 }
+    24% { stroke-dasharray:1 2; stroke-dashoffset:-.06; stroke-width:49 }
+    58% { stroke-dasharray:1 2; stroke-dashoffset:-.47; stroke-width:21 }
+    86% { stroke-dasharray:1 2; stroke-dashoffset:-.88; stroke-width:8 }
+    100% { stroke-dasharray:1 2; stroke-dashoffset:-1.05; stroke-width:0 }
+}
+.mode-intro { position:relative; display:grid; justify-items:center; perspective:420px; color:#fffbed }
+.mode-intro strong { font:750 clamp(18px,4vw,24px)/1.2 system-ui,sans-serif; letter-spacing:-.6px; color:#fffbed }
+.mode-intro svg { width:clamp(106px,30vmin,154px); overflow:visible }
+.curl .mode-intro { visibility:hidden }
+.unwind .mode-intro { animation:exit-brand 125ms 390ms ease-in both }
+.mode-intro svg { animation:turn-bus 360ms cubic-bezier(.35,0,.15,1) both }
+.mode-wheel.left { --dx:-55vw; --dy:26px }
+.mode-wheel.right { --dx:55vw; --dy:-26px }
+.mode-wheel { animation:roll-in 230ms cubic-bezier(.4,0,.15,1) both }
+.mode-body { animation:dock-bus 245ms 45ms cubic-bezier(.22,.85,.35,1.25) both }
+.mode-roof { animation:snap-roof 185ms 137ms cubic-bezier(.22,.85,.35,1.25) both }
+.mode-intro strong { animation:show-name 145ms 160ms ease-out both }
+@keyframes turn-bus { from { transform:rotateY(-48deg) rotateX(17deg) } }
+@keyframes roll-in { from { transform:translate(var(--dx),var(--dy)) } }
+@keyframes dock-bus { from { opacity:0; transform:translateY(-55px) } }
+@keyframes snap-roof { from { opacity:0; transform:translate(52px,-42px) } }
+@keyframes show-name { from { opacity:0; transform:translateY(9px) } }
+@keyframes exit-brand { to { opacity:0; transform:scale(.88) } }
 @media(prefers-reduced-motion:no-preference) {
-    @view-transition { navigation:auto }
     .simple-link,.normal-link { transition:transform .15s ease }
     .simple-link:active,.normal-link:active { transform:scale(.95) }
-    html[data-reveal]::view-transition-group(root) { animation:none }
-    html[data-reveal]::view-transition-new(root) {
-        z-index:1; mix-blend-mode:normal; animation:uncover .44s ease-out both;
-    }
-    html[data-reveal]::view-transition-old(root) {
-        z-index:2; mix-blend-mode:normal; transform-origin:50% 0;
-        animation:lift-sheet .44s cubic-bezier(.66,0,.18,1) both;
-        box-shadow:0 10px 38px #092d2d38;
-    }
-    html[data-reveal="normal"]::view-transition-old(root) {
-        animation-name:lower-sheet; transform-origin:50% 100%;
-    }
-    @keyframes lift-sheet {
-        35% { border-radius:0 0 28px 28px }
-        to { transform:translateY(-105%) scale(.97); border-radius:0 0 28px 28px }
-    }
-    @keyframes lower-sheet {
-        35% { border-radius:28px 28px 0 0 }
-        to { transform:translateY(105%) scale(.97); border-radius:28px 28px 0 0 }
-    }
-    @keyframes uncover { from { transform:scale(.974); opacity:.72 } to { transform:none; opacity:1 } }
 }
-@media(prefers-reduced-motion:reduce) {
-    @view-transition { navigation:none }
-}
+@media(prefers-reduced-motion:reduce) { .mode-wipe { display:none } }
