@@ -57,3 +57,22 @@ test("45-minute GPS trail matches direction without a route tag and handles a sh
     const [far] = arrivals(long,direct(lines(long),"B","C"),[{...fix,speed:50,vehicle_status:"moving"}]);
     assert.equal(far.minutes,29);
 });
+
+test("direction view keeps a shared approach and distinguishes a bus past boarding",()=>{
+    const point = (time,x)=>({time,longitude:77+x/98,latitude:28});
+    const path = [[77,28],[77+7/98,28]];
+    const mock = {stops:{A:path[0],B:[77+2/98,28],C:path[1],D:path[1]},
+        routes:["C","D"].map(id=>({id,paths:[path.slice(),path.slice().reverse()],
+            directions:[{stops:["A","B",id]},{stops:[id,"B","A"]}]}))};
+    const paths = lines(mock);
+    const fix = x=>({...point(4000,x),gps_age_seconds:15,gps_fix_time:4000,speed:22,
+        speed_history:[point(3880,x-0.8),point(3940,x-0.4)]});
+    const buses = [fix(3),fix(1),{...fix(1),gps_age_seconds:180},fix(7)];
+    const find = (from,to)=>arrivals(mock,direct(paths,from,to),buses,{includeDirection:true});
+    const result = find("B","C");
+    assert.equal(result.length,2);
+    assert.ok(result[0].uncertain && !result[0].passed && result[0].minutes>0);
+    assert.ok(result[1].passed && result[1].minutes===null);
+    assert.deepEqual(find("C","B"),[]);
+    assert.ok(find("A","C").every(b=>b.passed));
+});

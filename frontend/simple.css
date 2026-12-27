@@ -30,3 +30,7 @@ footer { text-align:center; font-size:12px; margin-top:20px }
 @media (max-width:360px) { .card { padding:10px } .card b { max-width:100px } }
 #summary { display:grid; gap:3px; margin-top:12px; padding:12px 14px; border-radius:14px; background:#dff3ea; color:#094b41; font-size:14px; overflow-wrap:anywhere }
 #summary strong { font-size:20px }
+#cards h2 { font-size:15px; margin:16px 0 6px }
+.card.passed b { color:#374959; background:#e9eef2 }
+.card.possible b { color:#824710; background:#ffeed6 }
+@media (max-width:600px) { #map.trip-map { height:clamp(154px,23svh,220px) } }

@@ -49,6 +49,12 @@ try {
         await page.tap("#swap");
         await page.getByText("No approaching buses confirmed").waitFor();
         assert.deepEqual(calls,["/api/buses/nearby","/api/buses","/api/buses"]);
+        await page.selectOption("#from","Botanical Garden");
+        await page.selectOption("#to","Pari Chowk Gol Chakkar");
+        await page.tap("#find");
+        await page.waitForSelector(".card");
+        assert.match(await page.innerText("#summary"),/Next bus/);
+        await fit();
         assert.deepEqual(errors,[]);
         await page.close();
         console.log(width,"passed");

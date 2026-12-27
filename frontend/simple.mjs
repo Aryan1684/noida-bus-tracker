@@ -55,7 +55,7 @@ function draw(fit) {
     }
     for (const bus of results) {
         const point = [bus.latitude,bus.longitude];
-        bus.pin = marker(point,bus.bus_id+" · "+bus.badge,fresh(bus)?"#00675b":"#667275");
+        bus.pin = marker(point,bus.bus_id+" · "+bus.badge,bus.passed?"#67717c":bus.uncertain?"#a45305":fresh(bus)?"#00675b":"#667275");
         bounds.extend(point);
     }
     if (fit && bounds.isValid()) map.fitBounds(bounds,{padding:[24,24],maxZoom:15,animate:false});
@@ -66,32 +66,44 @@ function summary() {
     panel.hidden = !routes.length;
     panel.replaceChildren();
     if (!routes.length) return;
-    const next = results[0];
-    const options = next && !next.shared ? [next.line] : routes;
+    const next = results.find(b=>!b.passed);
+    const options = next && !next.shared && !next.uncertain ? [next.line] : routes;
     const fares = [...new Set(options.map(r=>r.fare))].sort((a,b)=>a-b);
     const distances = options.map(r=>r.rideKm.toFixed(1));
     const range = [...new Set([Math.min(...distances),Math.max(...distances)])].join("–");
     if (next) {
-        panel.append(text("strong","Next bus · "+next.eta),
+        panel.append(text("strong",(next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta),
             text("span",next.bus_id+" → "+from.value+(next.stopped?" · Stopped":"")));
     }
+    if (!next && results.length) {
+        panel.append(text("strong",results.length+" in this direction"),
+            text("span","Already past "+from.value+" · No pickup yet"));
+    }
+    if (next?.uncertain) panel.append(text("span","Check the destination before boarding."));
     panel.append(text("span",range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / ")));
 }
 
 function list() {
     summary();
     cards.replaceChildren();
+    let lastGroup = "";
     for (const bus of results.slice(0,limit)) {
+        if (trip) {
+            const group = bus.passed ? "Already past your stop" : bus.uncertain ? "Same direction · Check destination" : "Approaching your stop";
+            if (group!==lastGroup) cards.append(text("h2",group));
+            lastGroup = group;
+        }
         const card = document.createElement(map?"button":"div");
-        card.className = "card";
+        card.className = "card"+(bus.passed?" passed":bus.uncertain?" possible":"");
         const info = text("span",bus.bus_id);
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
-        info.append(text("small",bus.shared ? "Shared corridor to "+to.value : bus.line?.label || bus.nearby_place || "GPS location"),
+        info.append(text("small",bus.uncertain ? "Same direction · Destination unconfirmed" : bus.shared ? "Shared corridor to "+to.value : bus.line?.label || bus.nearby_place || "GPS location"),
             text("small",(fresh(bus)?"GPS":"Last known")+" · "+time));
         if (bus.line) {
-            info.append(text("small",bus.km.toFixed(1)+" km to start"+(bus.stopped?" · Stopped":"")));
-            if (!bus.shared) info.append(text("small",bus.line.rideKm.toFixed(1)+" km ride · Est. ₹"+bus.line.fare));
+            const progress = bus.passed ? (bus.line.rideKm-bus.remaining).toFixed(1)+" km past "+from.value : bus.km.toFixed(1)+" km to start";
+            info.append(text("small",progress+(bus.stopped?" · Stopped":"")));
+            if (!bus.shared && !bus.uncertain && !bus.passed) info.append(text("small",bus.line.rideKm.toFixed(1)+" km ride · Est. ₹"+bus.line.fare));
         }
         card.append(info,text("b",bus.badge));
         card.onclick = () => {
@@ -150,7 +162,7 @@ async function load(first=false) {
         clearTimeout(expiry);
         if (trip) {
             // Keep the GPS freshness cutoff even when the next refresh is delayed.
-            const estimates = arrivals(network,routes,buses);
+            const estimates = arrivals(network,routes,buses,{includeDirection:true});
             const update = () => {
                 if (version!==token) return;
                 const elapsed = Math.floor((Date.now()-now)/1000);
@@ -158,8 +170,12 @@ async function load(first=false) {
                     ...b,gps_age_seconds:b.gps_age_seconds==null ? null : Number(b.gps_age_seconds)+elapsed
                 })).filter(fresh);
                 for (const b of results) b.badge = b.eta;
-                message(results.length ? "Estimated arrival at "+from.value : "No approaching buses confirmed",
-                    "Mapped routes · "+routes.map(r=>r.id).join(", ")+" · GPS estimates only");
+                if (results.length && results.every(b=>b.passed)) {
+                    message("No pickup at "+from.value+" yet","These buses have passed your stop. Checking again in a minute.");
+                } else {
+                    message(results.length ? results.length+" in this direction" : "No approaching buses confirmed",
+                        "Mapped routes · "+routes.map(r=>r.id).join(", ")+" · GPS estimates only");
+                }
                 if (elapsed) { draw(false); list(); }
                 if (results.length) {
                     const seconds = Math.min(...results.map(b=>120-b.gps_age_seconds));
@@ -242,6 +258,8 @@ async function mode() {
     }
     locate.hidden = trip;
     form.hidden = !trip;
+    $("#map").classList.toggle("trip-map",trip);
+    map?.invalidateSize({pan:false});
     $("footer span").hidden = !trip;
     map?.setView([28.54,77.42],11,{animate:false});
     if (!trip) return message("Buses near you","Use your location to see buses within 5 km.");

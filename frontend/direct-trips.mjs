@@ -48,7 +48,7 @@ export function direct(lines, from, to) {
         const boarding = project(line.path,origin);
         const rideKm = project(line.path,destination).km - boarding.km;
         if (!(rideKm > 0)) return [];
-        return [{...line, origin, destination, boarding, rideKm, fare:fareFor(rideKm)}];
+        return [{...line, from, to, origin, destination, boarding, rideKm, fare:fareFor(rideKm)}];
     });
 }
 
@@ -102,44 +102,55 @@ function measure(line,bus,points) {
         score:Math.min(distance,15)+Math.min(samples,20)*0.1-error/(samples+1)*4};
 }
 
-function matchingLine(network,all,routes,bus) {
+function matchingLine(network,all,routes,reverse,bus) {
     const points = trail(bus);
     const reported = bus.route_path_id && /^(medium|high)$/i.test(bus.route_confidence)
         && !/unknown/i.test(bus.destination_confidence) && !["pending","unavailable"].includes(bus.enrichment_status);
     const tracked = /^(medium|high)$/i.test(bus.route_match_confidence) && bus.matched_route_id;
     const pathId = reported ? bus.route_path_id : tracked;
-    let candidates = all;
-    if (pathId) {
-        candidates = all.filter(line=>{
-            const direction = busDirection(network,reported ? bus.route_id : line.id,{
-                pathId,confidence:reported ? bus.route_confidence : bus.route_match_confidence,
-                fresh:true,moving:true
-            });
-            return direction?.routeId===line.id && direction.index===line.index;
-        });
-    }
     const selected = line=>routes.find(r=>r.path===line.path);
-    if (!candidates.some(selected)) return null;
-    const possible = candidates.map(l=>measure(l,bus,points)).filter(Boolean)
-        .filter(m=>reported || (m.samples>=2 && m.distance>=0.2 && m.movingAgo<=360))
+    const known = pathId && all.find(line=>{
+        const direction = busDirection(network,reported ? bus.route_id : line.id,{
+            pathId,confidence:reported ? bus.route_confidence : bus.route_match_confidence,
+            fresh:true,moving:true
+        });
+        return direction?.routeId===line.id && direction.index===line.index;
+    });
+    // Respect an explicit service assignment. A GPS-inferred route on a
+    // shared road is weaker evidence and may be a different branch.
+    if (reported && known && !selected(known)) return null;
+    const possible = (reported && known ? [known] : all)
+        .map(l=>measure(l,bus,points)).filter(Boolean)
+        .filter(m=>(reported && known) || (m.samples>=1 && m.distance>=0.12 && m.movingAgo<=360))
         .sort((a,b)=>b.score-a.score);
-    const best = possible[0];
-    if (!best || !selected(best.line)) return null;
-    // A shared road alone is insufficient evidence of the requested branch.
-    const tied = possible.filter(m=>best.score-m.score<0.25);
-    if (tied.some(m=>!selected(m.line))) return null;
-    return {...best,line:selected(best.line),shared:tied.length>1};
+    const best = possible.find(m=>selected(m.line));
+    if (!best || possible[0].score-best.score>0.5) return null;
+    // At loops and roundabouts the same fixes can project forward onto
+    // both directions. Prefer corroborated evidence or omit the ambiguous fix.
+    const opposite = possible.find(m=>reverse.has(m.line.path));
+    if (opposite) {
+        if (known && reverse.has(known.path)) return null;
+        if (!selected(known || {}) && opposite.score>=best.score-0.1) return null;
+    }
+    const tied = possible.filter(m=>Math.abs(best.score-m.score)<=0.5);
+    const uncertain = (!reported && (best.samples<2 || best.distance<0.2))
+        || tied.some(m=>!selected(m.line)) || (known && !selected(known));
+    return {...best,line:selected(best.line),shared:tied.length>1,uncertain:Boolean(uncertain)};
 }
 
-export function arrivals(network,routes,buses) {
+export function arrivals(network,routes,buses,{includeDirection=false}={}) {
     const matches = [], all = lines(network);
+    if (!routes.length) return [];
+    const reverse = new Set(direct(all,routes[0].to,routes[0].from).map(r=>r.path));
     for (const bus of buses) {
         if (!fresh(bus) || !Number.isFinite(bus.latitude) || !Number.isFinite(bus.longitude)) continue;
-        const match = matchingLine(network,all,routes,bus);
+        const match = matchingLine(network,all,routes,reverse,bus);
         if (!match) continue;
-        const {line,position,distance,seconds,movingAgo,shared} = match;
+        const {line,position,distance,seconds,movingAgo,shared,uncertain} = match;
         const km = Math.max(0,line.boarding.km-position.km);
-        if (line.boarding.offset>0.4 || position.km>line.boarding.km+0.06) continue;
+        const remaining = line.boarding.km+line.rideKm-position.km;
+        const passed = position.km>line.boarding.km+0.06;
+        if (line.boarding.offset>0.4 || remaining<=0 || (!includeDirection && (passed || uncertain))) continue;
         const stopped = bus.vehicle_status==="stationary" || bus.movement_status==="stationary"
             || bus.speed_valid===false || !(bus.speed>=3 && bus.speed<=90);
         if (stopped && movingAgo>360) continue;
@@ -147,7 +158,9 @@ export function arrivals(network,routes,buses) {
         const speed = historical ? Math.min(75,Math.max(5,distance*3600/seconds)) : bus.speed;
         if (!(speed>0)) continue;
         const minutes = km<=0.3 ? 2 : Math.max(2,Math.ceil(km*60/speed-(stopped?0:bus.gps_age_seconds/60)));
-        matches.push({...bus,line,shared,stopped,km,historical,minutes,eta:"~"+minutes+" min"});
+        matches.push({...bus,line,shared,stopped,km,historical,passed,uncertain,remaining,
+            minutes:passed ? null : minutes,eta:passed ? "Passed" : "~"+minutes+" min"});
     }
-    return matches.sort((a,b)=>a.minutes-b.minutes || a.km-b.km);
+    const group = b=>b.passed ? 2 : b.uncertain ? 1 : 0;
+    return matches.sort((a,b)=>group(a)-group(b) || a.minutes-b.minutes || a.km-b.km || b.remaining-a.remaining);
 }
