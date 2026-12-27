@@ -103,3 +103,23 @@ test("the ₹30 Expressway preference applies only to the full Botanical–Pari 
     const partial = direct(all,"Advant Sector 142","Pari Chowk Gol Chakkar").find(r=>r.id==="Expressway");
     assert.ok(!partial.preferred && partial.fare===fareFor(partial.rideKm));
 });
+
+test("arrival radius is 50 m on either side of A, independent of speed and ETA",()=>{
+    const mock = {stops:{A:[77,28],B:[77,28.5],C:[77,28.7]},
+        routes:[{id:"R1",paths:[[[77,28],[77,28.7]],[[77,28.7],[77,28]]],
+            directions:[{stops:["A","B","C"]},{stops:["C","B","A"]}]}]};
+    const routes = direct(lines(mock),"B","C");
+    const at = (m,patch={})=>arrivals(mock,routes,[{...bus,longitude:77,
+        latitude:28.5+m*180/(6371000*Math.PI),...patch}],{includeDirection:true})[0];
+    for (const m of [-49.99,0,49.99]) {
+        const result = at(m,{speed:0,vehicle_status:"stationary"});
+        assert.equal(result.eta,"Arrived");
+        assert.equal(result.minutes,0);
+        assert.equal(result.passed,false);
+    }
+    assert.equal(at(50.01).eta,"Passed");
+    assert.equal(at(-50.01).eta,"~2 min");
+    assert.ok(at(-50000,{speed:10}).minutes>240);
+    assert.equal(at(0,{gps_age_seconds:120}),undefined);
+    assert.equal(at(0,{route_path_id:"N-R01-KASNA-RETURN"}),undefined);
+});

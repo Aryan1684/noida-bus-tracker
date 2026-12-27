@@ -131,6 +131,16 @@ function measure(line,bus,points) {
         score:Math.min(distance,15)+Math.min(samples,20)*0.1-error/(samples+1)*4};
 }
 
+// Measure from A on the direction-specific road, not from the centre of
+// a roundabout or from the nearest point anywhere on the route.
+function metresToBoarding(line,bus) {
+    const [lon,lat] = line.ridePath[0];
+    const rad = Math.PI/180;
+    const a = Math.sin((bus.latitude-lat)*rad/2)**2
+        + Math.cos(lat*rad)*Math.cos(bus.latitude*rad)*Math.sin((bus.longitude-lon)*rad/2)**2;
+    return 12742000*Math.asin(Math.sqrt(Math.min(1,a)));
+}
+
 function matchingLine(network,all,routes,reverse,bus) {
     const points = trail(bus);
     const reported = bus.route_path_id && /^(medium|high)$/i.test(bus.route_confidence)
@@ -150,7 +160,8 @@ function matchingLine(network,all,routes,reverse,bus) {
     if (reported && known && !selected(known)) return null;
     const possible = (reported && known ? [known] : all)
         .map(l=>measure(l,bus,points)).filter(Boolean)
-        .filter(m=>(reported && known) || (m.samples>=1 && m.distance>=0.12 && m.movingAgo<=360))
+        .filter(m=>(reported && known) || (known===m.line && selected(m.line) && metresToBoarding(selected(m.line),bus)<=50)
+            || (m.samples>=1 && m.distance>=0.12 && m.movingAgo<=360))
         .sort((a,b)=>b.score-a.score);
     const best = possible.find(m=>selected(m.line));
     if (!best || possible[0].score-best.score>0.5) return null;
@@ -178,18 +189,20 @@ export function arrivals(network,routes,buses,{includeDirection=false}={}) {
         const {line,position,distance,seconds,movingAgo,shared,uncertain} = match;
         const km = Math.max(0,line.boarding.km-position.km);
         const remaining = line.boarding.km+line.rideKm-position.km;
-        const passed = position.km>line.boarding.km+0.06;
+        const boardingMetres = metresToBoarding(line,bus);
+        const arrived = boardingMetres<=50;
+        const passed = !arrived && position.km>line.boarding.km;
         if (line.boarding.offset>0.4 || remaining<=0 || (!includeDirection && (passed || uncertain))) continue;
         const stopped = bus.vehicle_status==="stationary" || bus.movement_status==="stationary"
             || bus.speed_valid===false || !(bus.speed>=3 && bus.speed<=90);
-        if (stopped && movingAgo>360) continue;
+        if (!arrived && stopped && movingAgo>360) continue;
         const historical = distance>=0.12 && seconds>=45;
         const speed = historical ? Math.min(75,Math.max(5,distance*3600/seconds)) : bus.speed;
-        if (!(speed>0)) continue;
-        const minutes = km<=0.3 ? 2 : Math.max(2,Math.ceil(km*60/speed-(stopped?0:bus.gps_age_seconds/60)));
-        matches.push({...bus,line,shared,stopped,km,historical,passed,uncertain,remaining,
-            minutes:passed ? null : minutes,eta:passed ? "Passed" : "~"+minutes+" min"});
+        if (!arrived && !(speed>0)) continue;
+        const minutes = arrived ? 0 : km<=0.3 ? 2 : Math.max(2,Math.ceil(km*60/speed-(stopped?0:bus.gps_age_seconds/60)));
+        matches.push({...bus,line,shared,stopped,km,historical,arrived,boardingMetres,passed,uncertain,remaining,
+            minutes:passed ? null : minutes,eta:arrived ? "Arrived" : passed ? "Passed" : "~"+minutes+" min"});
     }
-    const group = b=>b.passed ? 2 : b.uncertain ? 1 : 0;
+    const group = b=>b.arrived ? -1 : b.passed ? 2 : b.uncertain ? 1 : 0;
     return matches.sort((a,b)=>group(a)-group(b) || a.minutes-b.minutes || a.km-b.km || b.remaining-a.remaining);
 }

@@ -77,6 +77,12 @@ function routeChoices(options) {
     choices.scrollLeft = 0;
 }
 
+const busIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="17" rx="4" fill="currentColor"/><path d="M7 7h10v6H7zM7 15h3v3H7zm7 0h3v3h-3z" fill="white"/><path stroke="currentColor" stroke-width="3" d="M8 19v4m8-4v4"/></svg>';
+
+function busState(bus) {
+    return bus.arrived ? "arrived" : bus.passed ? "passed" : bus.uncertain ? "possible" : "approaching";
+}
+
 function draw(fit) {
     if (!map) return;
     layer.clearLayers();
@@ -95,6 +101,9 @@ function draw(fit) {
         }
         const primary = routes[0];
         if (primary) {
+            L.circle([primary.ridePath[0][1],primary.ridePath[0][0]],{
+                radius:50,color:"#00695b",weight:1,fillOpacity:0.14,interactive:false
+            }).addTo(layer);
             for (const [label,name,point] of [["A",primary.from,primary.ridePath[0]],["B",primary.to,primary.ridePath.at(-1)]]) {
                 const icon = L.divIcon({className:"trip-stop stop-"+label,html:label,iconSize:[24,24],iconAnchor:[12,12]});
                 L.marker([point[1],point[0]],{icon,title:label+" · "+name})
@@ -107,11 +116,20 @@ function draw(fit) {
     }
     for (const bus of results) {
         const point = [bus.latitude,bus.longitude];
-        bus.pin = marker(point,bus.bus_id+" · "+bus.badge,bus.passed?"#67717c":bus.uncertain?"#a45305":fresh(bus)?"#00675b":"#667275");
-        if (bus.passed) bus.pin.setRadius(5);
-        if (!trip) bounds.extend(point);
+        const label = bus.bus_id+" · "+bus.badge;
+        if (trip && !bus.passed) {
+            const icon = L.divIcon({className:"bus-pin "+busState(bus),html:busIcon,
+                iconSize:[26,26],iconAnchor:bus.arrived?[13,36]:[13,13]});
+            bus.pin = L.marker(point,{icon,title:label,zIndexOffset:bus.arrived?1200:500})
+                .bindPopup(text("strong",label)).addTo(layer);
+            bounds.extend(point);
+        } else {
+            bus.pin = marker(point,label,bus.passed || !fresh(bus)?"#67717c":"#00675b");
+            if (bus.passed) bus.pin.setRadius(5);
+            else bounds.extend(point);
+        }
     }
-    if (fit && bounds.isValid()) map.fitBounds(bounds,{padding:[24,24],maxZoom:15,animate:false});
+    if (fit && bounds.isValid()) map.fitBounds(bounds,{paddingTopLeft:[22,40],paddingBottomRight:[22,28],maxZoom:15,animate:false});
 }
 
 function summary() {
@@ -120,45 +138,76 @@ function summary() {
     panel.replaceChildren();
     if (!routes.length) return;
     const next = results.find(b=>!b.passed);
+    panel.dataset.state = next ? busState(next) : "idle";
     const options = next && !next.shared && !next.uncertain ? [next.line] : routes;
     const fares = [...new Set(options.map(r=>r.fare))].sort((a,b)=>a-b);
     const distances = options.map(r=>r.rideKm.toFixed(1));
     const range = [...new Set([Math.min(...distances),Math.max(...distances)])].join("–");
     if (next) {
-        panel.append(text("strong",(next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta),
-            text("span",next.bus_id+" → "+from.value+(next.stopped?" · Stopped":"")+(next.shared||next.uncertain?"":" · "+next.line.via)));
+        panel.append(text("strong",next.arrived ? "Arrived at "+from.value : (next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta),
+            text("span",next.bus_id+(next.arrived?" · Within 50 m":" → "+from.value)+(next.stopped && !next.arrived?" · Stopped":"")+(next.shared||next.uncertain?"":" · "+next.line.via)));
     }
     if (!next && results.length) {
         panel.append(text("strong",results.length+" in this direction"),
             text("span","Already past "+from.value+" · No pickup yet"));
     }
     if (next?.uncertain) panel.append(text("span","Check the destination before boarding."));
+    if (!results.length) panel.append(text("strong",routes.length===1 ? routes[0].via : "Your trip"));
     panel.append(text("span",range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / ")));
+    panel.append($("#city").content.cloneNode(true));
 }
 
 function list() {
     summary();
     cards.replaceChildren();
+    const jump = $("#jump");
+    jump.replaceChildren();
+    const groups = {
+        arrived:["Arrived","At your stop · Within 50 m"],
+        approaching:["Coming","Approaching your stop"],
+        possible:["Possible","Same direction · Check destination"],
+        passed:["Passed","Already past your stop"]
+    };
     let lastGroup = "";
-    for (const bus of results.slice(0,limit)) {
-        if (trip) {
-            const group = bus.passed ? "Already past your stop" : bus.uncertain ? "Same direction · Check destination" : "Approaching your stop";
-            if (group!==lastGroup) cards.append(text("h2",group));
-            lastGroup = group;
+    for (const [index,bus] of (trip ? results : results.slice(0,limit)).entries()) {
+        const state = busState(bus);
+        if (trip && state!==lastGroup) {
+            const [short,title] = groups[state];
+            const count = results.filter(b=>busState(b)===state).length;
+            const heading = text("h2",title+" · "+count);
+            heading.tabIndex = -1;
+            cards.append(heading);
+            const link = text("button",short+" "+count);
+            link.className = state;
+            link.onclick = () => {
+                heading.focus({preventScroll:true});
+                heading.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+            };
+            jump.append(link);
+            lastGroup = state;
         }
         const card = document.createElement(map?"button":"div");
-        card.className = "card"+(bus.passed?" passed":bus.uncertain?" possible":"");
+        card.className = trip ? "card ride "+state : "card";
         const info = text("span",bus.bus_id);
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
-        info.append(text("small",bus.uncertain ? "Same direction · Destination unconfirmed" : bus.shared ? "Shared corridor to "+to.value : bus.line ? routeName(bus.line) : bus.nearby_place || "GPS location"),
-            text("small",(fresh(bus)?"GPS":"Last known")+" · "+time));
-        if (bus.line) {
-            const progress = bus.passed ? (bus.line.rideKm-bus.remaining).toFixed(1)+" km past "+from.value : bus.km.toFixed(1)+" km to start";
-            info.append(text("small",progress+(bus.stopped?" · Stopped":"")));
-            if (!bus.shared && !bus.uncertain && !bus.passed) info.append(text("small",bus.line.rideKm.toFixed(1)+" km ride · Est. ₹"+bus.line.fare));
+        info.append(text("small",bus.uncertain ? "Check destination" : bus.shared ? "Shared corridor to "+to.value : bus.line ? routeName(bus.line) : bus.nearby_place || "GPS location"));
+        if (trip) {
+            const progress = bus.arrived ? Math.round(bus.boardingMetres)+" m from stop" :
+                bus.passed ? (bus.line.rideKm-bus.remaining).toFixed(1)+" km past stop" : bus.km.toFixed(1)+" km to stop";
+            info.append(text("small",progress+" · GPS "+time));
+            const glyph = document.createElement("i");
+            glyph.innerHTML = busIcon;
+            card.style.setProperty("--order",Math.min(index,5));
+            card.append(glyph);
+        } else {
+            info.append(text("small",(fresh(bus)?"GPS":"Last known")+" · "+time));
         }
-        card.append(info,text("b",bus.badge));
+        const badge = text("b",bus.badge);
+        if (trip && !bus.passed && !bus.arrived) {
+            badge.append(text("small",bus.stopped?"Stopped":bus.uncertain || bus.shared?"Estimate":"Est. ₹"+bus.line.fare));
+        }
+        card.append(info,badge);
         card.onclick = () => {
             if (!map) return;
             $("#map").scrollIntoView({block:"nearest"});
@@ -167,7 +216,8 @@ function list() {
         };
         cards.append(card);
     }
-    more.hidden = results.length <= limit;
+    jump.hidden = jump.children.length<2;
+    more.hidden = trip || results.length <= limit;
 }
 more.onclick = () => { limit += 10; list(); };
 

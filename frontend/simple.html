@@ -15,8 +15,34 @@
 <script defer src="analytics.js?v=11"></script>
 </head>
 <body>
-<header><strong>Noida Bus Tracker</strong><a href="./">Full view ↗</a></header>
+<header><strong><svg class="brand" aria-hidden="true" viewBox="0 0 32 32"><rect width="32" height="32" rx="10" fill="#00695b"/><path d="M9 22V10l14 12V10" stroke="white" stroke-width="3" fill="none"/><circle cx="23" cy="10" r="3" fill="#d1fc76"/></svg>Noida Bus Tracker</strong><a href="./">Full view ↗</a></header>
 <main>
+<template id="city">
+<svg class="city" aria-hidden="true" viewBox="0 0 360 70" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <pattern id="city-lights" width="9" height="10" patternUnits="userSpaceOnUse">
+      <rect width="9" height="10" fill="#256264"/><path d="M2 4h4" stroke="#91d6b6" opacity=".55"/>
+    </pattern>
+    <pattern id="lane" width="32" height="3" patternUnits="userSpaceOnUse"><path d="M0 1h15" stroke="#86bfb5" stroke-width="1.5"/></pattern>
+  </defs>
+  <circle cx="306" cy="21" r="15" fill="#ffe799"/>
+  <path fill="#235455" d="M0 56V30h19V16h18v23h8V23h32v22h30V31h12V18h15v15h16v10h51V23h23v15h24V15h7V7h4v8h7v26h19V33h29V21h17v13h29v22Z"/>
+  <path fill="url(#city-lights)" d="M0 56V43h32V26h19V10h12v16h9v19h41V29h24v18h75V34h26V23h12v17h34V30h21v12h24V14h18v28h13v14Z"/>
+  <path d="M0 36H360M23 36v20m66-20v20m70-20v20m73-20v20m80-20v20" stroke="#86c9b7" stroke-width="3"/>
+  <g class="train">
+    <path fill="#dff6ef" d="M0 34V23h79q10 0 16 11Z"/><path stroke="#376271" stroke-width="5" stroke-dasharray="10 3" d="M3 28h84"/><path stroke="#ffab59" stroke-width="2" d="M0 33h94"/>
+  </g>
+  <path fill="#0a292f" d="M0 55h360v15H0z"/><path fill="url(#lane)" d="M0 62h360v3H0z"/>
+  <g class="coach">
+    <path d="M0 55V36q0-5 7-5h58q6 0 7 5l4 13v6q0 3-4 3H3q-3 0-3-3" fill="#cff878"/>
+    <path fill="#123039" d="M4 35h53v11H4zM61 35h7l4 11H61zM47 37h10v20H47z"/>
+    <path stroke="#c5eac2" stroke-width="1.4" d="M15 35v11m10-11v11m10-11v11m17-11v22"/>
+    <path stroke="#fff" stroke-width="3" d="M71 51h5"/><path stroke="#209073" stroke-width="3" d="M0 51h39"/>
+    <path d="M77 51l32-7v13Z" fill="#ffe799" opacity=".23"/>
+    <g fill="#dfefe6" stroke="#071f26" stroke-width="3"><circle cx="13" cy="57" r="4"/><circle cx="63" cy="57" r="4"/></g>
+  </g>
+</svg>
+</template>
 <nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
 <button id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>Use current location</button>
 <form hidden>
@@ -30,6 +56,7 @@
 <div id="map" aria-label="Bus locations"></div>
 <div id="mapError" hidden>Map unavailable. You can still use the bus list.</div>
 <section aria-live="polite"><h1></h1><p id="status"></p></section>
+<div id="jump" hidden aria-label="Bus groups"></div>
 <div id="cards"></div>
 <button id="more" hidden>Show more buses</button>
 <footer>UP government electric buses only · GPS from MARGDARSHI<br><span hidden>Arrival estimates use up to 45 min of GPS history or current speed. Routes and stops are approximate. No official timetable. Botanical Garden ↔ Pari Chowk via Expressway is ₹30. Other fare estimates use ₹2/km rounded to ₹20, ₹30 or ₹50. Confirm on board.</span></footer>

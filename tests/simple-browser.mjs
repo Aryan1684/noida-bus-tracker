@@ -10,6 +10,7 @@ try {
             permissions:["geolocation"],geolocation:{latitude:28.56,longitude:77.34}});
         page.setDefaultTimeout(4500);
         const errors = [], calls = [];
+        if (width===320) await page.emulateMedia({reducedMotion:"reduce"});
         page.on("pageerror",err=>errors.push(err.message));
         await page.route("**/*",route=>{
             const u = new URL(route.request().url());
@@ -64,7 +65,11 @@ try {
         const requests = calls.length;
         await choices.nth(1).tap();
         await page.waitForSelector(".card");
-        assert.match(await page.innerText("#summary"),/Next bus/);
+        assert.match(await page.innerText("#summary"),/Arrived at Botanical Garden/);
+        assert.equal(await page.innerText(".card.arrived b"),"Arrived");
+        if (process.env.LEAFLET_DIR) assert.equal(await page.locator(".bus-pin.arrived").count(),1);
+        assert.equal(await page.locator(".coach").evaluate(el=>getComputedStyle(el).animationName),
+            width===320?"none":"pull-in");
         assert.equal(calls.length,requests);
         await page.tap("#swap");
         await page.getByText("No approaching buses confirmed").waitFor();
