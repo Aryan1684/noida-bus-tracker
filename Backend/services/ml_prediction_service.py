@@ -210,6 +210,40 @@ def _insert_positions(connection, rows):
         )
 
 
+def _insert_validation_batch(cursor, rows):
+    # Each audit call uses a single recorded_at. Preserve exact trace strings,
+    # including unusual identifiers and rejected fixes without a stages list.
+    columns = tuple([float(v) if i in (6, 7) and v is not None else
+                     None if v is None else str(v) for v in column]
+                    for i, column in enumerate(zip(*rows)))
+    if len(rows) < 8 or os.getenv("COMPACT_GPS_AUDIT", "1") == "0":
+        cursor.execute("""
+            INSERT INTO gps_validation_log
+            (recorded_at, bus_id, upstream_id, status, reason,
+             event_timestamp, latitude, longitude, details)
+            SELECT * FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[],
+                %s::text[], %s::text[], %s::double precision[], %s::double precision[], %s::text[])
+            """, columns)
+        return
+
+    # Postgres arrays are one-based. Send each common stage suffix once.
+    suffixes, prefixes, indices = {}, [], []
+    for details in columns[8]:
+        prefix, marker, stages = details.partition(", 'stages': ")
+        prefixes.append(prefix)
+        indices.append(suffixes.setdefault(marker + stages, len(suffixes) + 1))
+    cursor.execute("""
+        INSERT INTO gps_validation_log
+        (recorded_at, bus_id, upstream_id, status, reason,
+         event_timestamp, latitude, longitude, details)
+        SELECT %s::text, b, u, s, r, t, lat, lon, detail_prefix || (%s::text[])[suffix_idx]
+        FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[], %s::text[],
+                    %s::double precision[], %s::double precision[], %s::text[], %s::integer[])
+             WITH ORDINALITY AS batch(b,u,s,r,t,lat,lon,detail_prefix,suffix_idx,seq)
+        ORDER BY seq
+        """, (columns[0][0], list(suffixes), *columns[1:8], prefixes, indices))
+
+
 @retry_contention
 def record_validation_audit(validation):
     recorded_at = datetime.now(timezone.utc).isoformat()
@@ -249,18 +283,7 @@ def record_validation_audit(validation):
                 excess = current_count + len(rows) - MAX_VALIDATION_LOG_ROWS
                 if excess > 0:
                     cursor.execute("DELETE FROM gps_validation_log WHERE id IN (SELECT id FROM gps_validation_log ORDER BY id LIMIT %s)", (excess,))
-                cursor.execute(
-                    """
-                    INSERT INTO gps_validation_log
-                    (recorded_at, bus_id, upstream_id, status, reason,
-                     event_timestamp, latitude, longitude, details)
-                    SELECT * FROM unnest(%s::text[], %s::text[], %s::text[], %s::text[],
-                        %s::text[], %s::text[], %s::double precision[], %s::double precision[], %s::text[])
-                    """,
-                    tuple([float(v) if i in (6, 7) and v is not None else
-                           None if v is None else str(v) for v in column]
-                          for i, column in enumerate(zip(*rows))),
-                )
+                _insert_validation_batch(cursor, rows)
         else:
             current_count = int(
                 connection.execute("SELECT COUNT(*) FROM gps_validation_log").fetchone()[0] or 0

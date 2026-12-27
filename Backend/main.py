@@ -1,4 +1,5 @@
 import base64
+from functools import wraps
 import json
 import math
 import os
@@ -37,11 +38,14 @@ from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services import fleet_redis
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
-from services.collector_guard import start_collector_guard
+from services.collector_guard import CollectorElection, start_collector_guard
 
 BACKEND_CONFIG = read_config()
 BACKEND_ROLE = BACKEND_CONFIG[0]
+election = (CollectorElection() if BACKEND_ROLE == "processing"
+            and os.getenv("ENABLE_COLLECTOR_ELECTION") == "1" else None)
 if BACKEND_ROLE != "monolith" and not (DATABASE_CONFIG["ml"] and ANALYTICS_DATABASE_URL):
     raise ValueError("Split backend requires shared PostgreSQL ML and analytics databases")
 
@@ -258,7 +262,8 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     return {"success": True}
 
 app = FastAPI(title="Noida Electric Bus Tracker")
-app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG, election=election,
+                   cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
 app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
 app.add_middleware(shared_state.SubmissionLimit)
@@ -353,11 +358,16 @@ def _night_optimization_active():
 @app.on_event("startup")
 def startup_live_gps_collector():
     runtime_metrics.start_tracing()
-    if BACKEND_ROLE == "processing" or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
+    if (BACKEND_ROLE == "processing" and not election) or (BACKEND_ROLE == "monolith" and os.getenv("ENABLE_COLLECTOR_GUARD", "").lower() in {"1", "true", "yes"}):
         start_collector_guard(DATABASE_CONFIG["ml"])
     start_maintenance_status_refresh()
     if BACKEND_ROLE != "api":
-        start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+        def activate():
+            start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+        if election:
+            election.start(DATABASE_CONFIG["ml"], activate)
+        else:
+            activate()
     start_database_health()
     if BACKEND_ROLE != "processing":
         from services.route_observations import warm_admin_report
@@ -367,6 +377,8 @@ def startup_live_gps_collector():
 
 @app.on_event("shutdown")
 def shutdown_live_gps_collector():
+    if election:
+        election.stop()
     if BACKEND_ROLE != "api":
         stop_collector()
     stop_database_health()
@@ -918,7 +930,12 @@ def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None
 
 @app.get("/api/livez")
 async def api_livez():
-    return {"status": "ok"}
+    # Expose only the effective public capacity, never credentials or internal URLs.
+    return JSONResponse({"status": "ok"}, headers={
+        "Cache-Control": "no-store",
+        "X-Tracker-Fleet-Limit": str(traffic_gate.limits["fleet"]) if traffic_gate.enabled else "disabled",
+        "X-Tracker-Role": BACKEND_ROLE,
+    })
 
 
 def _health_details():
@@ -973,6 +990,7 @@ def admin_backend_status(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return JSONResponse({"role": BACKEND_ROLE, "rss_bytes": process_rss_bytes(),
+                         "fleet_cache_stats": dict(fleet_redis.stats),
                          "local_collector_running": collector_running(),
                          "offload_admin_reports": BACKEND_ROLE == "api" and offload_reports()},
                         headers={"Cache-Control": "no-store"})
@@ -1337,6 +1355,9 @@ def admin_train_forecast_model(x_admin_token: str | None = Header(default=None))
         raise HTTPException(status_code=401, detail="Invalid admin token")
     if _night_optimization_active():
         raise HTTPException(status_code=409, detail="ML training is paused during night optimization. Wake the tracker to train manually.")
+    from services.prediction_collector import external_training
+    if external_training():
+        raise HTTPException(status_code=409, detail="Training runs on the dedicated forecast worker.")
     return train_forecast_model(force=True)
 
 
@@ -1495,7 +1516,21 @@ def _assemble_processed_buses():
     )
 
 
-@app.get("/api/buses")
+def _fleet_endpoint(build):
+    """Encode JSON-native GPS histories once, in the sync endpoint thread."""
+    @wraps(build)
+    def endpoint(*args, **kwargs):
+        payload = build(*args, **kwargs)
+        if not isinstance(payload, dict):
+            return payload
+        try:
+            return JSONResponse(payload)
+        except TypeError:
+            # Preserve FastAPI's normal conversion of datetime and other rich values.
+            return payload
+    return endpoint
+
+
 def get_buses():
     # The existing packaged Fleet Map understands this envelope. Keep this
     # inside the endpoint so CORS applies to the cross-origin WebView fetch.
@@ -1849,7 +1884,6 @@ def get_location_label(
     return {**result, "cached": False}
 
 
-@app.get("/api/buses/nearby")
 def get_nearby_buses(
     lat: float = Query(...),
     lon: float = Query(...),
@@ -1893,6 +1927,10 @@ def get_nearby_buses(
         "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in nearby_buses),
         "buses": nearby_buses
     }
+
+
+app.get("/api/buses")(_fleet_endpoint(get_buses))
+app.get("/api/buses/nearby")(_fleet_endpoint(get_nearby_buses))
 
 
 @app.get("/api/routes")
@@ -2051,3 +2089,9 @@ def route_history_page():
                                     f"style-src 'nonce-{nonce}'; connect-src 'self'; "
                                     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
     })
+
+
+# Vercel imports main:app. Export a separate ASGI app there so none of the
+# primary startup hooks, database jobs, admin routes or ML collectors run.
+if os.getenv("VERCEL") == "1":
+    from services.gps_backup import app as app

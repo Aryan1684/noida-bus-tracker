@@ -102,8 +102,23 @@ class RoleTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/admin/analytics", headers={"x-admin-token": "admin"}).json(), {"remote": True})
                 forward.assert_called_once()
 
+    def test_fleet_connection_reuse_is_exclusive_and_cookie_free(self):
+        from queue import LifoQueue
+        from services.backend_role import _transport
+        import requests
+        with patch("services.backend_role._fleet_sessions", LifoQueue(2)):
+            with _transport("GET", "/api/buses") as first:
+                first.__self__.cookies.set("test", "one")
+                with _transport("GET", "/api/buses") as concurrent:
+                    self.assertIsNot(first.__self__, concurrent.__self__)
+            with _transport("GET", "/api/buses/nearby") as second:
+                self.assertIs(first.__self__, second.__self__)
+                self.assertFalse(second.__self__.cookies)
+            with _transport("GET", "/api/admin/health") as admin:
+                self.assertIs(admin, requests.request)
+
     def test_public_proxy_body_limit(self):
-        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.request") as request:
+        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.Session.request") as request:
             upstream = request.return_value.__enter__.return_value
             upstream.status_code = 200
             upstream.iter_content.return_value = [b"123", b"4"]
@@ -132,7 +147,7 @@ class RoleTests(unittest.TestCase):
 
     def test_worker_failure_returns_503(self):
         import requests
-        with patch("services.backend_role.requests.request", side_effect=requests.Timeout):
+        with patch("services.backend_role.requests.Session.request", side_effect=requests.Timeout):
             self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
 
 
@@ -153,3 +168,47 @@ class FleetBreakerTests(unittest.TestCase):
             call.return_value = JSONResponse({"status":"ok"})
             self.assertEqual(client.get("/api/health").status_code, 200)
             self.assertEqual(call.call_count, 8)
+
+
+class FleetBurstTests(unittest.IsolatedAsyncioTestCase):
+    async def test_concurrent_browser_reads_and_worker_recovery(self):
+        import asyncio
+        import httpx
+        from services.backend_role import _unavailable
+        api = BackendRoleMiddleware(FastAPI(), ("api", ORIGIN, TOKEN))
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def forward(fn, method, path, query, headers, origin, token):
+            if path == "/api/buses" and not query and not headers.get("x-app-version"):
+                entered.set()
+                await release.wait()
+                return _unavailable()
+            return JSONResponse({"private": True})
+
+        with patch("services.backend_role.run_in_threadpool", side_effect=forward) as calls:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=api),
+                                         base_url="https://test") as client:
+                reads = [asyncio.create_task(client.get(f"/api/buses?_refresh={i}"))
+                         for i in range(16)]
+                await asyncio.wait_for(entered.wait(), 2)
+                self.assertEqual(calls.await_count, 1)
+                reads[0].cancel()
+                try:
+                    for url, headers in [("/api/buses/nearby?lat=1", {}),
+                                         ("/api/buses?filter=x", {}),
+                                         ("/api/buses", {"x-app-version": "2.1.17"})]:
+                        result = await asyncio.wait_for(client.get(url, headers=headers), 2)
+                        self.assertTrue(result.json()["private"])
+                finally:
+                    release.set()
+                results = await asyncio.gather(*reads, return_exceptions=True)
+                self.assertTrue(all(r.status_code == 503 for r in results[1:]))
+                self.assertEqual(api.failures, 1)
+                calls.side_effect = None
+                calls.return_value = JSONResponse({"count": 15})
+                fresh = await asyncio.gather(*(client.get("/api/buses") for _ in range(16)))
+                self.assertTrue(all(r.json()["count"] == 15 for r in fresh))
+                self.assertEqual(calls.await_count, 5)
+                self.assertEqual(api.failures, 0)
+                await client.get("/api/buses")
+                self.assertEqual(calls.await_count, 6)

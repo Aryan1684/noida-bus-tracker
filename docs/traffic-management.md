@@ -8,7 +8,7 @@ The GPS collector remains the only upstream fetcher. The public fleet and nearby
 |---|---:|
 | TRAFFIC_GUARD_ENABLED | 1 |
 | TRAFFIC_FLEET_CACHE_SECONDS | 2 (0 disables, max 5) |
-| TRAFFIC_FLEET_INFLIGHT | 16 |
+| TRAFFIC_FLEET_INFLIGHT | 50 |
 | TRAFFIC_ANALYTICS_INFLIGHT | 8 |
 | TRAFFIC_GEOCODING_INFLIGHT | 4 |
 | TRAFFIC_GEOCODING_PER_SECOND | 4 |

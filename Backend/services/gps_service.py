@@ -303,7 +303,7 @@ def capture_live_snapshot():
     return data, buses, round((time.perf_counter() - started) * 1000, 1)
 
 
-def get_direct_live_buses(data=None, include_persisted_history=False):
+def get_direct_live_buses(data=None, include_persisted_history=False, *, gps_only=False):
     global _direct_snapshot, _direct_snapshot_at, _direct_feed_state, _direct_feed_checked_at
 
     if data is None:
@@ -407,6 +407,9 @@ def get_direct_live_buses(data=None, include_persisted_history=False):
                 latest[bus_id] = bus
 
     buses = list(latest.values())
+    if gps_only:
+        # The on-demand backup never publishes to the main collector or runs ML.
+        return buses
     _record_direct_history(genuine_packets)
     histories = get_direct_bus_histories(latest, limit=2)
     for bus in buses:
