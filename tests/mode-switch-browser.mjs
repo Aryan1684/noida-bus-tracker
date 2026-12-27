@@ -9,13 +9,13 @@ try {
         const visits = [];
         page.setDefaultTimeout(10000);
         await page.addInitScript(()=>{
-            localStorage.setItem("noidaTrackerWarningAcknowledged","true");
+            document.addEventListener("animationend",event=>{
+                if (event.animationName==="snap-roof" && event.target.closest(".assemble"))
+                    sessionStorage.setItem("assembled",document.documentElement.dataset.reveal);
+            },true);
             document.addEventListener("animationstart",event=>{
-                if (event.animationName==="swap-under-ink") window.singleTimeline = true;
-                if (event.animationName==="ink-in") sessionStorage.setItem("wipeStart",document.documentElement.dataset.reveal);
-                if (event.animationName==="ink-out") window.wipeEnd = document.documentElement.dataset.reveal;
-                if (event.animationName==="snap-roof") window.logoAssembled = true;
-                if (event.animationName==="roll-out") window.logoSeparated = true;
+                if (event.animationName==="mode-uncover") window.wipeEnd = document.documentElement.dataset.reveal;
+                if (event.animationName==="roll-in" && event.target.closest(".unwind")) window.logoSeparated = true;
             });
         });
         await page.route("**/*",route=>{
@@ -31,6 +31,7 @@ try {
             return route.abort();
         });
         await page.goto("http://127.0.0.1:8776/");
+        await page.locator(".install-web").click();
         for (const [selector,target,animation] of [[".simple-link","/simple.html","simple"],[".normal-link","/","normal"]]) {
             const button=page.locator(selector);
             await button.scrollIntoViewIfNeeded();
@@ -39,13 +40,12 @@ try {
             await button.tap();
             await page.waitForURL("http://127.0.0.1:8776"+target);
             if (motion==="no-preference") {
-                await page.waitForFunction(name=>window.wipeEnd===name && window.logoAssembled && window.logoSeparated,animation);
-                assert.equal(await page.evaluate(()=>window.singleTimeline),true);
-                assert.equal(await page.evaluate(()=>sessionStorage.getItem("wipeStart")),animation);
+                await page.waitForFunction(name=>window.wipeEnd===name && window.logoSeparated,animation);
+                assert.equal(await page.evaluate(()=>sessionStorage.getItem("assembled")),animation);
             }
             else assert.equal(await page.evaluate(()=>document.documentElement.dataset.reveal),undefined);
             await page.waitForFunction(()=>!document.documentElement.dataset.reveal);
-            assert.equal(await page.locator(".mode-wipe").count(),0);
+            assert.equal(await page.locator(".mode-wipe, #androidDownload[open]").count(),0);
         }
         assert.equal(visits.filter(v=>v==="/simple.html").length,1);
         console.log(width,motion,"round trip passed");

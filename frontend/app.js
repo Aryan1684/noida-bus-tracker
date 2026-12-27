@@ -188,7 +188,9 @@ function initializeAndroidDownload() {
         if (document.activeElement === document.body) button.focus({preventScroll:true});
     });
     const inApp = /;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(navigator.userAgent);
-    if (!skip.checked && !inApp && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
+    const fromSimple = document.referrer && new URL(document.referrer).origin === location.origin &&
+        /^\/simple(?:\.html)?\/?$/.test(new URL(document.referrer).pathname);
+    if (!skip.checked && !inApp && !fromSimple && document.documentElement.dataset.reveal !== "normal" && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
 }
 
 document.addEventListener(
