@@ -46,7 +46,11 @@ function routeName(line) {
 function routeChoices(options) {
     choices.replaceChildren();
     choices.hidden = !options.length;
-    const items = options.length>1 ? [null,...options] : options;
+    const preferred = options.find(line=>line.preferred);
+    if (preferred) routes = [preferred];
+    const items = options.length<=1 ? options : preferred
+        ? [preferred,null,...options.filter(line=>line!==preferred)]
+        : [null,...options];
     for (const line of items) {
         const button = document.createElement("button");
         button.type = "button";
@@ -54,7 +58,7 @@ function routeChoices(options) {
         if (line) {
             button.style.setProperty("--route",line.color);
             const shortest = options.length>1 && line.rideKm.toFixed(1)===options[0].rideKm.toFixed(1);
-            button.append(text("span",(shortest?"Shortest · ":"")+line.via),
+            button.append(text("span",(line.preferred?"Preferred · ":shortest?"Shortest · ":"")+line.via),
                 text("small",(line.id===line.via?"":line.id+" · ")+line.rideKm.toFixed(1)+" km · ₹"+line.fare));
         } else {
             button.append(text("span","All routes"),text("small",options.length+" options"));

@@ -74,7 +74,10 @@ export function direct(lines, from, to) {
         const ridePath = [at(line.path,boarding),...line.path.slice(boarding.index+1,alighting.index+1),
             at(line.path,alighting)];
         const via = viaName(line,line.stops.slice(start+1,end));
-        return [{...line, from, to, origin, destination, boarding, rideKm, ridePath, via, fare:fareFor(rideKm)}];
+        const preferred = line.id==="Expressway" &&
+            [from,to].includes("Botanical Garden") && [from,to].includes("Pari Chowk Gol Chakkar");
+        const fare = preferred ? 30 : fareFor(rideKm);
+        return [{...line, from, to, origin, destination, boarding, rideKm, ridePath, via, preferred, fare}];
     }).sort((a,b)=>a.rideKm-b.rideKm);
 }
 

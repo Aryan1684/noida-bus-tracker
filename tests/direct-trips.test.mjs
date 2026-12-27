@@ -93,3 +93,13 @@ test("ranks the mapped ride in either direction and clips paths at both stops",(
     const [part] = direct([{path:[[77,28],[77.5,28]],stops:[{name:"A",point:[77.1,28]},{name:"B",point:[77.2,28]}]}],"A","B");
     assert.deepEqual(part.ridePath,[[77.1,28],[77.2,28]]);
 });
+
+test("the ₹30 Expressway preference applies only to the full Botanical–Pari trip",()=>{
+    for (const [a,b] of [["Botanical Garden","Pari Chowk Gol Chakkar"],["Pari Chowk Gol Chakkar","Botanical Garden"]]) {
+        const rides = direct(all,a,b);
+        assert.deepEqual(rides.filter(r=>r.preferred).map(r=>[r.id,r.fare]),[["Expressway",30]]);
+        assert.ok(rides.filter(r=>!r.preferred).every(r=>r.fare===fareFor(r.rideKm)));
+    }
+    const partial = direct(all,"Advant Sector 142","Pari Chowk Gol Chakkar").find(r=>r.id==="Expressway");
+    assert.ok(!partial.preferred && partial.fare===fareFor(partial.rideKm));
+});
