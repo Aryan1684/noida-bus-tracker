@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=14">
+<link rel="stylesheet" href="admin.css?v=15">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -297,6 +297,7 @@
   <section class="panel" id="activitySection" aria-labelledby="pageVisitsHeading">
     <div class="panel-head"><div><span class="eyebrow">EVENTS</span><h2 id="pageVisitsHeading">Page visits</h2></div></div>
     <div class="cards daily-users-cards">
+      <div><span>Simple Mode · unique visitors</span><b id="simpleVisitors">—</b><small id="simpleViews">Loading views…</small></div>
       <div><span>Support page · unique visitors</span><b id="supportVisitors">—</b><small id="supportViews">Loading views…</small></div>
       <div><span>All public pages · views</span><b id="publicViews">—</b><small id="pagePeriod"></small></div>
     </div>
@@ -376,7 +377,7 @@
     <script src="map-provider.js?v=5"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=46"></script>
+<script src="admin.js?v=47"></script>
 <script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>

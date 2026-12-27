@@ -1,0 +1,42 @@
+#busMap .finder-search-heading .simple-link, header a.normal-link {
+    margin-left:auto; display:inline-flex; align-items:center; justify-content:center;
+    min-height:44px; padding:0 13px; gap:7px; border-radius:13px;
+    font:700 13px/1.1 system-ui,sans-serif; letter-spacing:0;
+    color:white; background:#00675b; text-decoration:none;
+    box-shadow:0 2px 4px #05473a1a; white-space:nowrap;
+}
+header a.normal-link { background:#dfede8; color:#005247 }
+.simple-link svg,.normal-link svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+@media(max-width:370px) {
+    #busMap .finder-search-heading .simple-link, header a.normal-link { padding:0 8px; font-size:12px; gap:4px }
+    header a.normal-link svg { display:none }
+}
+@media(prefers-reduced-motion:no-preference) {
+    @view-transition { navigation:auto }
+    .simple-link,.normal-link { transition:transform .15s ease }
+    .simple-link:active,.normal-link:active { transform:scale(.95) }
+    html[data-reveal]::view-transition-group(root) { animation:none }
+    html[data-reveal]::view-transition-new(root) {
+        z-index:1; mix-blend-mode:normal; animation:uncover .44s ease-out both;
+    }
+    html[data-reveal]::view-transition-old(root) {
+        z-index:2; mix-blend-mode:normal; transform-origin:50% 0;
+        animation:lift-sheet .44s cubic-bezier(.66,0,.18,1) both;
+        box-shadow:0 10px 38px #092d2d38;
+    }
+    html[data-reveal="normal"]::view-transition-old(root) {
+        animation-name:lower-sheet; transform-origin:50% 100%;
+    }
+    @keyframes lift-sheet {
+        35% { border-radius:0 0 28px 28px }
+        to { transform:translateY(-105%) scale(.97); border-radius:0 0 28px 28px }
+    }
+    @keyframes lower-sheet {
+        35% { border-radius:28px 28px 0 0 }
+        to { transform:translateY(105%) scale(.97); border-radius:28px 28px 0 0 }
+    }
+    @keyframes uncover { from { transform:scale(.974); opacity:.72 } to { transform:none; opacity:1 } }
+}
+@media(prefers-reduced-motion:reduce) {
+    @view-transition { navigation:none }
+}

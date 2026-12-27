@@ -316,3 +316,9 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
 #seasonalThemePanel button[role=switch][aria-checked=true]{background:#06695e;color:white;border-color:#06695e}
 #seasonalThemePanel #seasonRemove{color:#a22130;border-color:#dfb5bb}
 #seasonalThemePanel button:disabled{opacity:.55;cursor:default}
+#activitySection .daily-users-cards { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.model-table tbody th { overflow-wrap:anywhere }
+@media(max-width:600px) {
+  #activitySection .daily-users-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  #activitySection .daily-users-cards>div:last-child { grid-column:1/-1 }
+}
