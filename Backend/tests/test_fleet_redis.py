@@ -106,6 +106,28 @@ class FleetRedisTests(unittest.TestCase):
         self.assertEqual(hit.json(), data)
         self.assertEqual(self.forward.call_count, 2)
 
+    def test_no_redis_account_required(self):
+        os.environ.pop("FLEET_REDIS_CACHE")
+        os.environ.pop("TRACKER_REDIS_URL")
+        client = self.replica()
+        with patch("services.shared_state.command") as command:
+            first = client.get("/api/buses")
+            self.assertEqual(first.headers["x-tracker-fleet-cache"], "local")
+            second = client.get("/api/buses?_refresh=1")
+            self.assertEqual(second.headers["x-tracker-fleet-cache"], "hit")
+            self.assertEqual(second.content, first.content)
+            command.assert_not_called()
+            self.assertEqual(self.forward.call_count, 1)
+            self.replica().get("/api/buses")
+            self.assertEqual(self.forward.call_count, 2)
+
+    def test_redis_timeout_retains_local_copy(self):
+        with patch.object(shared_state, "redis_client", side_effect=TimeoutError):
+            client = self.replica()
+            self.assertEqual(client.get("/api/buses").headers["x-tracker-fleet-cache"], "local")
+            self.assertEqual(client.get("/api/buses").headers["x-tracker-fleet-cache"], "hit")
+            self.assertEqual(self.forward.call_count, 1)
+
     def test_opt_out(self):
         os.environ["FLEET_REDIS_CACHE"] = "0"
         client = self.replica()
