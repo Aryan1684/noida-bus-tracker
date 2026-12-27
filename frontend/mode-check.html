@@ -1,0 +1,51 @@
+<!doctype html><title>Mobile motion check</title>
+<style>
+body{margin:0;display:flex;font:15px system-ui}iframe{flex-shrink:0;border:0}
+main{padding:10px}.strip{display:flex;gap:3px}
+.thumbnail{width:93px;height:182px;background:#fffbed;overflow:hidden;position:relative}
+canvas{display:block}svg{position:absolute}
+</style>
+<iframe width="390" height="765" src="/"></iframe><main>
+<button onclick="run()">Switch tracker</button>
+</main><script>
+const screenFrame=document.querySelector("iframe"),main=document.querySelector("main")
+function run(){
+ const doc=screenFrame.contentDocument
+ doc.querySelector("dialog[open] .install-web")?.click()
+ doc.querySelector(".simple-link,.normal-link").click()
+}
+let old,begin,prev,strip,label,parts,gaps,count
+function sample(now){
+ requestAnimationFrame(sample)
+ const doc=screenFrame.contentDocument
+ const sheet=doc?.querySelector(".mode-wipe.assemble,.mode-wipe.unwind")
+ if(!sheet)return
+ if(old!==sheet){
+  old=sheet
+  begin=prev=now
+  label=document.createElement("p")
+  strip=document.createElement("div");strip.className="strip"
+  main.append(label,strip)
+  parts=Array.from(sheet.querySelectorAll("span"))
+  gaps=[];count=0
+ }
+ if(now>prev)gaps.push(now-prev)
+ prev=now
+ const phase=sheet.classList.contains("assemble")?"Assemble":"Disassemble"
+ label.textContent=phase+" / "+Math.round(now-begin)+" ms / "+gaps.length+" intervals / max "+Math.round(Math.max(...gaps))+" ms"
+ if(now-begin<count*80+35 || count>=8)return
+ count++
+ const box=document.createElement("div");box.className="thumbnail";strip.append(box)
+ const canvas=document.createElement("canvas");canvas.width=93;canvas.height=182;box.append(canvas)
+ const ctx=canvas.getContext("2d")
+ if(sheet.classList.contains("covered")){ctx.fillStyle="#192342";ctx.fillRect(0,0,93,182)}
+ else ctx.drawImage(sheet.querySelector("canvas"),0,0,93,182)
+ for(const part of parts){
+  const r=part.getBoundingClientRect(),svg=part.firstElementChild.cloneNode(true)
+  const k=93/390
+  svg.style.cssText="width:"+r.width*k+"px;height:"+r.height*k+"px;left:"+r.x*k+"px;top:"+r.y*k+"px;opacity:"+getComputedStyle(part).opacity
+  box.append(svg)
+ }
+}
+requestAnimationFrame(sample)
+</script>

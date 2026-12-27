@@ -14,7 +14,8 @@ try {
                     sessionStorage.setItem("assembled",document.documentElement.dataset.reveal);
             },true);
             document.addEventListener("animationstart",event=>{
-                if (event.animationName==="mode-uncover") window.wipeEnd = document.documentElement.dataset.reveal;
+                if (event.animationName==="lift-roof" && event.target.closest(".unwind"))
+                    window.wipeEnd = document.documentElement.dataset.reveal;
                 if (event.animationName==="roll-in" && event.target.closest(".unwind")) window.logoSeparated = true;
             });
         });

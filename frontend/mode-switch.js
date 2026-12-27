@@ -25,6 +25,7 @@
         cover.setAttribute("aria-hidden","true");
         // Animate small HTML layers. Each bus part is a static vector.
         cover.innerHTML = `
+            <canvas class="mode-stroke"></canvas>
             <div class="mode-intro">
                 <div class="mode-symbol">
                     <span class="mode-body"><svg viewBox="0 0 128 128"><path fill="#72F2BD" d="M18 83L32 44Q34 37 42 37H95Q104 37 106 46L112 72Q114 82 107 88L101 92H21Q15 92 18 83Z"/><path fill="#192342" d="M32 71L40 48H50L61 63L67 48H77L68 74H57L46 59L41 74H31Z"/><path fill="#192342" d="M84 48H95L100 67H78Z"/><path fill="#FFFBED" d="M98 74H106L104 80H96Z"/></svg></span>
@@ -36,6 +37,55 @@
             </div>`;
         root.append(cover);
         return cover;
+    }
+
+    // One continuous loop. The brush enters at the top left and leaves at the bottom right.
+    // Distances are along the curve in a 100 x 100 coordinate space (total length ~670).
+    const drawIn = [[0,0,5],[.28,119,9],[.46,257,20],[.65,444,39],[.8,520,44],[1,603,52]];
+    const drawOut = [[0,0,52],[.24,91,44],[.5,314,32],[.7,505,15],[.88,625,9],[1,670,2]];
+    function sweep(sheet, opening) {
+        const canvas = sheet.querySelector("canvas");
+        // Bound the raster work on high-DPI phones. No layout reads during the sweep.
+        const w = sheet.clientWidth, h = sheet.clientHeight;
+        const scale = Math.min(1, 1024 / Math.max(w,h));
+        canvas.width = Math.ceil(w * scale);
+        canvas.height = Math.ceil(h * scale);
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+            if (opening) clear();
+            else sheet.style.background = "#192342";
+            return;
+        }
+        const curve = new Path2D("M-12 23 C17 -10 90 -15 102 24 C117 73 74 114 30 102 C-22 87 -1 16 48 16 C101 16 85 87 40 82 C4 78 24 35 58 45 C88 54 101 81 107 115");
+        ctx.setTransform(canvas.width/100,0,0,canvas.height/100,0,0);
+        ctx.strokeStyle = "#192342";
+        ctx.lineCap = ctx.lineJoin = "round";
+        ctx.setLineDash([670,670]);
+        const stops = opening ? drawOut : drawIn;
+        const duration = opening ? 475 : 505;
+        let start;
+        function paint(now) {
+            if (sheet !== cover) return;
+            start ??= now;
+            const progress = Math.max(0, (now - start - (opening ? 155 : 0)) / duration);
+            if (progress >= 1) {
+                if (opening) clear();
+                else sheet.classList.add("covered");
+                return;
+            }
+            const i = stops.findIndex(stop => stop[0] > progress);
+            const [t,d,width] = stops[i-1];
+            const [end,next,thickness] = stops[i];
+            const fraction = (progress-t)/(end-t);
+            const distance = d + fraction*(next-d);
+            ctx.clearRect(0,0,100,100);
+            ctx.lineWidth = width + fraction*(thickness-width);
+            ctx.lineDashOffset = opening ? -distance : 670-distance;
+            ctx.stroke(curve);
+            frame = requestAnimationFrame(paint);
+        }
+        // Draw the first frame synchronously to bridge the solid hold and the reveal.
+        paint(performance.now());
     }
 
     let transfer;
@@ -52,10 +102,8 @@
             if (sheet !== cover || !sheet.classList.contains("hold")) return;
             clearTimeout(timeout);
             sheet.classList.replace("hold","unwind");
-            sheet.addEventListener("animationend", e => {
-                if (e.target === sheet && sheet === cover) clear();
-            });
-            timeout = setTimeout(clear, 550);
+            timeout = setTimeout(clear, 850);
+            sweep(sheet, true);
         }
         function settle(time) {
             if (sheet !== cover || !sheet.classList.contains("hold")) return;
@@ -91,6 +139,7 @@
             if (leaving || cover !== sheet) return;
             leaving = true;
             clearTimeout(timeout);
+            cancelAnimationFrame(frame);
             sheet.className = "mode-wipe hold";
             timeout = setTimeout(() => {
                 clear();
@@ -107,9 +156,10 @@
                 if (cover !== sheet || leaving) return;
                 sheet.classList.replace("prepare","assemble");
                 clearTimeout(timeout);
-                timeout = setTimeout(navigate, 420);
+                timeout = setTimeout(navigate, 900);
+                sweep(sheet, false);
             });
         });
-        timeout = setTimeout(navigate, 600);
+        timeout = setTimeout(navigate, 1000);
     });
 })();
