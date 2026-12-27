@@ -52,6 +52,10 @@ The in-process ASGI test exercises public request admission and coalescing with 
 40 ms simulated worker and Redis disabled. It excludes sockets, actual GPS, DB,
 compression, rendering and TLS. The burst p95 includes scheduling delay and only
 successful requests. Spread p95 starts at each request. Do not infer live capacity.
-The default gate permits 16 simultaneous fleet reads per process, including waiters.
+The default gate permits 50 simultaneous fleet reads per process, including waiters.
+In split API mode, up to six fleet requests go upstream at once. Additional
+reads wait asynchronously for up to two seconds for a slot, then receive 429.
+Health has two separate slots. Set TRAFFIC_FLEET_INFLIGHT=16 to roll back
+admission after restarting. Explicit environment overrides still take precedence.
 Keep polling staggered and honor 429 Retry-After. Do not increase limits without
 measuring peak memory and stale-feed behavior with representative payloads.

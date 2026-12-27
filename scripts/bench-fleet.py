@@ -49,6 +49,6 @@ async def burst(size, seconds=0):
 
 
 if __name__ == "__main__":
-    for size in (100, 500, 1000):
+    for size in (50, 100, 500, 1000):
         asyncio.run(burst(size))
     asyncio.run(burst(1000, 60))
