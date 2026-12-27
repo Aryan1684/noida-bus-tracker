@@ -93,3 +93,13 @@ test("download options replace the welcome notice",()=>{
     assert.match(dialog,/<button disabled[^>]*><span>Google Play Store/);
     assert.match(dialog,/Continue to web tracker/);
 });
+
+test("Drizzle, light rain, rain and heavy rain increase in intensity",()=>{
+    const values=[0,51,61,63,65].map(weather_code=>{
+        const data=describe({current:{...input,weather_code,wind_speed_10m:15}},now);
+        assert.equal(data.wind,15);
+        return data.intensity;
+    });
+    assert.equal(values[0],0);
+    assert.ok(values.slice(1).every((value,i)=>value>values[i]));
+});

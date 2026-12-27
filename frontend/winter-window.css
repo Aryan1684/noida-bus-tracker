@@ -24,8 +24,6 @@
 [data-sky=day] .weather-bus::after{display:none}
 .air{inset:0}
 [data-sky=fog] .air,[data-sky=cold] .air{background:radial-gradient(ellipse at 65% 60%,#e0f4ffba,transparent 70%);animation:haze 6s ease-in-out infinite alternate}
-[data-sky=rain] .air{background:repeating-linear-gradient(103deg,transparent 0 19px,#d5f1ff33 20px 21px);background-size:65px 48px;animation:shower .55s linear infinite}
-@keyframes shower{to{background-position:-11px 48px}}
 @keyframes evening-ride {
   from {right:59%}
   43%,58% {right:19%}
@@ -170,19 +168,22 @@ body main .scene .scene-caption{z-index:8;pointer-events:none;color:white;text-s
 #noidaWeather[data-fog=dense] .air {opacity:.97;background-color:#bdcfd96b}
 @keyframes mist-drift {to{transform:translateX(5%)}}
 #noidaWeather[data-rain=true] .weather-scene::before {
-  content:"";position:absolute;bottom:0;left:0;right:0;height:20px;z-index:1;
-  background:repeating-linear-gradient(175deg,transparent 0 3px,#10203670 4px),
-    repeating-linear-gradient(90deg,#8fc2df44 0 22px,#ffce7988 43px 59px,#cadbff55 80px 144px);
-  filter:blur(1px);transform:skewX(-25deg);
+  content:"";position:absolute;bottom:0;left:0;right:0;height:18px;z-index:1;
+  background:linear-gradient(180deg,#b8e3ff35,#07193260),
+    repeating-linear-gradient(178deg,transparent 0 2px,#13253677 3px 4px,transparent 5px 8px);
 }
-#noidaWeather[data-rain=true] .air::after {
-  content:"";position:absolute;inset:-48px 0;
-  background:radial-gradient(ellipse 1.7px 4px at 12px 18px,#e6f9ffc9,transparent),
-    radial-gradient(ellipse 2px 6px at 32px 8px,#effaff90,transparent),
-    repeating-linear-gradient(103deg,transparent 0 19px,#d5f1ff33 20px 21px);
-  background-size:43px 48px,67px 96px,65px 48px;animation:wet-window 1.6s linear infinite;
+#noidaWeather[data-rain=true][data-night=true] .weather-scene::before {
+  background:repeating-linear-gradient(177deg,transparent 0 1px,#0b203da6 2px 3px,transparent 4px 7px),
+    radial-gradient(ellipse 19px 24px at 68px 0,#ffe7aaad,#ffc47040 52%,transparent),
+    linear-gradient(#90cafa50,#37608940);
+  background-size:auto,144px 100%,auto;
 }
-@keyframes wet-window {to{background-position:0 48px,0 96px,-11px 48px}}
+#noidaWeather .rain-glass {inset:0;width:100%;height:100%;z-index:2;pointer-events:none;
+  mask-image:linear-gradient(90deg,#0002,#0004 33%,#000 65%)}
+@media(max-width:760px){
+  #noidaWeather[data-rain=true] .weather-scene::before {height:10px}
+  #noidaWeather .rain-glass {mask-image:linear-gradient(125deg,#0003 12%,#0005 38%,#000 67%)}
+}
 #noidaWeather[data-frost=true] .weather-scene {
   box-shadow:inset 0 0 28px 6px #f5fcffab;
 }
