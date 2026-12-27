@@ -1,0 +1,6 @@
+name = "noida-fleet-standby"
+main = "worker.mjs"
+compatibility_date = "2025-04-01"
+workers_dev = true
+[observability]
+enabled = false

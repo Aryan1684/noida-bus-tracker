@@ -57,7 +57,7 @@ class TrafficGate:
     """
     def __init__(self, limits=None, geo_rate=None, clock=time.monotonic):
         self.limits = limits if limits is not None else {
-            "fleet": _setting("TRAFFIC_FLEET_INFLIGHT", 16, 1, 128),
+            "fleet": _setting("TRAFFIC_FLEET_INFLIGHT", 50, 1, 128),
             "analytics": _setting("TRAFFIC_ANALYTICS_INFLIGHT", 8, 1, 128),
             "geocoding": _setting("TRAFFIC_GEOCODING_INFLIGHT", 4, 1, 32),
             "version": _setting("TRAFFIC_VERSION_INFLIGHT", 4, 1, 32),

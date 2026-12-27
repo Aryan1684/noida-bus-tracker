@@ -636,13 +636,14 @@ async function refreshBuses() {
 }
 
 async function fetchWithTimeout(resource, options = {}, timeoutMs = 15000) {
+    const request = window.NoidaApiConfig?.fetchFleet || fetch;
     // Keep the deadline active while the caller reads the response body.
     if (typeof AbortSignal.timeout === "function") {
-        return fetch(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+        return request(resource, { ...options, signal: AbortSignal.timeout(timeoutMs) });
     }
     const controller = new AbortController();
     setTimeout(() => controller.abort(), timeoutMs);
-    return fetch(resource, { ...options, signal: controller.signal });
+    return request(resource, { ...options, signal: controller.signal });
 }
 
 async function loadNearbyBuses(
