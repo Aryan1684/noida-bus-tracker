@@ -17,7 +17,7 @@ stats = Counter()
 
 
 def enabled():
-    return os.getenv("FLEET_REDIS_CACHE") == "1" and bool(os.getenv("TRACKER_REDIS_URL"))
+    return os.getenv("FLEET_REDIS_CACHE") != "0"
 
 
 class FleetCache:
@@ -26,6 +26,7 @@ class FleetCache:
         self.key = "nbt:fleet:v1:" + hashlib.sha256(self.secret).hexdigest()[:24]
         self.max_body = max_body
         self.local = None
+        self.shared = os.getenv("FLEET_REDIS_CACHE") == "1" and bool(os.getenv("TRACKER_REDIS_URL"))
 
     def read(self):
         if self.local:
@@ -34,6 +35,9 @@ class FleetCache:
                 stats["local_hits"] += 1
                 return response
             self.local = None
+        if not self.shared:
+            stats["misses"] += 1
+            return None
         raw = shared_state.command(lambda r: r.get(self.key))
         if not raw:
             stats["misses"] += 1
@@ -88,18 +92,25 @@ class FleetCache:
         hint = response.headers.get("x-tracker-poll-after", "")
         if hint and not hint.isdecimal():
             return
+        # A single immutable response per process. Retain the original deadline
+        # even when Redis is missing, unreachable, or over its value limit.
+        if not 0 <= time() - stamp < TTL:
+            stats["skipped"] += 1
+            return
+        self.local = stamp, response
+        if not self.shared:
+            return "local"
         encoded = base64.b64encode(zlib.compress(response.body, 1)).decode()
         payload = f"{stamp}:{hint}:{encoded}"
         value = hmac.new(self.secret, payload.encode(), "sha256").hexdigest() + ":" + payload
         remaining = int((stamp + TTL - time()) * 1000)
         if remaining <= 0 or len(value) > MAX_VALUE:
             stats["skipped"] += 1
-            return
+            return "local"
         # Never overwrite the winner of a concurrent miss on another replica.
         if shared_state.command(lambda r: r.set(self.key, value, nx=True, px=remaining)):
-            self.local = stamp, response
             stats["writes"] += 1
             stats["value_bytes_written"] += len(value)
-            return True
-        else:
-            stats["writes_skipped"] += 1
+            return "stored"
+        stats["writes_skipped"] += 1
+        return "local"

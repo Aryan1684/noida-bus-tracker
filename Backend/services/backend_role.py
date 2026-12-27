@@ -262,7 +262,7 @@ class BackendRoleMiddleware:
         if self.cache and self.cache_allowed():
             stored = await run_in_threadpool(self.cache.store, response, started)
             if stored:
-                return Response(response.body, headers={**response.headers, "X-Tracker-Fleet-Cache": "stored"})
+                return Response(response.body, headers={**response.headers, "X-Tracker-Fleet-Cache": stored})
         return response
 
     def _release(self, task):

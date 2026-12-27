@@ -60,7 +60,10 @@ API forwarding caps fleet forwarding at six concurrent calls (50 admitted by def
 On split API replicas only, configure the same private TRACKER_REDIS_URL
 (use rediss:// for remote connections), worker origin and worker token.
 Set FLEET_REDIS_CACHE=1 and keep COMBINE_WEB_FLEET=1. Restart API replicas.
-No Redis service is provisioned by this change. The default is off.
+No Redis service is provisioned. The default is one local entry per API
+process. Redis is opt-in. The fleet response header X-Tracker-Fleet-Cache
+reports local for memory-only writes, stored for confirmed Redis writes,
+and hit for reuse from either layer.
 Set FLEET_REDIS_CACHE=0 and restart to disable fleet caching independently
 of place search and submission protection.
 
@@ -70,7 +73,7 @@ the cache. The API shares available GPS snapshots with the original pending rout
 flags and fix times intact. Stale snapshots bypass storage. Data is shared for up
 to two seconds from the start of the worker call. Keep replica clocks in sync.
 The local copy uses the same deadline. Concurrent cold misses on separate
-replicas can still reach the worker. Redis failure falls back to the worker.
+replicas can still reach the worker. Redis failure falls back to local memory and then the worker.
 The cache does not provide standby GPS collection.
 
 Check fleet_cache_stats on authenticated /api/admin/backend-status per API
