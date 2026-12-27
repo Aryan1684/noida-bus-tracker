@@ -1,6 +1,7 @@
 """Opt-in split between public API and GPS/ML processing.
 Default monolith behavior remains unchanged. No automatic failover or quota rotation.
 """
+import asyncio
 import os
 import secrets
 import threading
@@ -138,6 +139,8 @@ class BackendRoleMiddleware:
         self.role, self.origin, self.token = config
         self.offload_reports = offload_reports()
         # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
+        self.pending = None
+        self.combine = os.getenv("COMBINE_WEB_FLEET", "1") != "0"
         self.failures = 0
         self.retry_after = 0.0
 
@@ -181,15 +184,44 @@ class BackendRoleMiddleware:
             fleet = method == "GET" and path in ("/api/buses", "/api/buses/nearby")
             if fleet and self.retry_after > time.monotonic():
                 return await _unavailable()(scope, receive, send)
-            response = await run_in_threadpool(_forward, method, path, list(request.query_params.multi_items()),
-                                              dict(request.headers), self.origin, self.token)
-            if fleet:
-                if getattr(response, "processing_failure", False):
-                    self.failures += 1
-                    if self.failures >= 3:
-                        self.retry_after = time.monotonic() + 10
-                elif response.status_code == 200:
-                    self.failures = 0
-                    self.retry_after = 0.0
+            headers = dict(request.headers)
+            query = list(request.query_params.multi_items())
+            # Only the public website snapshot is identical across callers.
+            # Browser cache busters do not affect the worker's response.
+            share = (self.combine and route == ("GET", "/api/buses")
+                     and all(key == "_refresh" for key, _ in query)
+                     and not any(key in headers for key in (
+                         "x-app-version", "x-app-platform", "x-admin-token", "authorization", "cookie"))
+                     and not headers.get("user-agent", "").lower().startswith("dart/"))
+            if share:
+                task = self.pending
+                if task is None or task.done():
+                    task = asyncio.create_task(self._fetch(method, path, [], headers, fleet))
+                    self.pending = task
+                    task.add_done_callback(self._release)
+                # A disconnected tab must not cancel other riders' requests.
+                response = await asyncio.shield(task)
+            else:
+                response = await self._fetch(method, path, query, headers, fleet)
             return await response(scope, receive, send)
         return await self.app(scope, receive, send)
+
+    def _release(self, task):
+        if self.pending is task:
+            self.pending = None
+        if not task.cancelled():
+            task.exception()  # Observe errors even if all callers disconnected.
+
+    async def _fetch(self, method, path, query, headers, fleet):
+        # Count failures once per worker call, regardless of waiting clients.
+        response = await run_in_threadpool(_forward, method, path, query,
+                                          headers, self.origin, self.token)
+        if fleet:
+            if getattr(response, "processing_failure", False):
+                self.failures += 1
+                if self.failures >= 3:
+                    self.retry_after = time.monotonic() + 10
+            elif response.status_code == 200:
+                self.failures = 0
+                self.retry_after = 0.0
+        return response
