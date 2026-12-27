@@ -1340,6 +1340,9 @@ def admin_train_forecast_model(x_admin_token: str | None = Header(default=None))
         raise HTTPException(status_code=401, detail="Invalid admin token")
     if _night_optimization_active():
         raise HTTPException(status_code=409, detail="ML training is paused during night optimization. Wake the tracker to train manually.")
+    from services.prediction_collector import external_training
+    if external_training():
+        raise HTTPException(status_code=409, detail="Training runs on the dedicated forecast worker.")
     return train_forecast_model(force=True)
 
 

@@ -41,7 +41,10 @@ HEAVY_ROUTES = REPORT_ROUTES | {
 }
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_PUBLIC_RESPONSE_BYTES = 4 * 1024 * 1024
-_FORWARD_LIMIT = threading.BoundedSemaphore(6)
+_FLEET_WORKERS = 6
+_FLEET_WAIT_SECONDS = 2.0
+_FORWARD_LIMIT = threading.BoundedSemaphore(_FLEET_WORKERS)
+_HEALTH_LIMIT = threading.BoundedSemaphore(2)
 _ADMIN_FORWARD_LIMIT = threading.BoundedSemaphore(4)
 _ADMIN_HEAVY_FORWARD_LIMIT = threading.BoundedSemaphore(1)
 _WORKER_HEAVY_LIMIT = threading.BoundedSemaphore(1)
@@ -101,7 +104,8 @@ def _forward(method, path, query, headers, origin, token):
     # Dashboard status cards load concurrently; keep expensive reports/training
     # isolated so they cannot starve small health and ingestion requests.
     gate = (_ADMIN_HEAVY_FORWARD_LIMIT if (method, path) in HEAVY_ROUTES
-            else _ADMIN_FORWARD_LIMIT if admin else _FORWARD_LIMIT)
+            else _ADMIN_FORWARD_LIMIT if admin
+            else _HEALTH_LIMIT if path == "/api/health" else _FORWARD_LIMIT)
     limit = MAX_RESPONSE_BYTES if admin else MAX_PUBLIC_RESPONSE_BYTES
     if not gate.acquire(blocking=False):
         return busy()
@@ -141,7 +145,12 @@ class BackendRoleMiddleware:
         self.offload_reports = offload_reports()
         # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
         self.pending = None
+        self.fleet_slots = asyncio.BoundedSemaphore(_FLEET_WORKERS)
         self.cache_allowed = cache_allowed
+        self.standby = os.getenv("STANDBY_READ_TOKEN", "") if self.role == "processing" else ""
+        if self.standby and (len(self.standby) < 32 or self.standby == self.token
+                             or not self.standby.isascii() or not self.standby.isalnum()):
+            raise ValueError("Use a distinct random hexadecimal standby credential of at least 32 characters")
         self.cache = (fleet_redis.FleetCache(self.origin, self.token, MAX_PUBLIC_RESPONSE_BYTES)
                       if self.role == "api" and cache_allowed and fleet_redis.enabled() else None)
         self.combine = os.getenv("COMBINE_WEB_FLEET", "1") != "0"
@@ -169,6 +178,13 @@ class BackendRoleMiddleware:
             if method == "GET" and path == "/api/livez":
                 return await self.app(scope, receive, send)
             provided = request.headers.get(TOKEN_HEADER, "")
+            if (self.standby and method == "GET" and path in ("/api/buses", "/api/buses/nearby")
+                    and secrets.compare_digest(provided.encode(), self.standby.encode())):
+                # The standby is web-only. Never bypass the website sleep schedule.
+                if not self.cache_allowed or not self.cache_allowed():
+                    return await JSONResponse({"maintenance": True, "kind": "sleep"}, 503,
+                                              headers={"Cache-Control": "no-store"})(scope, receive, send)
+                return await self.app(scope, receive, send)
             if not selected or not secrets.compare_digest(provided.encode(), self.token.encode()):
                 response = JSONResponse({"detail": "Not found"}, status_code=404)
                 return await response(scope, receive, send)
@@ -231,9 +247,21 @@ class BackendRoleMiddleware:
 
     async def _fetch(self, method, path, query, headers, fleet):
         # Count failures once per worker call, regardless of waiting clients.
-        response = await run_in_threadpool(_forward, method, path, query,
-                                          headers, self.origin, self.token)
-        if fleet:
+        args = (method, path, query, headers, self.origin, self.token)
+        if not fleet:
+            return await run_in_threadpool(_forward, *args)
+
+        # Keep queued Nearby reads off the thread pool. The outer traffic gate
+        # bounds waiting requests. Recheck the circuit after waiting.
+        try:
+            async with asyncio.timeout(_FLEET_WAIT_SECONDS):
+                await self.fleet_slots.acquire()
+        except TimeoutError:
+            return busy()
+        try:
+            if self.retry_after > time.monotonic():
+                return _unavailable()
+            response = await run_in_threadpool(_forward, *args)
             if getattr(response, "processing_failure", False):
                 self.failures += 1
                 if self.failures >= 3:
@@ -241,4 +269,6 @@ class BackendRoleMiddleware:
             elif response.status_code == 200:
                 self.failures = 0
                 self.retry_after = 0.0
-        return response
+            return response
+        finally:
+            self.fleet_slots.release()
