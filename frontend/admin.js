@@ -311,6 +311,27 @@ function renderMobileInstallMap(cells) {
     window.setTimeout(() => mobileInstallMapInstance && mobileInstallMapInstance.invalidateSize(), 100);
 }
 
+// Google Play catalogue, generated offline by scripts/build_phone_catalogue.py.
+// Only the admin downloads this file. No installation data leaves the dashboard.
+let modelCatalogue;
+function modelLabels(item, directory) {
+    const reported = value => !/^(?:unknown(?: phone)?(?: model)?|null|undefined|n\/a|none|not reported)?$/i.test(value);
+    const raw = String(item.name || "").trim();
+    const codes = (Array.isArray(item.codes) ? item.codes : []).map(c=>String(c).trim()).filter(reported);
+    const key = c=>c.toUpperCase().replace(/\s+/g," ").replace(/\/DS(?:N)?$/,"").trim();
+    const existing = reported(raw) && !codes.some(c=>key(c)===key(raw));
+    const lookups = codes.length ? codes : [raw];
+    const labels = new Set(lookups.map(c=>{
+        const k = key(c);
+        const short = k.replace(/^(?:SAMSUNG|ONEPLUS|OPPO|REALME|VIVO|XIAOMI|REDMI|MOTOROLA|TECNO|INFINIX|GOOGLE) /,"");
+        return directory?.[k] || directory?.[short];
+    }));
+    const mapped = labels.size===1 ? [...labels][0] : null;
+    const name = existing && codes.length ? raw : mapped || (reported(raw) ? raw : codes[0] || "Not reported");
+    const detail = codes.filter(c=>c.toLowerCase()!==name.toLowerCase());
+    return esc(name)+(detail.length ? "<small>"+esc(detail.join(" · "))+"</small>" : "");
+}
+
 function renderPhoneModels(items, period) {
     const box = document.getElementById("mobileModelTable");
     document.getElementById("modelPeriod").textContent = "Active users: " + (period || "selected period") + " · Versions: latest reported per installation · Last active: IST.";
@@ -323,12 +344,19 @@ function renderPhoneModels(items, period) {
         items.map(item => {
             const last = item.last_active_at ? new Date(item.last_active_at) : null;
             const date = last && Number.isFinite(last.getTime()) ? last.toLocaleString("en-IN", {timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
-            const name=String(item.name || "Unknown model");
-            // Don't present unresolved hardware identifiers as commercial names.
-            const isCode=(item.codes||[]).some(c=>String(c).toLowerCase()===name.toLowerCase()) && /^(?:[A-Z]+[ -])?[A-Z0-9-]+$/i.test(name) && /\d/.test(name);
             const versions=Array.isArray(item.versions)&&item.versions.length?item.versions.map(v=>'<span class="model-version">'+esc(v.version==="Unknown"?"Unknown":"v"+v.version)+' <small>'+num(v.count)+'</small></span>').join(""):"—";
-            return '<tr><th scope="row">'+esc(isCode?"Unknown phone model":name)+'</th><td>'+num(item.count)+'</td><td>'+num(item.active_users)+'</td><td class="model-versions">'+versions+'</td><td>'+esc(date)+'</td></tr>';
+            return '<tr><th scope="row">'+modelLabels(item)+'</th><td>'+num(item.count)+'</td><td>'+num(item.active_users)+'</td><td class="model-versions">'+versions+'</td><td>'+esc(date)+'</td></tr>';
         }).join("") + '</tbody></table></div>';
+    const cells = box.querySelectorAll("tbody th");
+    if (!modelCatalogue) {
+        modelCatalogue = fetch("assets/phone-models.json?v=1",{credentials:"omit"})
+            .then(response=>response.ok ? response.json() : null).catch(()=>null);
+    }
+    modelCatalogue.then(directory=>{
+        if (directory) cells.forEach((cell,i)=>{
+            if (cell.isConnected) cell.innerHTML = modelLabels(items[i],directory);
+        });
+    });
 }
 
 function renderMobileAnalytics(data) {
@@ -517,7 +545,11 @@ function fleet(data) {
 function renderPageActivity(analytics) {
     const pages = Array.isArray(analytics?.page_activity) ? analytics.page_activity : null;
     const support = pages?.find(page => page.path === "/support.html");
+    const simple = pages?.find(page => page.path === "/simple.html");
     const number = value => value == null ? "—" : Number(value).toLocaleString("en-IN");
+    document.getElementById("simpleVisitors").textContent = number(simple?.visitors);
+    document.getElementById("simpleViews").textContent = simple
+        ? number(simple.views) + (simple.views === 1 ? " view" : " views") : "Views unavailable";
     document.getElementById("supportVisitors").textContent = number(support?.visitors);
     document.getElementById("supportViews").textContent = support
         ? number(support.views) + (support.views === 1 ? " view" : " views") : "Views unavailable";
@@ -563,7 +595,7 @@ function renderPlatformActivity(analytics) {
             box.innerHTML = shown.map(x => {
                 const time = x.time ? new Date(x.time).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "—";
                 const view = x.page_name || {"/fleet.html":"Fleet Map","/nearby.html":"Nearby Buses","/mobile":"Native app","/mobile/fleet":"Native Fleet Map"}[x.path] || x.path;
-                const subject = [view,x.bus_id || x.place].filter(Boolean).join(" · ") || "—";
+                const subject = [view,x.bus_id].filter(Boolean).join(" · ") || "—";
                 return '<div class="activity-event"><div><strong>'+esc(x.event)+'</strong><small>'+esc(subject)+'</small></div><div><span>'+esc(time)+'</span><small>'+esc([x.device,x.app_version].filter(Boolean).join(" · ") || "—")+'</small></div></div>';
             }).join("");
         });
@@ -703,7 +735,7 @@ async function load() {
             tableRows("versionTable", analytics.app_versions, "name", { visitors: true });
             tableRows("busTable", analytics.top_buses, "bus_id");
             tableRows("sharedBusTable", analytics.top_shared_buses, "bus_id");
-            tableRows("searchTable", analytics.top_searches, "name");
+            tableRows("searchTable", analytics.top_search_areas || [], "name");
             tableRows("referrerTable", analytics.referrers, "name");
             renderPlatformActivity(analytics);
             demandData = analytics.demand_cells_by_platform || {};

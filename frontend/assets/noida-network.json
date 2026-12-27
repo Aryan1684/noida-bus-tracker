@@ -1762,7 +1762,7 @@
       77.472298,
       28.526572
     ],
-    "Free Public Convenience": [
+    "Jagat Farm": [
       77.498591,
       28.480835
     ],
@@ -1968,7 +1968,7 @@
         "Sarin Farm",
         "Surajpur Gol Chakkar — UP",
         "LG Gol Chakkar — UP",
-        "Free Public Convenience",
+        "Jagat Farm",
         "Pari Chowk Gol Chakkar",
         "P3 Gol Chakkar — UP",
         "Kasna Village (R1)"
@@ -7377,7 +7377,7 @@
             "Sarin Farm",
             "Surajpur Gol Chakkar — UP",
             "LG Gol Chakkar — UP",
-            "Free Public Convenience",
+            "Jagat Farm",
             "Pari Chowk Gol Chakkar",
             "P3 Gol Chakkar — UP",
             "Kasna Village (R1)"
@@ -7390,7 +7390,7 @@
             "Kasna Village (R1)",
             "P3 Gol Chakkar — DOWN",
             "Pari Chowk Gol Chakkar",
-            "Free Public Convenience",
+            "Jagat Farm",
             "LG Gol Chakkar — DOWN",
             "Surajpur Gol Chakkar — DOWN",
             "Sarin Farm",
@@ -7423,7 +7423,7 @@
         "Sarin Farm",
         "Surajpur Gol Chakkar — UP",
         "LG Gol Chakkar — UP",
-        "Free Public Convenience",
+        "Jagat Farm",
         "Pari Chowk Gol Chakkar",
         "Akash (Yamuna Expressway)",
         "Airport Surface Parking"
@@ -13956,7 +13956,7 @@
             "Sarin Farm",
             "Surajpur Gol Chakkar — UP",
             "LG Gol Chakkar — UP",
-            "Free Public Convenience",
+            "Jagat Farm",
             "Pari Chowk Gol Chakkar",
             "Akash (Yamuna Expressway)",
             "Airport Surface Parking"
@@ -13969,7 +13969,7 @@
             "Airport Surface Parking",
             "Akash (Yamuna Expressway)",
             "Pari Chowk Gol Chakkar",
-            "Free Public Convenience",
+            "Jagat Farm",
             "LG Gol Chakkar — DOWN",
             "Surajpur Gol Chakkar — DOWN",
             "Sarin Farm",
@@ -32146,7 +32146,7 @@
         "Sarin Farm",
         "Surajpur Gol Chakkar — UP",
         "LG Gol Chakkar — UP",
-        "Free Public Convenience",
+        "Jagat Farm",
         "Pari Chowk Gol Chakkar",
         "P3 Gol Chakkar — UP",
         "Kasna Village (R1)"
@@ -32174,7 +32174,7 @@
             "Sarin Farm",
             "Surajpur Gol Chakkar — UP",
             "LG Gol Chakkar — UP",
-            "Free Public Convenience",
+            "Jagat Farm",
             "Pari Chowk Gol Chakkar",
             "P3 Gol Chakkar — UP",
             "Kasna Village (R1)"
@@ -32187,7 +32187,7 @@
             "Kasna Village (R1)",
             "P3 Gol Chakkar — DOWN",
             "Pari Chowk Gol Chakkar",
-            "Free Public Convenience",
+            "Jagat Farm",
             "LG Gol Chakkar — DOWN",
             "Surajpur Gol Chakkar — DOWN",
             "Sarin Farm",
@@ -48474,7 +48474,7 @@
         "method": "midpoint_of_directional_road_references",
         "direction_separation_m": 0
       },
-      "Free Public Convenience": {
+      "Jagat Farm": {
         "coordinates": [
           77.498591,
           28.480835
@@ -48625,7 +48625,7 @@
         ],
         "method": "shared_or_road_reference"
       },
-      "Free Public Convenience": {
+      "Jagat Farm": {
         "coordinates": [
           77.498591,
           28.480835

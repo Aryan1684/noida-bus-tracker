@@ -10,7 +10,7 @@
 
     // Update only after reconciling this campaign's receipts in Sygil.
     // After editing this total, run node scripts/sync-fundraiser.mjs to refresh Android cards.
-    const confirmedINR = 0;
+    const confirmedINR = 100;
     const goalINR = 2500;
     const funded = confirmedINR >= goalINR;
     const money = value => "₹" + value.toLocaleString("en-IN");

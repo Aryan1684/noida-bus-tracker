@@ -1,0 +1,95 @@
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0 auto; padding:0 14px 32px; max-width:680px; color:#122f32; background:#f5f7f4; font:16px/1.4 system-ui,sans-serif }
+header,nav,button,header a,nav a,.card { display:flex; align-items:center; justify-content:center }
+header { justify-content:space-between; min-height:58px; letter-spacing:-.4px }
+header a,nav a { color:#00675b; font-size:14px; font-weight:650; min-height:44px; text-decoration:none }
+nav { background:#e2eae5; padding:4px; border-radius:16px }
+nav a { flex:1; color:#44615c; border-radius:12px }
+[aria-current],.card { background:white; box-shadow:0 2px 4px #173c3410 }
+[aria-current] { color:#005c4c }
+button,select { width:100%; min-height:48px; border:0; border-radius:13px; font:inherit; cursor:pointer }
+button { background:#00695b; color:white; gap:9px; font-weight:650 }
+button:disabled { opacity:.7 }
+button svg { width:20px; fill:none; stroke:currentColor; stroke-width:2 }
+#locate,form,#more { margin-top:12px }
+form { display:grid; gap:8px; grid-template-columns:minmax(0,1fr) 46px }
+label { display:flex; align-items:center; background:white; padding-left:10px; color:#48655d; font-size:13px; font-weight:600; border-radius:12px }
+select { min-width:0; margin:0 6px; background:white; color:#123536; font-size:16px }
+#swap { grid-area:1/2/3; background:#d7ebe4; color:#005548; font-size:24px }
+#find { grid-column:1/-1 }
+#map { margin-top:14px; height:clamp(200px,34svh,330px); border-radius:18px; background:#e1eae4; isolation:isolate }
+#mapError,footer,p { color:#4d6462; font-size:14px; margin:6px 0 0 }
+h1 { font-size:19px; margin:18px 0 4px; letter-spacing:-.5px }
+.card { margin-top:10px; padding:14px; border:1px solid #dee7e1; color:#142e30; text-align:left; justify-content:space-between }
+.card small { display:block; color:#4d6462; font-size:13px; font-weight:450; margin-top:3px }
+.card b { border-radius:9px; padding:6px 9px; background:#def4e8; color:#075947; font-size:14px; flex:none }
+.card:focus,.card:hover { border-color:#007365 }
+footer { text-align:center; font-size:12px; margin-top:20px }
+#cards[aria-busy=true] { height:150px; background:linear-gradient(#e7ede8 46%,transparent 46% 54%,#e7ede8 54%); border-radius:14px }
+@media (max-width:360px) { .card { padding:10px } .card b { max-width:100px } }
+#cards h2 { font-size:15px; margin:16px 0 6px }
+.card.passed b { color:#374959; background:#e9eef2 }
+.card.possible b { color:#824710; background:#ffeed6 }
+@media (max-width:600px) { #map.trip-map { height:clamp(154px,23svh,220px) } }
+#choices { display:flex; gap:7px; margin:10px -4px 0; padding:4px; overflow-x:auto; scroll-snap-type:x proximity; scrollbar-width:thin }
+#choices button { flex:none; width:auto; display:grid; justify-items:start; gap:2px; min-height:55px; max-width:80%; border:1px solid #c6d5cc; border-top:4px solid var(--route,#859792); padding:6px 11px; border-radius:11px; background:white; color:#153536; font-size:14px; text-align:left; scroll-snap-align:start }
+#choices small { font-weight:500; font-size:12px }
+#choices [aria-pressed=true] { background:#153c37; color:white; border-color:#153c37; border-top-color:var(--route,#153c37) }
+#choices + #map.trip-map { margin-top:7px; height:clamp(208px,32svh,320px) }
+.trip-stop { display:grid; place-items:center; background:#164eb5; color:white; border:2px solid white; border-radius:50%; box-shadow:0 1px 5px #0005; font:700 13px system-ui }
+.trip-stop.stop-B { background:#ac360e }
+form label { white-space:nowrap }
+
+/* Simple mode controls */
+.brand { width:32px; height:32px; margin-right:8px; vertical-align:middle }
+header strong { display:flex; align-items:center }
+form { padding:10px; background:#e3eee8; border-radius:20px }
+form label { padding-left:8px }
+#swap { background:#fff; box-shadow:0 2px 4px #0a47360d }
+#find { background:linear-gradient(115deg,#00675e,#00734f); letter-spacing:.1px }
+button:active { filter:brightness(.94) }
+#jump { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
+#jump button { width:auto; flex:1 0 auto; padding:0 11px; min-height:44px; font-size:13px; border-radius:22px; color:var(--ink); background:var(--wash) }
+.approaching { --ink:#006458; --wash:#dbf3eb }
+.arrived { --ink:#2f580c; --wash:#e3f8b7 }
+.possible { --ink:#824710; --wash:#ffeed6 }
+.passed { --ink:#455c72; --wash:#e5ecf3 }
+#cards h2 { scroll-margin-top:12px }
+.ride { border-radius:17px; border-color:#dae6e0; padding:13px 11px; gap:10px; font-variant-numeric:tabular-nums }
+.ride i,.bus-pin { display:grid; place-items:center; border-radius:50%; color:var(--ink); background:var(--wash) }
+.ride i { width:38px; height:38px; flex:none }
+.ride svg { width:24px }
+.ride span { flex:1; min-width:0; overflow-wrap:anywhere; letter-spacing:.1px; font-weight:750 }
+.ride span small { font-size:12px; line-height:1.35; letter-spacing:0; font-weight:500 }
+.card.ride b { background:var(--wash); color:var(--ink); text-align:center; white-space:nowrap; padding:8px; font-size:14px; border-radius:12px }
+.ride b small { color:inherit; font-size:11px; font-weight:600; margin:1px 0 0 }
+.ride.arrived { border-color:#9acf5c; background:linear-gradient(110deg,#fff,#f4ffe3) }
+.bus-pin { background:var(--ink); color:white; border:2px solid white; box-shadow:0 2px 7px #092b3a50 }
+.bus-pin svg { width:18px; color:var(--ink); background:white; border-radius:50% }
+.bus-pin.arrived { background:#bff582; border-color:#30590b }
+.bus-pin.arrived::after { content:""; position:absolute; inset:-5px; border-radius:50%; border:2px solid #568414 }
+@media(max-width:360px) {
+  header strong { font-size:15px }
+  .ride { gap:7px; padding:12px 8px }
+  .ride i { width:30px; height:30px }
+  .ride svg { width:20px }
+  .card.ride b { font-size:13px; padding:7px }
+  .ride span { font-size:14px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .bus-pin.arrived::after { animation:signal 2s ease-out infinite }
+  .bus-pin.approaching svg { animation:float-bus 2.7s ease-in-out infinite }
+  .ride { animation:board-in .32s ease-out backwards; animation-delay:calc(var(--order)*45ms) }
+  #choices button, #swap, #find { transition:background-color .2s,box-shadow .2s,filter .2s }
+  @keyframes board-in { from { opacity:0; transform:translateY(8px) } }
+  @keyframes signal { to { transform:scale(1.55); opacity:0 } }
+  @keyframes float-bus { 50% { transform:translateY(-1.5px) } }
+}
+@media(max-width:480px) {
+  form { padding:8px; gap:6px }
+  form label { display:grid; grid-template-columns:minmax(0,1fr); padding:6px 8px 3px; font-size:11px }
+  form select { margin:0; min-height:30px; padding:0; text-overflow:ellipsis }
+  #swap { min-height:44px }
+}
+#summary { color:#095847; font-size:14px; overflow-wrap:anywhere }

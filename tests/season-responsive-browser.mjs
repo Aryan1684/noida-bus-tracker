@@ -49,6 +49,8 @@ try{
     }
     if(path==="index.html"){
      const mast=await page.locator("#noidaWeather").boundingBox();
+     assert.equal(await page.locator(".simple-link .mode-new").textContent(),"New");
+     assert.equal((await page.locator(".finder-fleet-link").textContent()).trim(),"3D Fleet Map");
      const scene=page.locator(".weather-scene");
      assert.ok(await scene.isVisible() && await scene.locator(".weather-bus").isVisible() && await scene.locator(".aqua-train").isVisible());
      assert.ok(await scene.evaluate(el=>getComputedStyle(el).overflowX==="hidden" || getComputedStyle(el.parentElement).overflowX==="hidden"));
@@ -56,7 +58,7 @@ try{
      if(width<=430){
       const fleet=page.locator(".finder-fleet-link"), effects=page.locator(".christmas-toggle");
       const f=await fleet.boundingBox(), e=await effects.boundingBox();
-      assert.ok(mast.height<=360,"Mobile transit scene fits "+width+" actual "+mast.height);
+      assert.ok(mast.height<=245,"Mobile transit scene fits "+width+" actual "+mast.height);
       assert.ok(f&&e&&f.x+f.width<=e.x+1&&f.height>=44&&e.height>=44,"Separate tap targets "+width);
       for(const button of [fleet,effects]){
        assert.ok(await button.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),"Header controls unobstructed "+width);
@@ -162,7 +164,7 @@ try{
     <script>
       const notice=document.getElementById("warningModal");
       notice.addEventListener("click",()=>{notice.hidden=true;notice.classList.add("hidden")});
-    </script><script src="/support.js?v=5" defer></script>`}));
+    </script><script src="/support.js?v=6" defer></script>`}));
   // Simulate receipts in this isolated browser only. Never change the public total.
   let receipts=100;
   await page.route("**/support.js*",async route=>{

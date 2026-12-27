@@ -7,9 +7,9 @@ import worker from "../ops/fleet-standby/worker.mjs";
 const script = fs.readFileSync(new URL("../frontend/api-config.js", import.meta.url),"utf8");
 function config(fetch) {
     const window = {};
-    vm.runInNewContext(script.replace('const STANDBY_ORIGIN = "";',
-        'const STANDBY_ORIGIN = "https://backup.example";'), {
-        window, fetch, location:{hostname:"noidabus.netlify.app"}, URL, AbortSignal
+    vm.runInNewContext(script, {
+        window, fetch, location:new URL("https://noidabus.netlify.app/"), URL, Response,
+        AbortController, setTimeout, clearTimeout
     });
     return window.NoidaApiConfig;
 }
@@ -23,12 +23,16 @@ test("read-only standby on network errors and gateways, then retry primary on ne
                 if (mode === "offline") throw new TypeError("network");
                 return Response.json({}, {status:mode});
             }
+            if (calls.length === 2) return Response.json({
+                mode:"gps-only",feed_state:"available",
+                buses:[{bus_id:"A",gps_fix_time:Date.now()/1000,latitude:28,longitude:77}]
+            });
             return Response.json({buses:[]});
         });
         const path = "/api/buses/nearby?lat=28&lon=77&radius=5";
-        await api.fetchFleet(api.baseUrl + path);
-        await api.fetchFleet(api.baseUrl + path);
-        assert.deepEqual(calls.map(c => c[0]),[api.baseUrl+path,"https://backup.example"+path,api.baseUrl+path]);
+        assert.equal((await api.fetchFleet(api.baseUrl + path)).ok,true);
+        assert.equal((await api.fetchFleet(api.baseUrl + path)).ok,true);
+        assert.deepEqual(calls.map(c => c[0]),[api.baseUrl+path,"https://noida-bus-tracker.vercel.app/api/gps-backup",api.baseUrl+path]);
         assert.equal(calls[1][1].credentials,"omit");
     }
 });

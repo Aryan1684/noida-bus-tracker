@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH});
 const timestamp=1796550000;
 const fixture={available:true,window:"24h",process_started_at:timestamp,coverage_started_at:timestamp,history_saved_at:timestamp,uptime_seconds:3600,process_starts:2,lifetime:{accepted:120,rejected:3,hits:40,misses:60},today:{accepted:100,rejected:2},groups:[{name:"fleet",accepted:90,rejected:2}],series:Array.from({length:24},(_,i)=>({time:timestamp+i*3600,recorded:i>0,accepted:i?i*2:null,rejected:i?1:null,hits:i?3:null,misses:i?7:null})),starts:[timestamp]};
 try{
@@ -32,7 +32,7 @@ try{
      }
      return route.fulfill({json:{schema:1,enabled,events,defaults},headers});
     }
-    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",page_activity:[{name:"Support",path:"/support.html",views:8,visitors:3},{name:"Reports & Feedback",path:"/reports.html",views:2,visitors:1}],recent_events_by_platform:{web:[{event:"page_view",path:"/support.html",page_name:"Support"}]},period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:url.pathname==="/api/admin/mobile-analytics"?{period_label:"Last 24 hours",models:[{name:"realme GT 6T",codes:["RMX3853"],count:3,active_users:1,versions:[{version:"2.1.16",count:2},{version:"2.1.15",count:1}],last_active_at:"2026-12-08T04:00:00Z"}]}:{};
+    const data=url.pathname==="/api/admin/traffic/history"?{...fixture,window:url.searchParams.get("window")||"24h"}:url.pathname==="/api/admin/traffic"?{admission:{enabled:true,groups:{fleet:{limit:16,in_flight:1,accepted:4,rejected:0}}},fleet_cache:{hits:1,misses:3}}:url.pathname==="/api/admin/analytics"?{storage:"supabase-postgresql",page_activity:[{name:"Simple Mode",path:"/simple.html",visitors:4,views:7},{name:"Support",path:"/support.html",views:8,visitors:3},{name:"Reports & Feedback",path:"/reports.html",views:2,visitors:1}],recent_events_by_platform:{web:[{event:"page_view",path:"/support.html",page_name:"Support"}]},period_label:"Last 24 hours",daily_platform_usage:{days:[{date:"2026-12-06",website:11,android:5}]},platforms:[{name:"web",visitors:11,events:22,sessions:12,visitor_share:.6875},{name:"android",visitors:5,events:8,sessions:5,visitor_share:.3125}],audience_downloads:{website_active:11,android_active:5,apk_download_clicks:8,unique_download_visitors:6,apk_download_clicks_all_time:35}}:url.pathname==="/api/admin/mobile-analytics"?{period_label:"Last 24 hours",models:[{name:"realme GT 6T",codes:["RMX3853"],count:3,active_users:1,versions:[{version:"2.1.16",count:2},{version:"2.1.15",count:1}],last_active_at:"2026-12-08T04:00:00Z"},{name:"CPH2447",codes:["CPH2447"]},{name:"Unknown phone model",codes:["MODEL-X888"]},{name:"SM-A556E/DS",codes:["SM-A556E/DS"]},{name:"Unknown model",codes:[]}]}:{};
     return route.fulfill({json:data,headers});
    }
    return route.abort();
@@ -55,13 +55,18 @@ try{
   assert.equal(await page.locator("#platformTable .platform-row").count(),3);
   await page.waitForFunction(()=>document.getElementById("mobileModelTable")?.textContent.includes("realme GT 6T"));
   assert.deepEqual(await page.locator("#mobileModelTable tbody td").allTextContents().then(values=>values.slice(0,2)),["3","1"]);
-  assert.doesNotMatch(await page.locator("#mobileModelTable").textContent(),/RMX3853/);
+  await page.waitForFunction(()=>document.querySelector("#mobileModelTable").textContent.includes("OnePlus 11 5G"));
+  const phones = await page.locator("#mobileModelTable").textContent();
+  for(const value of ["RMX3853","CPH2447","MODEL-X888","Samsung Galaxy A55 5G","SM-A556E/DS","Not reported"]) assert.ok(phones.includes(value),value);
+  assert.doesNotMatch(phones,/Unknown phone model/);
+  assert.equal(await page.locator("#simpleVisitors").textContent(),"4");
+  assert.equal(await page.locator("#simpleViews").textContent(),"7 views");
   assert.match(await page.locator("#mobileModelTable").textContent(),/v2\.1\.16/);
   assert.match(await page.locator("#mobileModelTable").textContent(),/v2\.1\.15/);
   assert.equal(await page.locator("#supportVisitors").textContent(),"3");
   assert.equal(await page.locator("#supportViews").textContent(),"8 views");
-  assert.equal(await page.locator("#publicViews").textContent(),"10");
-  assert.equal(await page.locator("#pageActivityRows tr").count(),2);
+  assert.equal(await page.locator("#publicViews").textContent(),"17");
+  assert.equal(await page.locator("#pageActivityRows tr").count(),3);
   assert.match(await page.locator("#recentWeb").textContent(),/page_viewSupport/);
   assert.ok(await page.locator(".dashboard-nav").isVisible());
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,"No horizontal page overflow at "+width);

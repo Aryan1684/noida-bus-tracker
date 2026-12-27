@@ -188,7 +188,9 @@ function initializeAndroidDownload() {
         if (document.activeElement === document.body) button.focus({preventScroll:true});
     });
     const inApp = /;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(navigator.userAgent);
-    if (!skip.checked && !inApp && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
+    const fromSimple = document.referrer && new URL(document.referrer).origin === location.origin &&
+        /^\/simple(?:\.html)?\/?$/.test(new URL(document.referrer).pathname);
+    if (!skip.checked && !inApp && !fromSimple && document.documentElement.dataset.reveal !== "normal" && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
 }
 
 document.addEventListener(
@@ -712,7 +714,7 @@ async function loadNearbyBuses(
     try {
         let data;
         try {
-            const response = await fetchWithTimeout(url, { cache: "no-store" }, 15000);
+            const response = await fetchWithTimeout(url, { cache: "no-store" }, 19000);
             if (!response.ok) {
                 const body = await response.json().catch(() => null);
                 if (body?.maintenance === true) { window.location.replace("./maintenance.html"); return; }
@@ -729,7 +731,7 @@ async function loadNearbyBuses(
             const fallbackResponse = await fetchWithTimeout(
                 API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
                 { cache: "no-store" },
-                15000
+                19000
             );
             if (!fallbackResponse.ok) {
                 const body = await fallbackResponse.json().catch(() => null);

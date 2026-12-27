@@ -224,6 +224,8 @@ def _clean_metadata(metadata):
 
     for key, value in metadata.items():
         key = str(key)[:40]
+        if key == "place":
+            continue
 
         if isinstance(value, (str, int, float, bool)) or value is None:
             cleaned[key] = value
@@ -255,7 +257,7 @@ def _write_event(
 
     _init_db()
 
-    metadata = _clean_metadata(metadata or {})
+    metadata = {} if event_name == "place_search" else _clean_metadata(metadata)
     path = _clean_text(path, 500)
     session_id = _clean_text(session_id, 100)
     visitor_id = _clean_text(visitor_id, 100)
@@ -428,7 +430,8 @@ def record_event(
         "screen_width": screen_width,
         "screen_height": screen_height,
         "app_version": app_version,
-        "metadata": metadata,
+        # Older clients may send a selected label. Never enqueue that metadata.
+        "metadata": {} if event_name == "place_search" else _clean_metadata(metadata),
         "coarse_lat": coarse_lat,
         "coarse_lon": coarse_lon,
     }
@@ -519,6 +522,18 @@ def search_cells_by_platform(rows):
         {"latitude": lat, "longitude": lon, "shares": count}
         for (lat, lon), count in sorted(cells.items(), key=lambda item: (-item[1], item[0]))
     ] for platform, cells in groups.items()}
+
+
+def _top_search_areas(groups):
+    """Summarise only de-identified search cells, including for historical reports."""
+    counts = Counter()
+    for cells in groups.values():
+        for cell in cells:
+            counts[(cell["latitude"], cell["longitude"])] += cell["shares"]
+    return [
+        {"name": f"{lat:.2f}, {lon:.2f}", "count": count}
+        for (lat, lon), count in counts.most_common(15)
+    ]
 
 
 def demand_cells_by_platform(rows):
@@ -1300,6 +1315,7 @@ def audience_download_summary(days=30, hours=None, now=None):
 
 PUBLIC_PAGES = {
     "/nearby.html": "Nearby Buses",
+    "/simple.html": "Simple Mode",
     "/fleet.html": "Fleet Map",
     "/support.html": "Support",
     "/reports.html": "Reports & Feedback",
@@ -1368,7 +1384,6 @@ def _platform_event_activity(rows, limit=200):
             "path": row.get("path"), "app_version": row.get("app_version"),
             "page_name": PUBLIC_PAGES.get(_public_page(row["path"])) if row.get("path") else None,
             "bus_id": str(metadata.get("bus_id", ""))[:80],
-            "place": str(metadata.get("place", ""))[:120],
         })
     return {
         "recent_events_by_platform": recent,
@@ -1468,7 +1483,6 @@ def dashboard(days=30, hours=None):
 
     bus_counts = Counter()
     shared_buses = Counter()
-    search_counts = Counter()
     path_counts = Counter()
     referrer_counts = Counter()
 
@@ -1487,9 +1501,6 @@ def dashboard(days=30, hours=None):
 
         if row["event_name"] == "bus_shared" and metadata.get("bus_id"):
             shared_buses[str(metadata["bus_id"])] += 1
-
-        if row["event_name"] == "place_search" and metadata.get("place"):
-            search_counts[str(metadata["place"])] += 1
 
     location_visitors = defaultdict(set)
 
@@ -1537,7 +1548,6 @@ def dashboard(days=30, hours=None):
                 "device": row["device_type"],
                 "path": row["path"],
                 "bus_id": str(metadata.get("bus_id", ""))[:80],
-                "place": str(metadata.get("place", ""))[:120],
             }
         )
         if len(recent) >= 40:
@@ -1591,10 +1601,7 @@ def dashboard(days=30, hours=None):
             {"bus_id": bus_id, "count": count}
             for bus_id, count in shared_buses.most_common(15)
         ],
-        "top_searches": [
-            {"name": name, "count": count}
-            for name, count in search_counts.most_common(15)
-        ],
+        "top_search_areas": _top_search_areas(search_demand),
         "top_paths": [
             {"name": path, "count": count}
             for path, count in path_counts.most_common(15)

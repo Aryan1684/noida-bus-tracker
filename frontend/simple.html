@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-analytics-path="/simple.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f5f7f4">
+<link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<title>Simple mode · Noida Bus Tracker</title>
+<link rel="stylesheet" href="simple.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script defer src="api-config.js?v=2"></script>
+<script defer src="site-status.js?v=5"></script>
+<script defer src="traffic-polling.js?v=7"></script>
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script type="module" src="simple.mjs?v=2"></script>
+<script defer src="analytics.js?v=12"></script>
+<link rel="stylesheet" href="mode-switch.css?v=8">
+<script src="mode-switch.js?v=9"></script>
+</head>
+<body>
+<header><strong><img class="brand" src="assets/noida-bus-tracker-mark.svg" width="32" height="32" alt="">Noida Bus Tracker</strong><a href="./" class="normal-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Normal tracker</a></header>
+<main>
+<nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
+<button id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>Use current location</button>
+<form hidden>
+<label>A · From<select id="from" required></select></label>
+<button type="button" id="swap" aria-label="Swap start and destination">⇅</button>
+<label>B · To<select id="to" required></select></label>
+<button id="find">Find buses</button>
+</form>
+<div id="choices" role="group" aria-label="Direct routes by distance" hidden></div>
+<div id="map" aria-label="Bus locations"></div>
+<div id="mapError" hidden>Map unavailable. You can still use the bus list.</div>
+<section aria-live="polite"><h1></h1><p id="summary" hidden></p><p id="status"></p></section>
+<div id="jump" hidden aria-label="Bus groups"></div>
+<div id="cards"></div>
+<button id="more" hidden>Show more buses</button>
+<footer>UP government electric buses only · GPS from MARGDARSHI<br><span hidden><strong>All fares are estimates. The actual fare may differ. Confirm with the conductor.</strong><br>Arrival estimates use up to 45 min of GPS history or current speed. Routes and stops are approximate. No official timetable. The estimated fare for Botanical Garden ↔ Pari Chowk via Expressway is ₹30. Other fare estimates use ₹2/km rounded to ₹20, ₹30 or ₹50.</span></footer>
+</main>
+</body>
+</html>

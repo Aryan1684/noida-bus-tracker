@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=15";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=16";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -470,7 +470,7 @@ function select(kind, id) {
 async function readFleet(path) {
     const response = await (window.NoidaApiConfig?.fetchFleet || fetch)(TRACKER_API + path, {
         cache: "no-store",
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(19000),
     });
     if (!response.ok) {
         const body = await response.json().catch(() => null);

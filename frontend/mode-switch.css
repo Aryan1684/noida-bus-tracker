@@ -1,0 +1,96 @@
+#busMap .finder-search-heading .simple-link, header a.normal-link {
+    margin-left:auto; display:inline-flex; align-items:center; justify-content:center;
+    min-height:44px; padding:0 13px; gap:7px; border-radius:13px;
+    font:700 13px/1.1 system-ui,sans-serif; letter-spacing:0;
+    color:white; background:#00675b; text-decoration:none;
+    box-shadow:0 2px 4px #05473a1a; white-space:nowrap;
+}
+header a.normal-link { background:#dfede8; color:#005247 }
+.simple-link svg,.normal-link svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+@media(max-width:370px) {
+    #busMap .finder-search-heading .simple-link, header a.normal-link { padding:0 8px; font-size:12px; gap:4px }
+    header a.normal-link svg { display:none }
+}
+/* Keep all weather readings and both animated vehicles in a shorter mast. */
+.mode-new {
+    display:inline-grid; place-items:center; position:relative; overflow:hidden;
+    padding:4px 7px; border-radius:20px; background:#d5ff91; color:#123929;
+    font:800 10px/1 system-ui,sans-serif; letter-spacing:.06em; text-transform:uppercase;
+    box-shadow:0 0 0 1px #ecffc680,0 0 10px #c0ff6559;
+}
+@media(prefers-reduced-motion:no-preference) {
+    .mode-new::after {
+        content:""; position:absolute; inset:0;
+        background:linear-gradient(110deg,transparent 30%,#fff 50%,transparent 70%);
+        animation:mode-glint 2.8s ease-in-out infinite;
+    }
+    @keyframes mode-glint { 0%,45% {transform:translateX(-110%)} 78%,100% {transform:translateX(110%)} }
+}
+@media(max-width:760px) {
+    #busMap #noidaWeather { min-height:0; padding:10px 12px 65px }
+    #noidaWeather .weather-copy { max-width:100% }
+    #noidaWeather .weather-region { font-size:10px; line-height:1.15; letter-spacing:.09em }
+    #noidaWeather:is(.christmas-stop,.newyear-stop) .weather-region {
+        font-size:clamp(17px,5vw,21px); letter-spacing:-.02em; padding-right:35px
+    }
+    #busMap #noidaWeather #finder-title { font-size:19px; line-height:1.14; margin:3px 0 }
+    #noidaWeather #wxDetail { font-size:12px; line-height:1.3; text-wrap:initial }
+    #noidaWeather #wxSource { font-size:11px; margin-top:2px; line-height:1.3 }
+    #busMap #weatherActions { margin-top:5px; gap:7px }
+    #noidaWeather #weatherActions :is(.christmas-toggle,.finder-fleet-link) { padding:6px 12px; font-size:13px; min-height:44px }
+    #noidaWeather .viaduct { height:43px; border-top-width:3px; border-bottom-width:10px }
+    #noidaWeather .aqua-train { width:160px; bottom:calc(100% + 3px) }
+    #busMap #noidaWeather .weather-bus { width:66px; height:31px; bottom:4px }
+    #noidaWeather .orb { right:5%; top:7px; width:22px; height:22px }
+    #noidaWeather .holiday-fir { bottom:57px; width:60px }
+    #busMap #noidaWeather .weather-scene::after, #busMap #noidaWeather.christmas-stop .holiday-stop {
+        background:linear-gradient(90deg,#052735fa,#073134ce 69%,#0924356b);
+        mask-image:linear-gradient(black calc(100% - 66px),transparent calc(100% - 54px));
+    }
+    #busMap .finder-search-heading .simple-link { gap:6px; padding-inline:10px }
+}
+@media(max-width:359px) {
+    #busMap .finder-search-heading .simple-link svg {display:none}
+    #busMap .finder-search-heading .simple-link { gap:5px; padding-inline:7px }
+}
+
+
+/* Only the ink moves across the page. The assembled bus bridges both documents. */
+.mode-wipe {
+    position:fixed; inset:0; z-index:2147483647; display:grid; place-items:center;
+    contain:strict; isolation:isolate; overflow:hidden; touch-action:none; pointer-events:auto;
+}
+.mode-stroke {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+[data-reveal="normal"] .mode-stroke {transform:scaleX(-1)}
+.mode-intro {position:relative;display:grid;justify-items:center;gap:2px;color:#fffbed;perspective:420px}
+.mode-intro strong {font:750 clamp(18px,4vw,24px)/1.2 system-ui,sans-serif;letter-spacing:-.6px;color:inherit}
+.mode-symbol {width:clamp(106px,30vmin,154px);aspect-ratio:1;position:relative}
+.mode-symbol span,.mode-symbol svg {position:absolute;inset:0;width:100%;height:100%;display:block}
+.mode-symbol,.mode-symbol span,.mode-intro strong {will-change:transform,opacity}
+.mode-wheel.left {--dx:max(-55vw,-310px);--dy:26px}
+.mode-wheel.right {--dx:min(55vw,310px);--dy:-26px}
+/* Keep the incoming map painted underneath the solid frame. */
+.mode-wipe.hold,.mode-wipe.unwind {opacity:.995}
+.mode-wipe.hold,.mode-wipe.covered {background:#192342}
+.mode-wipe.hold .mode-stroke,.mode-wipe.covered .mode-stroke {visibility:hidden}
+.mode-wipe.prepare {opacity:0}
+.assemble .mode-symbol {animation:turn-bus 345ms 320ms cubic-bezier(.35,0,.15,1) both}
+.assemble .mode-wheel {animation:roll-in 245ms 320ms cubic-bezier(.4,0,.15,1) both}
+.assemble .mode-body {animation:dock-bus 245ms 370ms cubic-bezier(.22,.85,.35,1.25) both}
+.assemble .mode-roof {animation:snap-roof 195ms 470ms cubic-bezier(.22,.85,.35,1.25) both}
+.assemble strong {animation:show-name 145ms 480ms ease-out both}
+.unwind .mode-symbol {animation:depart-bus 275ms ease-in both}
+.unwind .mode-roof {animation:lift-roof 225ms ease-in both}
+.unwind .mode-wheel {animation:roll-in 250ms 45ms cubic-bezier(.2,.6,.45,1) reverse both}
+.unwind .mode-body {animation:dock-bus 235ms 30ms ease-out reverse both}
+.unwind strong {animation:show-name 145ms 15ms ease-out reverse both}
+@keyframes turn-bus {from{transform:rotateY(-48deg) rotateX(17deg)}}
+@keyframes depart-bus {to{transform:rotateY(35deg) rotateX(-8deg)}}
+@keyframes dock-bus {from{opacity:0;transform:translate3d(0,-55px,0)}}
+@keyframes roll-in {from{opacity:0;transform:translate3d(var(--dx),var(--dy),0)} 32%{opacity:1}}
+@keyframes snap-roof {from{opacity:0;transform:translate3d(52px,-42px,0)}}
+@keyframes lift-roof {to{opacity:0;transform:translate3d(64px,-58px,0) rotate(8deg)}}
+@keyframes show-name {from{opacity:0;transform:translate3d(0,9px,0)}}
+html[data-reveal] :is(.weather-bus,.aqua-train,.air,.christmas-snow i,.fairy-bulbs),
+html[data-reveal] .mode-new::after,html[data-reveal] .air::after {animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce) {.mode-wipe{display:none}}

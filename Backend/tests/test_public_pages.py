@@ -35,6 +35,17 @@ class PublicPageTests(unittest.TestCase):
         events = analytics._platform_event_activity(rows[:2], limit=1)
         self.assertEqual(events["recent_events_by_platform"]["web"][0]["page_name"], "Support")
 
+    def test_simple_mode_counts_visits_once_per_display(self):
+        rows = [dict(path=path, visitor_id=visitor, event_name=event, source=source)
+                for path, visitor, event, source in [
+                    ("/simple.html", "a", "page_view", "web"),
+                    ("/simple#trip", "a", "page_view", "web"),
+                    ("/simple.html", "b", "app_open", "installed_app"),
+                    ("/simple.html", "b", "click", "web"),
+                ]]
+        simple = next(p for p in analytics._page_activity(rows) if p["path"] == "/simple.html")
+        self.assertEqual((simple["views"], simple["visitors"]), (3, 2))
+
     def test_dashboard_reads_saved_visits(self):
         with TemporaryDirectory() as directory, patch.multiple(
             analytics, DATABASE_URL="", SQLITE_PATH=directory+"/events.db", _initialized=False

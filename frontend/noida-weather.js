@@ -13,7 +13,8 @@
         const measured = Number.isFinite(visibility) && visibility >= 0;
         const fog = measured ? (visibility < 300 ? "dense" : visibility <= 1000 ? "light" : "")
             : (code === 45 || code === 48 ? "light" : "");
-        const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || code >= 95;
+        const storm = [95,96,99].includes(code);
+        const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || storm;
         const frost = v.temperature_2m < 5;
         const sunrise = data.daily?.sunrise?.[0], sunset = data.daily?.sunset?.[0];
         const night = Number.isFinite(sunrise) && Number.isFinite(sunset) && sunrise < sunset
@@ -23,7 +24,7 @@
             : night ? "night" : code === 3 ? "cloudy" : "day";
         const conditions = [];
         if (fog) conditions.push(fog === "dense" ? "Dense fog" : "Light fog");
-        if (rain) conditions.push(code >= 95 ? "Thunderstorms" : code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain");
+        if (rain) conditions.push(storm ? "Thunderstorms" : code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain");
         if (!conditions.length) conditions.push(([71,73,75,77,85,86].includes(code) ? "Snow" :
             ["Clear", "Mainly clear", "Partly cloudy", "Overcast"][code]) || "Cloudy");
         const condition = conditions.join(" · ");
@@ -32,18 +33,236 @@
             stats.push("Visibility " + (visibility < 1000 ? Math.round(visibility)+" m" : (visibility/1000).toFixed(1)+" km"));
         if (Number.isFinite(v.relative_humidity_2m)) stats.push("Humidity " + Math.round(v.relative_humidity_2m)+"%");
         if (Number.isFinite(v.wind_speed_10m)) stats.push("Wind " + Math.round(v.wind_speed_10m)+" km/h");
-        return {sky, fog, rain, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
+        const intensity = !rain ? 0 : code < 60 ? .45 : [61,66,80].includes(code) ? .7 :
+            [63,81].includes(code) ? 1 : 1.55;
+        return {sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
     }
     if (typeof module !== "undefined") { module.exports = describe; return; }
     const card = document.getElementById("noidaWeather");
+    // One small surface behind the readings. No full-page animation or per-drop DOM.
+    function rainfall(scene) {
+        const canvas = document.createElement("canvas");
+        canvas.className = "rain-glass";
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return () => {};
+        const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+        let strength=0, wind=0, width=0, height=0, drops=[], beads=[];
+        let frame=0, last=0, seconds=0, visible=true;
+
+        // Rasterize one discharge behind the skyline. Only its opacity changes during decay.
+        const sky=document.createElement("canvas");
+        sky.className="storm-sky";
+        let storm=false, strikeAt=0, nextStrike=0, origin=0, first=true;
+        function strike() {
+            const c=sky.getContext("2d");
+            if (!c) return;
+            const scale=canvas.width/width;
+            sky.width=canvas.width; sky.height=canvas.height;
+            c.scale(scale,scale);
+            origin=width*(width<760 ? .76+Math.random()*.14 : .48+Math.random()*.29);
+            const radius=Math.min(width*.38,height*1.25);
+            function glow(x,y,r,alpha) {
+                const light=c.createRadialGradient(x,y,0,x,y,r);
+                light.addColorStop(0,"#eef5ff");
+                light.addColorStop(.4,"#a7bfff85");
+                light.addColorStop(1,"#829aff00");
+                c.globalAlpha=alpha;
+                c.fillStyle=light;
+                c.fillRect(x-r,y-r,r*2,r*2);
+            }
+            glow(origin,8,radius,.56);
+            for(let i=0;i<9;i++) glow(origin+(Math.random()-.5)*radius,Math.random()*28-10,30+Math.random()*40,.22);
+            if (first || Math.random()<.68) {
+                const bolt=new Path2D(), forks=new Path2D();
+                function arc(path,x,y,end,drift,branch) {
+                    path.moveTo(x,y);
+                    while(y<end) {
+                        const step=2+Math.random()*5;
+                        x+=drift*step+(Math.random()-.5)*10;
+                        y+=step;
+                        path.lineTo(x,y);
+                        if (!branch && y<height*.45 && Math.random()<.15)
+                            arc(forks,x,y,y+15+Math.random()*35,Math.random()<.5?-.8:.8,true);
+                    }
+                }
+                arc(bolt,origin,-3,height*.71,(Math.random()-.5)*.38,false);
+                c.lineJoin="round";
+                c.strokeStyle="#b6d6ff";
+                c.globalAlpha=.23; c.lineWidth=5; c.stroke(bolt);
+                c.globalAlpha=.61; c.lineWidth=.65; c.stroke(forks);
+                c.strokeStyle="#f7fcff";
+                c.globalAlpha=1; c.lineWidth=1.25; c.stroke(bolt);
+            }
+            first=false;
+        }
+        function lightning() {
+            if (!storm || reduce.matches || !width || !height) return;
+            if (seconds>=nextStrike) {
+                strikeAt=seconds;
+                nextStrike=seconds+6+Math.random()*10;
+                strike();
+            }
+            const age=seconds-strikeAt;
+            if (age<0 || age>1.1) return;
+            const value=age>.95 ? 0 : Math.min(1,age/.085)*Math.exp(-Math.max(0,age-.085)*4.8);
+            sky.style.opacity=String(value);
+            ctx.globalAlpha=value*.45;
+            ctx.fillStyle="#c5deff";
+            const road=width<760?10:18;
+            for(let i=0;i<road;i+=2)
+                ctx.fillRect(origin-10+Math.sin(i*5)*6,height-road+i,18+Math.cos(i)*9,1);
+            ctx.globalAlpha=1;
+        }
+
+        // A dark upper meniscus, bright lower rim and a sky glint, painted once.
+        const bead = document.createElement("canvas");
+        bead.width=32; bead.height=40;
+        const g=bead.getContext("2d");
+        const glass=g.createLinearGradient(0,2,0,38);
+        glass.addColorStop(0,"#061827cc");
+        glass.addColorStop(.54,"#8cc8ec15");
+        glass.addColorStop(.85,"#a2d6ff85");
+        glass.addColorStop(1,"#eeffffed");
+        g.fillStyle=glass;
+        g.beginPath(); g.ellipse(16,20,14,18,0,0,Math.PI*2); g.fill();
+        g.fillStyle="#f6ffffe0";
+        g.beginPath(); g.ellipse(11,10,4,2,-.5,0,Math.PI*2); g.fill();
+
+        function reset(d, initial) {
+            const depth=Math.random()**1.6;
+            d.x=Math.random()*(width+height*.4);
+            d.y=initial ? Math.random()*height : -Math.random()*24;
+            d.speed=(90+depth*200)*(.8+strength*.45);
+            d.len=(2+depth*7)*(.6+strength*.55);
+            d.alpha=.16+depth*.46;
+            d.tilt=.04+wind*.009+Math.random()*.055;
+            d.depth=depth;
+            d.floor=height-2-Math.random()*(width<760?8:15);
+        }
+        function resize() {
+            width=scene.clientWidth; height=scene.clientHeight;
+            const ratio=Math.min(devicePixelRatio||1,1.5);
+            canvas.width=Math.round(width*ratio); canvas.height=Math.round(height*ratio);
+            ctx.setTransform(ratio,0,0,ratio,0,0);
+            const area=width*height;
+            drops=Array.from({length:Math.min(280,Math.ceil(area*strength/490))},()=>{
+                const d={}; reset(d,true); return d;
+            });
+            beads=Array.from({length:Math.min(90,Math.ceil(area/1700))},()=>({
+                x:Math.random()*width,y:Math.random()*height,r:.6+Math.random()**2*2.25,
+                phase:Math.random()*12, period:6+Math.random()*7
+            }));
+            paint(0);
+        }
+        function paint(dt) {
+            seconds+=dt;
+            ctx.clearRect(0,0,width,height);
+            lightning();
+            ctx.lineCap="round";
+            ctx.strokeStyle="#d2eeff";
+            const gust=Math.sin(seconds*1.3)*.04+Math.sin(seconds*.46)*.035;
+            for (const d of drops) {
+                const tilt=d.tilt+gust;
+                d.y+=d.speed*dt;
+                ctx.beginPath();
+                if (d.y<d.floor) {
+                    d.x-=tilt*d.speed*dt;
+                    ctx.globalAlpha=d.alpha;
+                    ctx.lineWidth=.55+.6*d.depth;
+                    ctx.moveTo(d.x,d.y);
+                    ctx.lineTo(d.x+tilt*d.len,d.y-d.len);
+                } else {
+                    const t=(d.y-d.floor)/d.speed/.28;
+                    if (t>=1 || d.depth<.45) { reset(d,false); continue; }
+                    ctx.globalAlpha=(1-t)*.56;
+                    ctx.lineWidth=.8;
+                    ctx.ellipse(d.x,d.floor,1+t*8,.45+t,0,0,Math.PI*2);
+                }
+                ctx.stroke();
+            }
+            for (const b of beads) {
+                // Surface tension holds small beads still. Larger ones slip in short bursts.
+                const slip=b.r>1.8 ? Math.max(0,Math.sin((seconds+b.phase)*Math.PI*2/b.period)-.72)*3.57 : 0;
+                b.y+=slip*slip*dt*32;
+                if (b.y>height+5) { b.y=-5; b.x=Math.random()*width; }
+                const x=b.x+Math.sin(b.y*.11+b.phase)*.8;
+                if (slip>.15) {
+                    ctx.globalAlpha=.14*slip;
+                    ctx.lineWidth=b.r;
+                    ctx.beginPath(); ctx.moveTo(x,b.y); ctx.lineTo(x,b.y-slip*15); ctx.stroke();
+                }
+                ctx.globalAlpha=.76;
+                const h=b.r*(2.3+slip*.7);
+                ctx.drawImage(bead,x-b.r,b.y-h/2,2*b.r,h);
+            }
+            ctx.globalAlpha=1;
+        }
+        function tick(now) {
+            if (now-last>=32) {
+                paint(last ? Math.min((now-last)/1000,.065) : 0);
+                last=now;
+            }
+            frame=requestAnimationFrame(tick);
+        }
+        function sync() {
+            cancelAnimationFrame(frame);
+            last=0;
+            const root=document.documentElement;
+            if (reduce.matches && storm) {
+                sky.style.opacity="0";
+                strikeAt=nextStrike=seconds+2;
+                paint(0);
+            }
+            if (strength && visible && !document.hidden && !reduce.matches &&
+                !root.hasAttribute("data-reveal") && !root.classList.contains("christmas-motion-off") &&
+                !document.body.classList.contains("christmas-motion-off")) frame=requestAnimationFrame(tick);
+        }
+        const size=new ResizeObserver(resize);
+        const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
+        const state=new MutationObserver(sync);
+        return data=>{
+            wind=Math.min(26,Math.max(0,Number(data?.wind)||0));
+            const next=data?.intensity||0;
+            if (strength===next && storm===!!data?.storm) return;
+            storm=!!data?.storm;
+            if (storm) {
+                sky.style.opacity="0";
+                scene.prepend(sky);
+                first=true;
+                strikeAt=nextStrike=seconds+1.8;
+            } else {
+                sky.remove();
+                sky.width=sky.height=0;
+            }
+            strength=next;
+            size.disconnect(); view.disconnect(); state.disconnect();
+            document.removeEventListener("visibilitychange",sync);
+            reduce.removeEventListener?.("change",sync);
+            if (strength) {
+                scene.append(canvas);
+                size.observe(scene); view.observe(scene);
+                state.observe(document.documentElement,{attributeFilter:["class","data-reveal"]});
+                state.observe(document.body,{attributeFilter:["class"]});
+                document.addEventListener("visibilitychange",sync);
+                reduce.addEventListener?.("change",sync);
+            } else {
+                canvas.remove(); canvas.width=canvas.height=0; drops=[]; beads=[];
+            }
+            sync();
+        };
+    }
+    let updateRain;
     const source = document.getElementById("wxSource");
     const clock = new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit"});
     let open = document.documentElement.dataset.trackerOpen === "true";
     let pending, next = 0, previous, snapshot, delayed = false;
     function render(data, delayed=false) {
+        if (data?.rain && !updateRain && typeof ResizeObserver !== "undefined" &&
+            typeof IntersectionObserver !== "undefined") updateRain=rainfall(card.querySelector(".weather-scene"));
+        updateRain?.(data);
         card.dataset.sky = data?.sky || "neutral";
         card.dataset.fog = data?.fog || "";
-        for (const key of ["rain","frost","night"]) card.dataset[key] = String(!!data?.[key]);
+        for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
         document.getElementById("finder-title").textContent = data?.title || "Find your bus";
         document.getElementById("wxDetail").textContent = data?.details || "Choose a starting point below.";
         source.hidden = !open;
@@ -78,10 +297,10 @@
     // Visual QA links are limited to Netlify previews and never report simulated data as live.
     if (typeof location !== "undefined" && /^deploy-preview-\d+--(?:noidabustt|noidabus)\.netlify\.app$/.test(location.hostname)) {
         const mode = new URLSearchParams(location.search).get("weather");
-        const samples = {dense:[180,8,45,0],light:[700,12,45,1],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
+        const samples = {dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
         if (Object.hasOwn(samples,mode)) {
             const [visibility,temperature_2m,weather_code,is_day] = samples[mode];
-            render(describe({current:{visibility,temperature_2m,weather_code,is_day,time:Date.now()/1000}},Date.now()));
+            render(describe({current:{visibility,temperature_2m,weather_code,is_day,wind_speed_10m:["storm","heavy"].includes(mode)?24:8,time:Date.now()/1000}},Date.now()));
             source.hidden=false;
             source.textContent="Weather preview · Simulated conditions";
             return;
