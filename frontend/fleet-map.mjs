@@ -470,7 +470,7 @@ function select(kind, id) {
 async function readFleet(path) {
     const response = await (window.NoidaApiConfig?.fetchFleet || fetch)(TRACKER_API + path, {
         cache: "no-store",
-        signal: AbortSignal.timeout(18000),
+        signal: AbortSignal.timeout(19000),
     });
     if (!response.ok) {
         const body = await response.json().catch(() => null);

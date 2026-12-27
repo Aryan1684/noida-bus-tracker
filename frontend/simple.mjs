@@ -237,7 +237,7 @@ async function load(first=false) {
     clearTimeout(timer);
     request?.abort();
     const current = request = new AbortController();
-    const timeout = setTimeout(()=>current.abort(),12000);
+    const timeout = setTimeout(()=>current.abort(),19000);
     const token = version;
     if (first) {
         summary();

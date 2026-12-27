@@ -714,7 +714,7 @@ async function loadNearbyBuses(
     try {
         let data;
         try {
-            const response = await fetchWithTimeout(url, { cache: "no-store" }, 15000);
+            const response = await fetchWithTimeout(url, { cache: "no-store" }, 19000);
             if (!response.ok) {
                 const body = await response.json().catch(() => null);
                 if (body?.maintenance === true) { window.location.replace("./maintenance.html"); return; }
@@ -731,7 +731,7 @@ async function loadNearbyBuses(
             const fallbackResponse = await fetchWithTimeout(
                 API_BASE_URL + "/api/buses?_refresh=" + Date.now(),
                 { cache: "no-store" },
-                15000
+                19000
             );
             if (!fallbackResponse.ok) {
                 const body = await fallbackResponse.json().catch(() => null);
