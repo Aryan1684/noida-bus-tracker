@@ -9,7 +9,7 @@ const APP_SHELL = [
   "./simple.mjs?v=2",
   "./direct-trips.mjs",
   "./install.css?v=1",
-  "./winter-window.css?v=8",
+  "./winter-window.css?v=9",
   "./nearby.js?v=4",
   "./nearby.css?v=6",
   "./night-bus.svg",
