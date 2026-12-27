@@ -247,7 +247,7 @@ async function load(first=false) {
         message("Finding buses…");
     }
     try {
-        const res = await fetch(window.NoidaApiConfig.baseUrl+query,{signal:current.signal,cache:"no-store"});
+        const res = await (window.NoidaApiConfig.fetchFleet || fetch)(window.NoidaApiConfig.baseUrl+query,{signal:current.signal,cache:"no-store"});
         if (!res.ok) throw Error();
         const data = await res.json();
         if (token!==version || current!==request) return;
