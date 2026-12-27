@@ -102,8 +102,23 @@ class RoleTests(unittest.TestCase):
                 self.assertEqual(client.get("/api/admin/analytics", headers={"x-admin-token": "admin"}).json(), {"remote": True})
                 forward.assert_called_once()
 
+    def test_fleet_connection_reuse_is_exclusive_and_cookie_free(self):
+        from queue import LifoQueue
+        from services.backend_role import _transport
+        import requests
+        with patch("services.backend_role._fleet_sessions", LifoQueue(2)):
+            with _transport("GET", "/api/buses") as first:
+                first.__self__.cookies.set("test", "one")
+                with _transport("GET", "/api/buses") as concurrent:
+                    self.assertIsNot(first.__self__, concurrent.__self__)
+            with _transport("GET", "/api/buses/nearby") as second:
+                self.assertIs(first.__self__, second.__self__)
+                self.assertFalse(second.__self__.cookies)
+            with _transport("GET", "/api/admin/health") as admin:
+                self.assertIs(admin, requests.request)
+
     def test_public_proxy_body_limit(self):
-        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.request") as request:
+        with patch("services.backend_role.MAX_PUBLIC_RESPONSE_BYTES", 3), patch("services.backend_role.requests.Session.request") as request:
             upstream = request.return_value.__enter__.return_value
             upstream.status_code = 200
             upstream.iter_content.return_value = [b"123", b"4"]
@@ -132,7 +147,7 @@ class RoleTests(unittest.TestCase):
 
     def test_worker_failure_returns_503(self):
         import requests
-        with patch("services.backend_role.requests.request", side_effect=requests.Timeout):
+        with patch("services.backend_role.requests.Session.request", side_effect=requests.Timeout):
             self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
 
 

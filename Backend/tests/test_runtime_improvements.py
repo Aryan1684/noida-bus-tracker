@@ -13,6 +13,18 @@ class RuntimeTests(TestCase):
     def setUp(self):
         self.client = TestClient(main.app)
 
+    def test_fleet_fast_json_matches_standard_encoding_and_preserves_fallback(self):
+        from datetime import datetime
+        from fastapi.encoders import jsonable_encoder
+        from starlette.responses import JSONResponse
+        data = {"buses": [{"bus_id": "दिल्ली", "speed_history": [{"speed": 12.5}]}]}
+        encode = main._fleet_endpoint(lambda: data)
+        self.assertEqual(encode().body, JSONResponse(jsonable_encoder(data)).body)
+        data["at"] = datetime(2026, 12, 1)
+        self.assertIs(encode(), data)
+        sleep = JSONResponse({"maintenance": True}, status_code=503)
+        self.assertIs(main._fleet_endpoint(lambda: sleep)(), sleep)
+
     def test_fleet_brotli_and_gzip(self):
         bus = dict(bus_id="A", latitude=28.5, longitude=77.4, gps_fix_time=time.time(), extra="x"*5000)
         with patch("main.get_direct_snapshot_status", return_value={"state":"available"}), \

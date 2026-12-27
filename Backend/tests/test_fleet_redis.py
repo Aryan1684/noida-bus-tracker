@@ -1,4 +1,5 @@
 import os
+import time
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.responses import JSONResponse
 from services import shared_state
 from services.backend_role import BackendRoleMiddleware
-from services.fleet_redis import FleetCache
+from services.fleet_redis import FleetCache, TTL
 
 
 class Store:
@@ -19,9 +20,10 @@ class Store:
         return self.values.get(key)
 
     def set(self, key, value, nx, px):
-        assert nx and 0 < px <= 2000
+        assert nx and 0 < px <= TTL * 1000
         if key in self.values:
             return False
+        self.px = px
         self.values[key] = value
         return True
 
@@ -59,9 +61,32 @@ class FleetRedisTests(unittest.TestCase):
                 self.assertEqual(result.headers["cache-control"], "no-store")
                 self.assertEqual(result.headers["x-tracker-poll-after"], "15")
             self.assertEqual(self.forward.call_count, 1)
-            clock.return_value = 102
+            clock.return_value = 100 + TTL
             client.get("/api/buses")
             self.assertEqual(self.forward.call_count, 2)
+
+    def test_slow_miss_reuses_only_remaining_budget(self):
+        with patch("services.fleet_redis.time", return_value=107) as clock, patch(
+                "services.backend_role.time.time", return_value=100):
+            client = self.replica()
+            self.assertEqual(client.get("/api/buses").headers["x-tracker-fleet-cache"], "stored")
+            self.assertEqual(self.store.px, 1000)
+            for replica in (client, self.replica()):
+                self.assertEqual(replica.get("/api/buses").headers["x-tracker-fleet-cache"], "hit")
+            self.assertEqual(self.forward.call_count, 1)
+            clock.return_value = 108
+            self.assertNotIn("x-tracker-fleet-cache", client.get("/api/buses").headers)
+            self.assertEqual(self.forward.call_count, 2)
+
+    def test_expiring_snapshot_or_fix_not_reused(self):
+        stamp = 1798377200
+        with patch("services.fleet_redis.time", return_value=stamp), patch(
+                "services.backend_role.time.time", return_value=stamp):
+            for bus in ({"snapshot_age_seconds": 295}, {"gps_fix_time": stamp - 3595},
+                        {"gps_age_seconds": 3590, "snapshot_age_seconds": 6}):
+                self.forward.return_value = JSONResponse({"feed_state":"available","count":1,"buses":[bus]})
+                self.assertNotIn("x-tracker-fleet-cache", self.replica().get("/api/buses").headers)
+            self.assertFalse(self.store.values)
 
     def test_isolation_and_sleep(self):
         client = self.replica()
@@ -94,7 +119,7 @@ class FleetRedisTests(unittest.TestCase):
         self.assertEqual(self.store.values, {})
 
     def test_live_gps_pending_route_stays_pending(self):
-        bus = {"gps_fix_time": 1760000000, "enrichment_status": "pending"}
+        bus = {"gps_fix_time": time.time(), "enrichment_status": "pending"}
         data = {"feed_state": "available", "count": 1, "buses": [bus], "enrichment_pending": True}
         for stale in (True, False):
             bus["snapshot_stale"] = stale
@@ -145,6 +170,6 @@ class FleetRedisTests(unittest.TestCase):
         self.addCleanup(db.delete, key)
         with patch.object(shared_state, "redis_client", return_value=db):
             self.replica().get("/api/buses")
-            self.assertTrue(0 < db.pttl(key) <= 2000)
+            self.assertTrue(0 < db.pttl(key) <= TTL * 1000)
             self.assertEqual(self.replica().get("/api/buses").content, healthy().body)
             self.assertEqual(self.forward.call_count, 1)
