@@ -37,6 +37,7 @@ from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
+from services import fleet_redis
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import start_collector_guard
 
@@ -258,7 +259,8 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     return {"success": True}
 
 app = FastAPI(title="Noida Electric Bus Tracker")
-app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG)
+app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG,
+                   cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
 app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
 app.add_middleware(shared_state.SubmissionLimit)
@@ -973,6 +975,7 @@ def admin_backend_status(x_admin_token: str | None = Header(default=None)):
     if not verify_admin_token(x_admin_token):
         raise HTTPException(status_code=401, detail="Invalid admin token")
     return JSONResponse({"role": BACKEND_ROLE, "rss_bytes": process_rss_bytes(),
+                         "fleet_cache_stats": dict(fleet_redis.stats),
                          "local_collector_running": collector_running(),
                          "offload_admin_reports": BACKEND_ROLE == "api" and offload_reports()},
                         headers={"Cache-Control": "no-store"})

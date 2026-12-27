@@ -54,3 +54,26 @@ fallback are follow-up work. A manual training POST is never automatically retri
 ## Primary load controls
 
 API forwarding caps public requests at six concurrent calls, four MiB per decoded public response, and four concurrent regular admin calls plus one separate expensive report/training call (eight MiB maximum per admin response). Excess requests receive 429 with Retry-After. This bounds proxy buffering, not total process RAM. Route observation reports and migration status live on the processing service. Optional OFFLOAD_ADMIN_REPORTS=1 on API moves analytics/mobile analytics dashboard reads to processing; event ingestion remains local. Leave this off until worker training/analytics peak memory is measured. The worker serializes expensive admin report/manual-training requests; automatic trainer can still overlap. Use /api/admin/backend-status and /api/admin/processing-status with the existing admin token to compare process RSS. RSS excludes other processes and is not the Render container memory metric. No automatic account switching.
+
+### Optional Redis fleet snapshots
+
+On split API replicas only, configure the same private TRACKER_REDIS_URL
+(use rediss:// for remote connections), worker origin and worker token.
+Set FLEET_REDIS_CACHE=1 and keep COMBINE_WEB_FLEET=1. Restart API replicas.
+No Redis service is provisioned by this change. The default is off.
+Set FLEET_REDIS_CACHE=0 and restart to disable fleet caching independently
+of place search and submission protection.
+
+Only anonymous GET /api/buses requests with no query or _refresh qualify.
+The outer access checks and traffic guard still run. Active sleep bypasses
+the cache. The API shares completed, available JSON snapshots only, for up
+to two seconds from the start of the worker call. Keep replica clocks in sync.
+The local copy uses the same deadline. Concurrent cold misses on separate
+replicas can still reach the worker. Redis failure falls back to the worker.
+The cache does not provide standby GPS collection.
+
+Check fleet_cache_stats on authenticated /api/admin/backend-status per API
+process for local_hits, redis_hits, misses, writes, value_bytes_written,
+writes_skipped, expired, invalid and skipped (absent counters are zero).
+Compare worker requests and combined outbound bytes before wider rollout.
+Remote Redis traffic counts towards provider quotas. Disable on regression.

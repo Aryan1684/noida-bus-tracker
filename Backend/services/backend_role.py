@@ -12,6 +12,7 @@ import requests
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
+from services import fleet_redis
 from services.analytics_service import verify_admin_token
 
 TOKEN_HEADER = "x-tracker-worker-token"
@@ -134,12 +135,15 @@ def _forward(method, path, query, headers, origin, token):
 
 
 class BackendRoleMiddleware:
-    def __init__(self, app, config):
+    def __init__(self, app, config, cache_allowed=None):
         self.app = app
         self.role, self.origin, self.token = config
         self.offload_reports = offload_reports()
         # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
         self.pending = None
+        self.cache_allowed = cache_allowed
+        self.cache = (fleet_redis.FleetCache(self.origin, self.token, MAX_PUBLIC_RESPONSE_BYTES)
+                      if self.role == "api" and cache_allowed and fleet_redis.enabled() else None)
         self.combine = os.getenv("COMBINE_WEB_FLEET", "1") != "0"
         self.failures = 0
         self.retry_after = 0.0
@@ -193,10 +197,12 @@ class BackendRoleMiddleware:
                      and not any(key in headers for key in (
                          "x-app-version", "x-app-platform", "x-admin-token", "authorization", "cookie"))
                      and not headers.get("user-agent", "").lower().startswith("dart/"))
+            if share and self.cache and not self.cache_allowed():
+                share = False
             if share:
                 task = self.pending
                 if task is None or task.done():
-                    task = asyncio.create_task(self._fetch(method, path, [], headers, fleet))
+                    task = asyncio.create_task(self._public_snapshot(headers))
                     self.pending = task
                     task.add_done_callback(self._release)
                 # A disconnected tab must not cancel other riders' requests.
@@ -205,6 +211,17 @@ class BackendRoleMiddleware:
                 response = await self._fetch(method, path, query, headers, fleet)
             return await response(scope, receive, send)
         return await self.app(scope, receive, send)
+
+    async def _public_snapshot(self, headers):
+        if self.cache:
+            cached = await run_in_threadpool(self.cache.read)
+            if cached is not None and self.cache_allowed():
+                return cached
+        started = time.time()
+        response = await self._fetch("GET", "/api/buses", [], headers, True)
+        if self.cache and self.cache_allowed():
+            await run_in_threadpool(self.cache.store, response, started)
+        return response
 
     def _release(self, task):
         if self.pending is task:
