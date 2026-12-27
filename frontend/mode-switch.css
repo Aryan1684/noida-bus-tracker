@@ -68,6 +68,8 @@ header a.normal-link { background:#dfede8; color:#005247 }
 .mode-symbol span,.mode-intro strong {will-change:transform,opacity}
 .mode-wheel.left {--dx:-52px}
 .mode-wheel.right {--dx:52px}
+/* Avoid occlusion culling the new map until the very first fade frame. */
+.mode-wipe.hold,.mode-wipe.unwind {opacity:.995}
 .mode-wipe.prepare {opacity:0}
 .mode-wipe.assemble {animation:mode-cover 95ms ease-out both}
 .assemble .mode-body {animation:dock-bus 180ms 60ms cubic-bezier(.18,.75,.23,1) both}

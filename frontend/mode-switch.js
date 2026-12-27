@@ -59,9 +59,9 @@
         }
         function settle(time) {
             if (sheet !== cover || !sheet.classList.contains("hold")) return;
-            quiet = last && time-last < 40 ? quiet+1 : 0;
+            quiet = last && time-last < 35 ? quiet+1 : 0;
             last = time;
-            if (quiet >= 2) reveal();
+            if (quiet >= 4) reveal();
             else frame = requestAnimationFrame(settle);
         }
         // Let synchronous map/layout startup finish without waiting for GPS or tiles.
@@ -69,7 +69,7 @@
             if (sheet !== cover || !sheet.classList.contains("hold")) return;
             clearTimeout(timeout);
             frame = requestAnimationFrame(settle);
-            timeout = setTimeout(reveal, 220);
+            timeout = setTimeout(reveal, 480);
         }, {once:true});
         timeout = setTimeout(reveal, 1800);
     }
