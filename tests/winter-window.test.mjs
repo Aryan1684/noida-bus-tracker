@@ -103,3 +103,11 @@ test("Drizzle, light rain, rain and heavy rain increase in intensity",()=>{
     assert.equal(values[0],0);
     assert.ok(values.slice(1).every((value,i)=>value>values[i]));
 });
+
+test("Only thunderstorm observations trigger lightning, even at the same rainfall intensity",()=>{
+    for (const weather_code of [0,51,63,65,82,95,96,99]) {
+        const data=describe({current:{...input,weather_code}},now);
+        assert.equal(data.storm,[95,96,99].includes(weather_code));
+        if (data.storm) assert.ok(data.rain && data.title.includes("Thunderstorms"));
+    }
+});
