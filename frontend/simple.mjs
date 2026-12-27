@@ -1,5 +1,6 @@
-import { lines, direct, arrivals, fresh } from "./direct-trips.mjs";
+import { lines, direct, arrivals, fresh, distanceMetres } from "./direct-trips.mjs";
 
+const nearbyKm = 5;
 const $ = selector => document.querySelector(selector);
 const form = $("form"), from = $("#from"), to = $("#to"), locate = $("#locate");
 const cards = $("#cards"), more = $("#more");
@@ -112,7 +113,9 @@ function draw(fit) {
         }
     } else if (locationPoint) {
         marker(locationPoint,"Your location","#2457cc");
-        bounds.extend(locationPoint);
+        const area = L.circle(locationPoint,{radius:nearbyKm*1000,color:"#00695b",weight:1.5,
+            fillOpacity:0.04,dashArray:"5 5",interactive:false}).addTo(layer);
+        bounds.extend(area.getBounds());
     }
     for (const bus of results) {
         const point = [bus.latitude,bus.longitude];
@@ -138,23 +141,14 @@ function summary() {
     panel.replaceChildren();
     if (!routes.length) return;
     const next = results.find(b=>!b.passed);
-    panel.dataset.state = next ? busState(next) : "idle";
     const options = next && !next.shared && !next.uncertain ? [next.line] : routes;
     const fares = [...new Set(options.map(r=>r.fare))].sort((a,b)=>a-b);
     const distances = options.map(r=>r.rideKm.toFixed(1));
     const range = [...new Set([Math.min(...distances),Math.max(...distances)])].join("–");
-    if (next) {
-        panel.append(text("strong",next.arrived ? "Arrived at "+from.value : (next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta),
-            text("span",next.bus_id+(next.arrived?" · Within 50 m":" → "+from.value)+(next.stopped && !next.arrived?" · Stopped":"")+(next.shared||next.uncertain?"":" · "+next.line.via)));
-    }
-    if (!next && results.length) {
-        panel.append(text("strong",results.length+" in this direction"),
-            text("span","Already past "+from.value+" · No pickup yet"));
-    }
-    if (next?.uncertain) panel.append(text("span","Check the destination before boarding."));
-    if (!results.length) panel.append(text("strong",routes.length===1 ? routes[0].via : "Your trip"));
-    panel.append(text("span",range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / ")));
-    panel.append($("#city").content.cloneNode(true));
+    const pickup = !next ? "" : next.arrived ? "Arrived at "+from.value
+        : (next.uncertain?"Possible pickup · ":"Next bus · ")+next.eta;
+    if (pickup) panel.append(text("strong",pickup+" · "));
+    panel.append(range+" km ride · Est. "+fares.map(f=>"₹"+f).join(" / "));
 }
 
 function list() {
@@ -294,7 +288,12 @@ async function load(first=false) {
             };
             refreshTrip();
         } else {
-            results = buses.filter(b=>Number.isFinite(b.distance_km)).sort((a,b)=>a.distance_km-b.distance_km);
+            // The API rounds distances. Check the unrounded GPS distance before
+            // rendering the same nearby set on the map and in the list.
+            const center = [locationPoint[1],locationPoint[0]];
+            results = buses.filter(b=>Number.isFinite(b.distance_km) && b.distance_km>=0
+                && b.distance_km<=nearbyKm && distanceMetres(center,b)<=nearbyKm*1000+1e-6)
+                .sort((a,b)=>a.distance_km-b.distance_km);
             for (const b of results) b.badge = b.distance_km < 1 ? Math.round(b.distance_km*1000)+" m" : b.distance_km.toFixed(1)+" km";
             message(results.length ? "Within 5 km · "+results.length : "No buses within 5 km",
                 results.length ? (map ? "Nearest first · Tap a bus to locate it" : "Nearest first") : "We’ll check again in a minute.");
@@ -332,7 +331,7 @@ locate.onclick = () => {
         if (token!==version) return;
         locate.disabled = false;
         locationPoint = [coords.latitude,coords.longitude];
-        query = "/api/buses/nearby?lat="+coords.latitude.toFixed(4)+"&lon="+coords.longitude.toFixed(4)+"&radius=5";
+        query = "/api/buses/nearby?lat="+coords.latitude.toFixed(4)+"&lon="+coords.longitude.toFixed(4)+"&radius="+nearbyKm;
         draw(true);
         load(true);
     },denied,{maximumAge:30000,timeout:10000,enableHighAccuracy:true});
@@ -374,7 +373,7 @@ async function mode() {
     map?.invalidateSize({pan:false});
     $("footer span").hidden = !trip;
     map?.setView([28.54,77.42],11,{animate:false});
-    if (!trip) return message("Buses near you","Use your location to see buses within 5 km.");
+    if (!trip) return message("Buses within 5 km","Use your location to see nearby buses.");
     if (catalogue) return edit();
     const token = version;
     message("Loading stops…");

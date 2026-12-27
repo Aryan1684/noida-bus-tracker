@@ -28,8 +28,6 @@ h1 { font-size:19px; margin:18px 0 4px; letter-spacing:-.5px }
 footer { text-align:center; font-size:12px; margin-top:20px }
 #cards[aria-busy=true] { height:150px; background:linear-gradient(#e7ede8 46%,transparent 46% 54%,#e7ede8 54%); border-radius:14px }
 @media (max-width:360px) { .card { padding:10px } .card b { max-width:100px } }
-#summary { display:grid; gap:3px; margin-top:12px; padding:12px 14px; border-radius:14px; background:#dff3ea; color:#094b41; font-size:14px; overflow-wrap:anywhere }
-#summary strong { font-size:20px }
 #cards h2 { font-size:15px; margin:16px 0 6px }
 .card.passed b { color:#374959; background:#e9eef2 }
 .card.possible b { color:#824710; background:#ffeed6 }
@@ -43,23 +41,14 @@ footer { text-align:center; font-size:12px; margin-top:20px }
 .trip-stop.stop-B { background:#ac360e }
 form label { white-space:nowrap }
 
-/* Boarding board */
-.brand { width:29px; height:29px; margin-right:8px; vertical-align:middle }
+/* Simple mode controls */
+.brand { width:32px; height:32px; margin-right:8px; vertical-align:middle }
 header strong { display:flex; align-items:center }
 form { padding:10px; background:#e3eee8; border-radius:20px }
 form label { padding-left:8px }
 #swap { background:#fff; box-shadow:0 2px 4px #0a47360d }
 #find { background:linear-gradient(115deg,#00675e,#00734f); letter-spacing:.1px }
 button:active { filter:brightness(.94) }
-#summary { background:linear-gradient(145deg,#092f39,#0d494a 65%,#14585a); color:#d3ece7; padding:16px 17px 0; border-radius:20px; overflow:hidden; font-size:13px; box-shadow:0 6px 16px #132e3214 }
-#summary strong { color:white; font-size:clamp(20px,5.8vw,25px); letter-spacing:-.6px; line-height:1.2; margin-bottom:3px }
-#summary[data-state=arrived] strong { color:#d1fc76 }
-#summary strong::before { content:""; display:inline-block; width:9px; height:9px; margin:0 10px 3px 3px; border-radius:100%; background:#bff582; box-shadow:0 0 0 5px #d1fc761c }
-#summary[data-state=idle] strong::before { display:none }
-#summary[data-state=possible] strong::before { background:#ffd78e }
-.city { width:calc(100% + 34px); margin:0 -17px; height:auto; display:block; max-height:99px }
-.coach { transform:translateX(203px) }
-.train { transform:translateX(42px) }
 #jump { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px }
 #jump button { width:auto; flex:1 0 auto; padding:0 11px; min-height:44px; font-size:13px; border-radius:22px; color:var(--ink); background:var(--wash) }
 .approaching { --ink:#006458; --wash:#dbf3eb }
@@ -89,9 +78,6 @@ button:active { filter:brightness(.94) }
   .ride span { font-size:14px }
 }
 @media(prefers-reduced-motion:no-preference) {
-  .train { animation:metro 16s linear infinite }
-  .coach { animation:drive 12s ease-in-out infinite }
-  #summary[data-state=arrived] .coach { animation:pull-in .9s ease-out both }
   .bus-pin.arrived::after { animation:signal 2s ease-out infinite }
   .bus-pin.approaching svg { animation:float-bus 2.7s ease-in-out infinite }
   .ride { animation:board-in .32s ease-out backwards; animation-delay:calc(var(--order)*45ms) }
@@ -99,9 +85,6 @@ button:active { filter:brightness(.94) }
   @keyframes board-in { from { opacity:0; transform:translateY(8px) } }
   @keyframes signal { to { transform:scale(1.55); opacity:0 } }
   @keyframes float-bus { 50% { transform:translateY(-1.5px) } }
-  @keyframes pull-in { from { transform:translateX(70px) } to { transform:translateX(203px) } }
-  @keyframes drive { 0% { transform:translateX(26px) } 40%,58% { transform:translateX(203px) } 84% { transform:translateX(380px) } 84.01% { transform:translateX(-115px) } 100% { transform:translateX(26px) } }
-  @keyframes metro { 0% { transform:translateX(26px) } 69% { transform:translateX(370px) } 69.01% { transform:translateX(-110px) } 100% { transform:translateX(26px) } }
 }
 @media(max-width:480px) {
   form { padding:8px; gap:6px }
@@ -109,3 +92,4 @@ button:active { filter:brightness(.94) }
   form select { margin:0; min-height:30px; padding:0; text-overflow:ellipsis }
   #swap { min-height:44px }
 }
+#summary { color:#095847; font-size:14px; overflow-wrap:anywhere }

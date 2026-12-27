@@ -134,7 +134,10 @@ function measure(line,bus,points) {
 // Measure from A on the direction-specific road, not from the centre of
 // a roundabout or from the nearest point anywhere on the route.
 function metresToBoarding(line,bus) {
-    const [lon,lat] = line.ridePath[0];
+    return distanceMetres(line.ridePath[0],bus);
+}
+
+export function distanceMetres([lon,lat],bus) {
     const rad = Math.PI/180;
     const a = Math.sin((bus.latitude-lat)*rad/2)**2
         + Math.cos(lat*rad)*Math.cos(bus.latitude*rad)*Math.sin((bus.longitude-lon)*rad/2)**2;
