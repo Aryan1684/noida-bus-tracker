@@ -14,6 +14,7 @@ try {
                 if (event.animationName==="ink-in") sessionStorage.setItem("wipeStart",document.documentElement.dataset.reveal);
                 if (event.animationName==="ink-out") window.wipeEnd = document.documentElement.dataset.reveal;
                 if (event.animationName==="snap-roof") window.logoAssembled = true;
+                if (event.animationName==="roll-out") window.logoSeparated = true;
             });
         });
         await page.route("**/*",route=>{
@@ -37,7 +38,7 @@ try {
             await button.tap();
             await page.waitForURL("http://127.0.0.1:8776"+target);
             if (motion==="no-preference") {
-                await page.waitForFunction(name=>window.wipeEnd===name && window.logoAssembled,animation);
+                await page.waitForFunction(name=>window.wipeEnd===name && window.logoAssembled && window.logoSeparated,animation);
                 assert.equal(await page.evaluate(()=>sessionStorage.getItem("wipeStart")),animation);
             }
             else assert.equal(await page.evaluate(()=>document.documentElement.dataset.reveal),undefined);

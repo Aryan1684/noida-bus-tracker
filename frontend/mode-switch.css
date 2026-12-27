@@ -20,7 +20,7 @@ header a.normal-link { background:#dfede8; color:#005247 }
 .mode-stroke path { fill:none; stroke:#192342; stroke-linecap:round; stroke-linejoin:round }
 [data-reveal="normal"] .mode-stroke { transform:scaleX(-1) }
 .curl .mode-stroke path { animation:ink-in 410ms linear both }
-.unwind .mode-stroke path { animation:ink-out 405ms 415ms linear both }
+.unwind .mode-stroke path { animation:ink-out 385ms 600ms linear both }
 @keyframes ink-in {
     0% { stroke-dasharray:0 2; stroke-width:2 }
     35% { stroke-dasharray:.33 2; stroke-width:10 }
@@ -39,20 +39,26 @@ header a.normal-link { background:#dfede8; color:#005247 }
 .mode-intro strong { font:750 clamp(18px,4vw,24px)/1.2 system-ui,sans-serif; letter-spacing:-.6px; color:#fffbed }
 .mode-intro svg { width:clamp(106px,30vmin,154px); overflow:visible }
 .curl .mode-intro { visibility:hidden }
-.unwind .mode-intro { animation:exit-brand 125ms 390ms ease-in both }
-.mode-intro svg { animation:turn-bus 360ms cubic-bezier(.35,0,.15,1) both }
-.mode-wheel.left { --dx:-55vw; --dy:26px }
-.mode-wheel.right { --dx:55vw; --dy:-26px }
-.mode-wheel { animation:roll-in 230ms cubic-bezier(.4,0,.15,1) both }
-.mode-body { animation:dock-bus 245ms 45ms cubic-bezier(.22,.85,.35,1.25) both }
-.mode-roof { animation:snap-roof 185ms 137ms cubic-bezier(.22,.85,.35,1.25) both }
-.mode-intro strong { animation:show-name 145ms 160ms ease-out both }
+.unwind .mode-intro { animation:exit-brand 155ms 535ms ease-in both }
+.mode-intro svg { animation:turn-bus 345ms cubic-bezier(.35,0,.15,1) both, depart-bus 195ms 475ms ease-in forwards }
+.mode-wheel.left { --dx:max(-55vw,-310px); --dy:26px }
+.mode-wheel.right { --dx:min(55vw,310px); --dy:-26px }
+.mode-wheel { animation:roll-in 230ms cubic-bezier(.4,0,.15,1) both, roll-out 200ms 480ms cubic-bezier(.55,0,.8,.4) forwards }
+.mode-body { animation:dock-bus 245ms 45ms cubic-bezier(.22,.85,.35,1.25) both, lift-body 195ms 465ms ease-in forwards }
+.mode-roof { animation:snap-roof 185ms 137ms cubic-bezier(.22,.85,.35,1.25) both, lift-roof 170ms 430ms ease-in forwards }
+.mode-intro strong { animation:show-name 145ms 160ms ease-out both, hide-name 120ms 440ms ease-in forwards }
 @keyframes turn-bus { from { transform:rotateY(-48deg) rotateX(17deg) } }
 @keyframes roll-in { from { transform:translate(var(--dx),var(--dy)) } }
 @keyframes dock-bus { from { opacity:0; transform:translateY(-55px) } }
 @keyframes snap-roof { from { opacity:0; transform:translate(52px,-42px) } }
 @keyframes show-name { from { opacity:0; transform:translateY(9px) } }
-@keyframes exit-brand { to { opacity:0; transform:scale(.88) } }
+@keyframes exit-brand { to { opacity:0 } }
+@keyframes lift-roof { to { transform:translate(64px,-58px) rotate(8deg); opacity:0 } }
+@keyframes lift-body { to { transform:translateY(-52px); opacity:0 } }
+@keyframes roll-out { to { transform:translate(var(--dx),var(--dy)) } }
+@keyframes depart-bus { to { transform:rotateY(35deg) rotateX(-8deg) } }
+@keyframes hide-name { to { opacity:0; transform:translateY(8px) } }
+@media(max-height:360px) { .mode-intro svg { width:90px } }
 @media(prefers-reduced-motion:no-preference) {
     .simple-link,.normal-link { transition:transform .15s ease }
     .simple-link:active,.normal-link:active { transform:scale(.95) }
