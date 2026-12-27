@@ -142,6 +142,10 @@ class BackendRoleMiddleware:
         # ASGI event-loop state only. Never short-circuit health, writes or scheduled sleep.
         self.pending = None
         self.cache_allowed = cache_allowed
+        self.standby = os.getenv("STANDBY_READ_TOKEN", "") if self.role == "processing" else ""
+        if self.standby and (len(self.standby) < 32 or self.standby == self.token
+                             or not self.standby.isascii() or not self.standby.isalnum()):
+            raise ValueError("Use a distinct random hexadecimal standby credential of at least 32 characters")
         self.cache = (fleet_redis.FleetCache(self.origin, self.token, MAX_PUBLIC_RESPONSE_BYTES)
                       if self.role == "api" and cache_allowed and fleet_redis.enabled() else None)
         self.combine = os.getenv("COMBINE_WEB_FLEET", "1") != "0"
@@ -169,6 +173,13 @@ class BackendRoleMiddleware:
             if method == "GET" and path == "/api/livez":
                 return await self.app(scope, receive, send)
             provided = request.headers.get(TOKEN_HEADER, "")
+            if (self.standby and method == "GET" and path in ("/api/buses", "/api/buses/nearby")
+                    and secrets.compare_digest(provided.encode(), self.standby.encode())):
+                # The standby is web-only. Never bypass the website sleep schedule.
+                if not self.cache_allowed or not self.cache_allowed():
+                    return await JSONResponse({"maintenance": True, "kind": "sleep"}, 503,
+                                              headers={"Cache-Control": "no-store"})(scope, receive, send)
+                return await self.app(scope, receive, send)
             if not selected or not secrets.compare_digest(provided.encode(), self.token.encode()):
                 response = JSONResponse({"detail": "Not found"}, status_code=404)
                 return await response(scope, receive, send)

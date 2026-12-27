@@ -150,8 +150,20 @@ def _run_history_sync():
         _wait_for_cycle(_stop_event, sync_interval, night)
 
 
-def _run_forecast_training():
-    print("Forecast model trainer thread started", flush=True)
+def external_training():
+    return os.getenv("EXTERNAL_FORECAST_TRAINER") == "1"
+
+
+def run_external_trainer(night_mode, paused):
+    global _night_mode, _paused
+    _night_mode = night_mode
+    _paused = paused
+    _run_forecast_training(trainer_only=True)
+
+
+def _run_forecast_training(trainer_only=False):
+    reader_only = external_training() and not trainer_only
+    print("Forecast model reader started" if reader_only else "Forecast trainer started", flush=True)
     while not _training_stop_event.is_set():
         if _paused():
             _training_stop_event.wait(5)
@@ -162,7 +174,11 @@ def _run_forecast_training():
             continue
         try:
             from services.forecast_training_service import train_forecast_model, forecast_model_status, _load_model, feature_upgrade_due, RETRAIN_INTERVAL_SECONDS
-            _load_model()
+            if not trainer_only:
+                _load_model()
+            if reader_only:
+                _wait_for_cycle(_training_stop_event, FORECAST_TRAIN_CHECK_SECONDS, night)
+                continue
             status = forecast_model_status()
             age = time.time() - float(status.get("trained_at") or 0)
             from services.database_config import CONFIG
@@ -210,7 +226,7 @@ def start_collector(enrich=None, paused=None, night_mode=None):
     if not (_training_thread and _training_thread.is_alive()):
         _training_thread = threading.Thread(
             target=_run_forecast_training,
-            name="forecast-model-trainer",
+            name="forecast-model-reader" if external_training() else "forecast-model-trainer",
             daemon=True,
         )
         _training_thread.start()
