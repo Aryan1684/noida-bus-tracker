@@ -71,7 +71,10 @@ Only anonymous GET /api/buses requests with no query or _refresh qualify.
 The outer access checks and traffic guard still run. Active sleep bypasses
 the cache. The API shares available GPS snapshots with the original pending route
 flags and fix times intact. Stale snapshots bypass storage. Data is shared for up
-to two seconds from the start of the worker call. Keep replica clocks in sync.
+to eight seconds from the start of the worker call, including queue and transport.
+A seven-second worker read leaves at most one second of reuse. Hits never
+renew the deadline. Snapshots within eight seconds of the minimum feed expiry
+or the public GPS visibility cutoff are not cached. Keep replica clocks in sync.
 The local copy uses the same deadline. Concurrent cold misses on separate
 replicas can still reach the worker. Redis failure falls back to local memory and then the worker.
 The cache does not provide standby GPS collection.

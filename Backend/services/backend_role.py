@@ -2,6 +2,8 @@
 Default monolith behavior remains unchanged. No automatic failover or quota rotation.
 """
 import asyncio
+from contextlib import contextmanager
+from queue import Empty, Full, LifoQueue
 import os
 import secrets
 import threading
@@ -105,6 +107,31 @@ def _passive_response():
                                  "X-Tracker-Passive": "1"})
 
 
+_fleet_sessions = LifoQueue(maxsize=_FLEET_WORKERS)
+
+
+@contextmanager
+def _transport(method, path):
+    # Reuse TLS connections only for public reads. Each request leases an
+    # exclusive session, never sharing caller headers or upstream cookies.
+    if method != "GET" or path not in ("/api/buses", "/api/buses/nearby"):
+        yield requests.request
+        return
+    try:
+        session = _fleet_sessions.get_nowait()
+        _fleet_sessions.task_done()
+    except Empty:
+        session = requests.Session()
+    try:
+        yield session.request
+    finally:
+        session.cookies.clear()
+        try:
+            _fleet_sessions.put_nowait(session)
+        except Full:
+            session.close()
+
+
 def _forward(method, path, query, headers, origin, token):
     admin = path.startswith("/api/admin/")
     # Dashboard status cards load concurrently; keep expensive reports/training
@@ -124,8 +151,9 @@ def _forward(method, path, query, headers, origin, token):
             outbound["x-admin-token"] = headers["x-admin-token"]
         # Never retry a manual training POST or follow redirects carrying secrets.
         timeout = (4, 90 if method == "POST" else 12)
-        with requests.request(method, origin + path, params=query, headers=outbound,
-                              timeout=timeout, allow_redirects=False, stream=True) as upstream:
+        with _transport(method, path) as request, request(
+                method, origin + path, params=query, headers=outbound,
+                timeout=timeout, allow_redirects=False, stream=True) as upstream:
             if not 200 <= upstream.status_code <= 599 or 300 <= upstream.status_code < 400:
                 return _unavailable()
             chunks = bytearray()

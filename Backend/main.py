@@ -1,4 +1,5 @@
 import base64
+from functools import wraps
 import json
 import math
 import os
@@ -1515,7 +1516,21 @@ def _assemble_processed_buses():
     )
 
 
-@app.get("/api/buses")
+def _fleet_endpoint(build):
+    """Encode JSON-native GPS histories once, in the sync endpoint thread."""
+    @wraps(build)
+    def endpoint(*args, **kwargs):
+        payload = build(*args, **kwargs)
+        if not isinstance(payload, dict):
+            return payload
+        try:
+            return JSONResponse(payload)
+        except TypeError:
+            # Preserve FastAPI's normal conversion of datetime and other rich values.
+            return payload
+    return endpoint
+
+
 def get_buses():
     # The existing packaged Fleet Map understands this envelope. Keep this
     # inside the endpoint so CORS applies to the cross-origin WebView fetch.
@@ -1869,7 +1884,6 @@ def get_location_label(
     return {**result, "cached": False}
 
 
-@app.get("/api/buses/nearby")
 def get_nearby_buses(
     lat: float = Query(...),
     lon: float = Query(...),
@@ -1913,6 +1927,10 @@ def get_nearby_buses(
         "enrichment_pending": any(bus.get("enrichment_status") == "pending" for bus in nearby_buses),
         "buses": nearby_buses
     }
+
+
+app.get("/api/buses")(_fleet_endpoint(get_buses))
+app.get("/api/buses/nearby")(_fleet_endpoint(get_nearby_buses))
 
 
 @app.get("/api/routes")
