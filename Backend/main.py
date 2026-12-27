@@ -920,7 +920,12 @@ def save_seasonal_theme(payload: SeasonalEventsUpdate, x_admin_token: str | None
 
 @app.get("/api/livez")
 async def api_livez():
-    return {"status": "ok"}
+    # Expose only the effective public capacity, never credentials or internal URLs.
+    return JSONResponse({"status": "ok"}, headers={
+        "Cache-Control": "no-store",
+        "X-Tracker-Fleet-Limit": str(traffic_gate.limits["fleet"]) if traffic_gate.enabled else "disabled",
+        "X-Tracker-Role": BACKEND_ROLE,
+    })
 
 
 def _health_details():
