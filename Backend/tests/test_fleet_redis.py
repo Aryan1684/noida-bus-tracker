@@ -49,11 +49,13 @@ class FleetRedisTests(unittest.TestCase):
     def test_shared_hit_local_hit_and_expiry(self):
         with patch("services.fleet_redis.time") as clock, patch("services.backend_role.time.time", return_value=100):
             clock.return_value = 100
-            self.replica().get("/api/buses?_refresh=1")
+            first = self.replica().get("/api/buses?_refresh=1")
+            self.assertEqual(first.headers["x-tracker-fleet-cache"], "stored")
             client = self.replica()
             for i in range(2):
                 result = client.get("/api/buses")
                 self.assertEqual(result.content, healthy().body)
+                self.assertEqual(result.headers["x-tracker-fleet-cache"], "hit")
                 self.assertEqual(result.headers["cache-control"], "no-store")
                 self.assertEqual(result.headers["x-tracker-poll-after"], "15")
             self.assertEqual(self.forward.call_count, 1)

@@ -92,5 +92,6 @@ class FleetCache:
             self.local = stamp, response
             stats["writes"] += 1
             stats["value_bytes_written"] += len(value)
+            return True
         else:
             stats["writes_skipped"] += 1
