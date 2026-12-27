@@ -2089,3 +2089,9 @@ def route_history_page():
                                     f"style-src 'nonce-{nonce}'; connect-src 'self'; "
                                     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"),
     })
+
+
+# Vercel imports main:app. Export a separate ASGI app there so none of the
+# primary startup hooks, database jobs, admin routes or ML collectors run.
+if os.getenv("VERCEL") == "1":
+    from services.gps_backup import app as app
