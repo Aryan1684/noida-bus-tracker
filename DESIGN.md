@@ -1,0 +1,44 @@
+---
+version: alpha
+name: Noida Bus Tracker
+colors:
+  primary: "#1769D2"
+  on-primary: "#FFFFFF"
+  surface: "#FFFFFF"
+  on-surface: "#15181D"
+  background: "#F5F6F8"
+  error: "#C53B32"
+typography:
+  body:
+    fontFamily: Inter
+    fontWeight: 400
+    lineHeight: 1.45
+---
+
+## Overview
+
+A rider should be able to choose a starting point, see the nearest useful bus and judge the age of its position at a glance.
+
+## Colors
+
+Use the light web palette above as the default. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
+
+## Typography
+
+Use Inter with system fallbacks on the web. Keep registration numbers, distances, units and update ages legible at large text sizes. Allow long stop names to wrap.
+
+## Layout
+
+Keep location, radius and search together. Prioritize the map and nearby results over downloads or contribution prompts. On phones, keep map controls clear of bottom sheets and attribution. Aim for 48px touch targets on the web and 48dp on Android.
+
+## Motion & Micro-interaction
+
+Keep direction arrows visible during refresh. Respect reduced motion during zoom and follow transitions. Retain the selected bus and map position when new data arrives.
+
+## Components
+
+Show GPS age beside each bus. Distinguish a forecast from a measured position. Preserve the last known timestamp during outages. Show different messages for no nearby buses, denied location, stale data and overnight service pauses. Offer manual place search when location is unavailable.
+
+## Do's and Don'ts
+
+Preserve safety labels, attribution and consent text. Never infer live service from cached coordinates. Check shared roads, both travel directions, slow data, night mode and narrow screens against the list view.
