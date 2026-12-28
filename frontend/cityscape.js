@@ -8,12 +8,11 @@
   const layers = ["sky", "towers", "lamps"].map(name => scene.querySelector(".city-" + name).getContext("2d"));
   if (layers.some(c => !c)) return;
   const button = card.querySelector("#viewCity");
-  const hours = card.querySelector("#cityHours");
-  const choices = [...hours.querySelectorAll("button")];
+  const heading = card.querySelector("#cityHeading");
   // Only request the selected painting, leaving the SVG fallback in place
-  // until it decodes. Weather updates can overtake a manual scene change.
+  // until it decodes. A resize or forecast can supersede an in-flight image.
   const TAU = Math.PI * 2;
-  // Let the first weather response choose a painting before falling back to sunset.
+  // Give the first forecast a chance to arrive before using the IST fallback.
   let waiting = true;
   setTimeout(() => {waiting = false; requestPaint();}, 1200);
   let pending, last = "", current, loading, failed;
@@ -46,15 +45,11 @@
     pending = 0;
     const w = scene.clientWidth, h = scene.clientHeight;
     if (!w || !h) return;
-    const {hour,phase,sky,storm,rain,fog} = card.dataset;
-    const automatic = !hour || hour==="now";
-    if (waiting && automatic && !phase) return;
-    // Lighting can be previewed. Conditions and readings always come from the same forecast.
+    const {phase,sky,storm,rain,fog} = card.dataset;
+    if (waiting && !phase) return;
+    const expanded = !heading.hidden;
     const wet = storm==="true" || rain==="true";
-    const localHour = new Date(Date.now()+19800000).getUTCHours();
-    const fallback = localHour<6 || localHour>=19 ? "night" : localHour===6 ? "dawn" :
-      localHour>=17 ? "sunset" : "day";
-    const mode = automatic ? phase || fallback : hour;
+    const mode = phase || fallbackPhase();
     const rail = scene.querySelector(".viaduct").offsetHeight;
     const compact = rail < 90;
     const url = "assets/noida-" + mode + (w <= 600 ? "-small" : "") + ".webp";
@@ -62,10 +57,10 @@
       load(url);
       return;
     }
-    // A fast second click may have restored the existing image.
+    // Ignore pending loads if the existing image fits again.
     loading = null;
     const scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1450000/(w*h)));
-    const key = [mode,!!hour,wet,storm,fog,sky,w,h,rail,scale].join();
+    const key = [mode,expanded,wet,storm,fog,sky,w,h,rail,scale].join();
     if (last === key) return;
     const track = h-rail;
     if (track < 2) return;
@@ -129,9 +124,9 @@
     // Crop the artwork without stretching it. Leave the horizon visible
     // above the train, and let the foliage continue under the bridge.
     const ratio=current.naturalWidth/current.naturalHeight;
-    const width=Math.max((track+rail*.44)*ratio, w*(hour ? 1 : .8));
+    const width=Math.max((track+rail*.44)*ratio, w*(expanded ? 1 : .8));
     const height=width/ratio;
-    const x=width<w ? w-width : (w-width)*(compact ? (hour ? .56 : .34) : .58);
+    const x=width<w ? w-width : (w-width)*(compact ? (expanded ? .56 : .34) : .58);
     const y=Math.min(0, track-height*(mode==="night" ? .79 : .88));
     box(0,0,w,h,ink);
     ctx.save();
@@ -326,36 +321,46 @@
     new ResizeObserver(sync).observe(scene);
     const changes=new MutationObserver(sync);
     changes.observe(root,{attributeFilter:["class","data-reveal"]});
-    changes.observe(card,{attributeFilter:["class","data-light","data-fog","data-rain","data-hour"]});
+    changes.observe(card,{attributeFilter:["class","data-light","data-fog","data-rain","data-city-open"]});
     reduce.addEventListener?.("change",sync);
     document.addEventListener("visibilitychange",sync);
   }
   skyLife();
 
-  function choose(hour) {
-    const open = !!hour;
-    if (open) card.dataset.hour=hour;
-    else delete card.dataset.hour;
+  // Open-Meteo supplies the sunrise/sunset phase via noida-weather.js.
+  // If no forecast is available, keep lighting on Noida time, even abroad.
+  const ist = new Intl.DateTimeFormat("en-GB", {timeZone:"Asia/Kolkata",hour:"2-digit",hourCycle:"h23"});
+  function fallbackPhase() {
+    const hour = Number(ist.format(Date.now()));
+    if (hour < 6 || hour >= 19) return "night";
+    if (hour === 6) return "dawn";
+    return hour >= 17 ? "sunset" : "day";
+  }
+  function checkClock() {
+    if (!document.hidden && !card.dataset.phase && card.dataset.light !== fallbackPhase()) requestPaint();
+  }
+  setInterval(checkClock,60000);
+  document.addEventListener("visibilitychange",checkClock);
+  window.addEventListener("pageshow",checkClock);
+
+  function expand(open) {
+    heading.hidden=!open;
+    card.toggleAttribute("data-city-open",open);
     button.setAttribute("aria-expanded",String(open));
-    const label = open ? "Return to weather" : "Explore the illustrated city";
+    const label = open ? "Collapse city view" : "Expand city view";
     button.setAttribute("aria-label",label);
     button.title=label;
-    hours.hidden=!open;
-    choices.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.hour===hour)));
     requestPaint();
   }
-  button.addEventListener("click",()=>choose(card.dataset.hour ? null : "now"));
-  choices.forEach(b=>b.addEventListener("click",()=>choose(b.dataset.hour)));
+  button.addEventListener("click",()=>expand(heading.hidden));
   card.addEventListener("keydown",e=>{
-    if(e.key==="Escape" && card.dataset.hour) {choose(null);button.focus();}
+    if(e.key==="Escape" && !heading.hidden) {expand(false);button.focus();}
   });
-  // Direct review links may open the art without overriding source readings.
   card.classList.add("illustrated");
   button.hidden=false;
-  const review = new URLSearchParams(location.search).get("city");
-  if (choices.some(b=>b.dataset.hour===review)) choose(review);
+  // Older city links still open the illustration, without locking its lighting.
+  expand(new URLSearchParams(location.search).has("city"));
   new ResizeObserver(requestPaint).observe(scene);
   new MutationObserver(requestPaint).observe(card,{attributes:true,
     attributeFilter:["data-phase","data-sky","data-night","data-storm","data-rain","data-fog"]});
-  requestPaint();
 })();

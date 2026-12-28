@@ -135,8 +135,8 @@
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
     <link rel="stylesheet" href="transit.css?v=1">
-    <link rel="stylesheet" href="city.css?v=7">
-    <script defer src="cityscape.js?v=4"></script>
+    <link rel="stylesheet" href="city.css?v=8">
+    <script defer src="cityscape.js?v=5"></script>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -211,23 +211,14 @@
                     <div id="wxSource" hidden><span></span><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
                 </div>
                 <div id="weatherActions"></div>
-                <button type="button" id="viewCity" aria-label="Explore the illustrated city" title="Explore the illustrated city" aria-expanded="false" aria-controls="cityHours" hidden>
+                <button type="button" id="viewCity" aria-label="Explore the illustrated city" title="Explore the illustrated city" aria-expanded="false" aria-controls="cityHeading" hidden>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M3 18h18M5 14a7 7 0 0 1 14 0M1 14h22M12 1v2M2 5l2 2m16 0 2-2M8 21h8"/>
+                        <path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/>
                         <path d="m6 6 12 12M6 18 18 6"/>
                     </svg>
                     <span>City view</span>
                 </button>
-                <div id="cityHours" hidden>
-                    <h2><span class="city-kicker">Illustrated city</span><span class="celebration-kicker">Happy New Year 2027</span>Noida</h2>
-                    <div role="group" aria-label="Illustrated time of day">
-                        <button type="button" data-hour="now">Now</button>
-                        <button type="button" data-hour="dawn">Dawn</button>
-                        <button type="button" data-hour="day">Day</button>
-                        <button type="button" data-hour="sunset">Sunset</button>
-                        <button type="button" data-hour="night">Night</button>
-                    </div>
-                </div>
+                <h2 id="cityHeading" hidden><span class="city-kicker">Illustrated city</span><span class="celebration-kicker">Happy New Year 2027</span>Noida</h2>
             </header>
             <nav class="finder-jumps" aria-label="Nearby tracker sections">
                 <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>
