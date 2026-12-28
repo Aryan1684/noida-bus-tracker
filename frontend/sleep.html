@@ -1,21 +1,176 @@
 <!doctype html>
-<html data-analytics-path="/sleep.html" lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d1b"><meta name="robots" content="noindex,follow"><title>Night shift • Noida Bus Tracker</title><link rel="icon" href="assets/noida-bus-tracker-mark.svg"><link rel="stylesheet" href="sleep.css"><script src="api-config.js?v=1" defer></script><script src="sleep.js?v=7" defer></script><link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
-<link rel="stylesheet" href="winter-window.css?v=6">
-<script src="night-glass.js?v=1" defer></script>
+<html data-analytics-path="/sleep.html" lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d1b"><meta name="robots" content="noindex,follow"><title>Night shift • Noida Bus Tracker</title><link rel="icon" href="assets/noida-bus-tracker-mark.svg"><script src="api-config.js?v=2" defer></script><script src="sleep.js?v=9" defer></script><link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
+<link rel="stylesheet" href="winter-window.css?v=10">
+<link rel="stylesheet" href="sleep.css?v=6">
+<script src="night-glass.js?v=6" defer></script>
+<script src="night-ride.js?v=5" defer></script>
 <script src="analytics.js?v=11" defer></script></head>
 <body><header><a class="brand" href="./"><img src="assets/noida-bus-tracker-mark.svg" alt="" width="36" height="36">Noida Bus Tracker</a><span class="night-label"><i></i> NIGHT SHIFT</span></header>
-<main><section class="scene" aria-label="Noida night window"><div class="dawn"></div><div class="starfield" id="starfield"></div><div class="moon-track" id="moonTrack"><div class="moon"><i></i><i></i><i></i></div></div><div class="cloud c1"></div><div class="cloud c2"></div><svg aria-hidden="true" class="city" viewBox="0 0 800 330" preserveAspectRatio="xMidYMax slice"><defs><linearGradient id="buildings" x2="0" y2="1"><stop stop-color="#28334c"/><stop offset="1" stop-color="#111829"/></linearGradient><linearGradient id="body" x2="0" y2="1"><stop stop-color="#a8c7ad"/><stop offset="1" stop-color="#517e70"/></linearGradient><radialGradient id="pool"><stop stop-color="#e3b878" stop-opacity=".26"/><stop offset="1" stop-color="#e3b878" stop-opacity="0"/></radialGradient></defs><path fill="#172238" d="M0 240v-55h38v-35h40v50h30v-88h38v88h42v-58h36v20h40v-77h51v100h43v-62h30v-33h40v85h42v-110h42v95h42v-55h34v-26h44v74h48v-36h40v52h40v-74h38v101h20v90H0z"/><path fill="url(#buildings)" d="M0 268v-72h62v-28h42v100h42v-104h53v104h50v-76h65v76h177v-98h58v98h40v-119h54v119h39v-69h51v69h67v62H0z"/><g id="windows" fill="#f3c58e" opacity=".65"><path d="M161 181h5v8h-5zm16 18h5v8h-5zm83 10h5v8h-5zm26 20h5v8h-5zm224-44h5v8h-5zm17 35h5v8h-5zm80-56h5v8h-5zm16 20h5v8h-5zm66 32h5v8h-5z"/></g><g opacity=".84">
-    <path stroke="#26394d" stroke-width="12" d="M60 153v124m207-124v124m150-124v124m130-124v124m187-124v124"/>
-    <path stroke="#49576d" stroke-width="10" d="M0 153h800"/>
-    <path stroke="#95adbc" stroke-width="2" d="M0 148h800"/>
-    <image class="night-train" href="aqua-metro.svg" x="260" y="121" width="280" height="27"/>
-</g><path d="M0 277H800V330H0z" fill="#0b101c"/><path d="M0 310H800" stroke="#3b4558" stroke-dasharray="40 35" stroke-width="2"/><ellipse cx="400" cy="281" rx="180" ry="31" fill="url(#pool)"/><g class="lamp" fill="none" stroke="#596075" stroke-width="4"><path d="M190 280V152q0-15 15-15h20"/><path d="M610 280V152q0-15-15-15h-20"/></g><g fill="#ffe3a1"><rect x="215" y="134" width="18" height="5" rx="2"/><rect x="567" y="134" width="18" height="5" rx="2"/></g><g class="bus"><ellipse cx="400" cy="281" rx="116" ry="8" fill="#070b13"/><rect x="290" y="215" width="220" height="57" rx="13" fill="url(#body)"/><path d="M307 220h179q12 0 16 14l2 15H299v-19q0-10 8-10" fill="#1b3040"/><path d="M335 220v29m37-29v29m37-29v29m37-29v29" stroke="#8eb3a1" stroke-width="3"/><path d="M467 234q7 8 14 0" fill="none" stroke="#eddbb5" stroke-width="2" stroke-linecap="round"/><rect x="302" y="255" width="95" height="4" rx="2" fill="#d5e6c9" opacity=".6"/><rect x="498" y="257" width="7" height="6" rx="2" fill="#ffdeb0"/><circle cx="334" cy="273" r="13" fill="#0b1120" stroke="#607384" stroke-width="3"/><circle cx="470" cy="273" r="13" fill="#0b1120" stroke="#607384" stroke-width="3"/><text x="345" y="266" fill="#122b2c" font-size="8" font-weight="700">NOIDA • ELECTRIC</text></g><g class="zzz" fill="#d6ddf6" font-family="system-ui" font-weight="600"><text x="490" y="211" font-size="13">z</text><text x="508" y="190" font-size="17">z</text><text x="530" y="164" font-size="23">Z</text></g></svg><div id="nightNote" hidden><strong></strong><span></span></div>
-<canvas id="mistPane" aria-hidden="true" hidden></canvas>
-<div id="paneTools" hidden>
-    <button type="button" id="wipeAll">Clear glass</button>
-    <button type="button" id="penMode" aria-pressed="false">Write</button>
-    <button type="button" id="nextNote" hidden>New note</button>
-</div>
-<div class="scene-caption"><span>NOIDA AFTER HOURS</span><span id="sceneTime">IST</span></div></section>
-<section class="content"><p class="eyebrow" id="sleepEyebrow"><span></span> THE TRACKER IS TAKING A NAP</p><h1 id="headline">Hey stranger,<br>even buses need sleep.</h1><p class="lead" id="sleepLead">The web tracker is off duty for a little while. The Android app is still available for late-night explorers.</p><div class="clock"><div><span class="small">NEXT DEPARTURE</span><div class="digits" id="countdown" aria-label="Time until tracking resumes">--:--:--</div></div><div class="return"><span class="small" id="wakeLabel">WEB WAKES AT</span><strong id="wakeAt">4:45 AM</strong><span>India Standard Time</span></div><div class="progress" aria-hidden="true"><i id="progressBar"></i></div></div><p id="status" class="status" role="status">Checking the nightly schedule…</p><div class="actions"><a class="primary" id="primaryAction" href="downloads/noida-bus-tracker.apk">Get the Android app <span>↗</span></a><button id="feedbackToggle" aria-expanded="false" aria-controls="feedback">Feedback never sleeps <span>↗</span></button></div>
-<form id="feedback" hidden><h2>Can’t sleep either?</h2><p>Tell us what would make your next ride better.</p><label>Rating<select name="rating" required><option value="">Choose a rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Okay</option><option value="2">2 · Poor</option><option value="1">1 · Very poor</option></select></label><label>Category<select name="feedback_type" required><option value="general">General</option><option value="bug">Bug / issue</option><option value="feature">Feature idea</option><option value="design">Design</option><option value="bus-data">Bus data</option><option value="other">Other</option></select></label><label>Your feedback<textarea name="message" maxlength="1000" required rows="3" placeholder="Tell us what happened…"></textarea></label><button class="primary" type="submit">Send feedback</button><p id="feedbackStatus" role="status"></p></form></section></main><footer><span>Good night, Noida. See you on the other side of sunrise.</span><span><a href="about.html" style="color:inherit">About</a> · <a href="contact.html" style="color:inherit">Contact</a> · <a href="support.html" style="color:inherit">Support</a> · <a href="terms.html" style="color:inherit">Terms</a> · <a href="privacy.html" style="color:inherit">Privacy</a> · <a href="refund-policy.html" style="color:inherit">Refunds</a></span><span id="scheduleText">12:30 AM – 4:45 AM · IST</span></footer></body></html>
+<main>
+<section class="ride" aria-label="Noida at night, illustrated">
+  <div class="scene" data-stop="0">
+    <div class="panorama" aria-hidden="true">
+      <div class="place garden"></div><div class="place station"></div>
+      <div class="place fountain"></div>
+    </div>
+    <div id="atmosphere" aria-hidden="true"></div>
+    <div class="dawn"></div>
+    <div class="starfield" id="starfield" aria-hidden="true"><b></b><b></b></div>
+    <div class="fireworks" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="scene-caption"><span>Noida after hours</span><span id="sceneTime">IST</span></div>
+    <svg class="street" aria-hidden="true" viewBox="0 0 600 250" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <!-- Viewboxes select individual cutouts from one transparent painting. -->
+        <image id="streetArt" href="assets/night-riders.webp" width="1254" height="1254"/>
+        <linearGradient id="beam">
+          <stop stop-color="#fff1bd" stop-opacity=".76"/><stop offset="1" stop-color="#ffe1a4" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="reflection" x2="0" y2="1">
+          <stop stop-color="#ffc889" stop-opacity=".58"/>
+          <stop offset="1" stop-color="#e77d5d" stop-opacity=".04"/>
+        </linearGradient>
+        <linearGradient id="lit" x2="0" y2="1">
+          <stop stop-color="#fff9d6"/><stop offset=".48" stop-color="#ffc274"/><stop offset="1" stop-color="#e37447"/>
+        </linearGradient>
+        <linearGradient id="street" x2="0" y2="1">
+          <stop stop-color="#475572"/><stop offset=".22" stop-color="#2d3650"/><stop offset="1" stop-color="#090f23"/>
+        </linearGradient>
+        <radialGradient id="glow">
+          <stop stop-color="#ffefb4" stop-opacity=".98"/><stop offset=".22" stop-color="#ffd373" stop-opacity=".57"/><stop offset="1" stop-color="#ffb533" stop-opacity="0"/>
+        </radialGradient>
+        <pattern id="rail" width="157" height="175" patternUnits="userSpaceOnUse">
+          <path d="M0 68H157V80H0z M42 80l13 16v79h15V96l14-16" fill="#121a34"/>
+          <path d="M0 69h157M0 73h157M45 81l13 16v70" stroke="#657294" stroke-width="2" fill="none"/>
+          <path d="M0 78h157" stroke="#070c20" stroke-width="3"/>
+        </pattern>
+        <g id="light">
+          <path d="M0 200V86q0-18 18-18h23" fill="none" stroke="#0a1224" stroke-width="5"/>
+          <path d="M26 69L-12 210H78L41 69" fill="#ffebae" opacity=".09"/>
+          <circle cx="33" cy="70" r="54" fill="url(#glow)"/>
+          <rect x="22" y="67" width="22" height="5" rx="2" fill="#fff7c2"/>
+        </g>
+        <g id="rim">
+          <circle r="8.3" fill="none" stroke="#fff1bd" stroke-width="1.9" stroke-dasharray="2 4.52"/>
+          <path d="M-3 0h6" stroke="#bab8b6" stroke-width="2"/>
+        </g>
+        <g id="pool" fill="url(#reflection)">
+          <path d="M-28 0h56l-9 2 8 1-12 1 8 2-6 1 18 2-27 3 20 1-10 2 13 1-11 1 16 3-15 1 5 2H-24l7-2-24-1 20-3-10-2 19-1-23-2 18-2-12-1 8-1-18-1 25-2-20-2z"/>
+        </g>
+      </defs>
+      <g class="platform">
+        <image class="express" href="aqua-metro.svg" x="118" y="33" width="364" height="35"/>
+        <path d="M0 68H600V175H0z" fill="url(#rail)"/>
+      </g>
+      <path d="M0 189H600V250H0z" fill="url(#street)"/>
+      <g>
+        <path d="M0 191H600" stroke="#ffc26c" stroke-width="6" stroke-dasharray="22 20"/>
+        <path d="M0 238H600" stroke="#a1b6cb" stroke-width="3" stroke-dasharray="56 34" opacity=".54"/>
+      </g>
+      <g id="roadside">
+      <use href="#light" x="15"/><use href="#light" transform="translate(573) scale(-1 1)"/>
+      <!-- Locked for the night. Only the streetlamp reaches the shutter. -->
+      <g class="kiosk">
+        <ellipse cx="54" cy="202" rx="60" ry="7" fill="#101227" opacity=".9"/>
+        <svg x="0" y="100" width="110" height="102" viewBox="10 418 428 398"><use href="#streetArt"/></svg>
+        <g transform="rotate(-8 55 162)">
+          <path d="M36 158l19-12 19 12" fill="none" stroke="#ccb497" stroke-width="1.4"/>
+          <rect x="23" y="154" width="64" height="20" rx="2" fill="#251d30" stroke="#b1a199" stroke-width="1.5"/>
+          <text x="55" y="169" font-size="14" font-family="system-ui" font-weight="700" text-anchor="middle" fill="#ddd3bf">CLOSED</text>
+        </g>
+      </g>
+      <g class="metro-sign">
+        <path d="M57 198v-83" stroke="#0a1f35" stroke-width="10"/>
+        <circle cx="57" cy="113" r="26" fill="#fff5ce" stroke="#1e3c4c" stroke-width="5"/>
+        <path d="M40 125v-22l17 17 17-17v22" fill="none" stroke="#018284" stroke-width="6"/>
+        <rect x="11" y="143" width="92" height="26" rx="3" fill="#15293e" stroke="#a4dfd6" stroke-width="2"/>
+        <text x="57" y="161" font-size="15" text-anchor="middle" fill="white" font-weight="600">Sector 52</text>
+      </g>
+      <g class="flowers">
+        <svg x="4" y="99" width="105" height="105" viewBox="918 490 328 326"><use href="#streetArt"/></svg>
+      </g>
+      <g class="stop">
+        <!-- The pickup post shares the front door's centre line at rest. -->
+        <g id="pickupPost" transform="translate(411 85)">
+          <path d="M0 12v94" stroke="#0a1827" stroke-width="6"/>
+          <path d="M1 13v87" stroke="#f3cf84" stroke-width="2"/>
+          <rect x="-15" y="-16" width="30" height="32" rx="7" fill="#123d43" stroke="#ffe7b6" stroke-width="2"/>
+          <g fill="#ffe6b1"><rect x="-9" y="-10" width="18" height="18" rx="4"/>
+            <path d="M-7 6h4v5h-4zm10 0h4v5h-4z"/>
+          </g>
+          <g fill="#133146"><rect x="-7" y="-6" width="14" height="7" rx="1"/>
+            <circle cx="-5" cy="4.5" r="1.5"/><circle cx="5" cy="4.5" r="1.5"/>
+          </g>
+        </g>
+        <ellipse cx="506" cy="195" rx="89" ry="10" fill="#15162caa"/>
+        <svg x="411" y="60" width="184" height="138" viewBox="441 417 475 399" preserveAspectRatio="none"><use href="#streetArt"/></svg>
+        <rect x="433" y="63" width="137" height="23" rx="6" stroke="#ac8952" stroke-width="2" fill="#06303b"/>
+        <text id="stopSign" x="501" y="80" fill="#fff5cd" font-size="15" text-anchor="middle" font-family="system-ui" font-weight="700">Botanical Garden</text>
+        <ellipse cx="501" cy="194" rx="77" ry="10" fill="#f8a44244"/>
+      </g>
+      <use href="#pool" transform="translate(45 206) scale(1 1.7)"/>
+      <use href="#pool" transform="translate(524 209) scale(1.5 1.7)"/>
+      </g>
+      <g transform="translate(39.5 0)">
+      <g id="coach">
+        <ellipse cx="265" cy="216" rx="164" ry="9" fill="#050d19" opacity=".88"/>
+        <path d="M410 186L580 163V234L410 192" fill="url(#beam)"/>
+        <use href="#pool" transform="translate(403 216) scale(.7 1.4)"/>
+        <use href="#pool" transform="translate(124 217)" opacity=".67"/>
+        <svg x="108" y="111" width="320" height="106" viewBox="0 0 1254 415"><use href="#streetArt"/></svg>
+        <circle cx="413" cy="188" r="23" fill="url(#glow)"/>
+        <g class="entry" id="doorway">
+          <path d="M353 138h37v65h-37z" fill="url(#lit)"/>
+          <path d="M355 143h33v39h-33Z" fill="#694936" opacity=".65"/>
+          <path d="M359 147v34m24-34v34m-24-10 8 9m16-9-8 9" stroke="#ffda8c" fill="none" stroke-width="2"/>
+          <path d="M353 201l-47 22q65 11 131 0l-47-22" fill="url(#reflection)"/>
+          <path d="M353 188h37m-37 6h37m-37 6h37" stroke="#694028" stroke-width="3"/>
+        </g>
+        <g class="door left">
+          <svg x="353" y="138" width="18.5" height="65" viewBox="960 106 73 255"><use href="#streetArt"/></svg>
+        </g>
+        <g class="door right">
+          <svg x="371.5" y="138" width="18.5" height="65" viewBox="1033 106 73 255"><use href="#streetArt"/></svg>
+        </g>
+        <g transform="translate(190 198)"><use class="wheel" href="#rim"/></g>
+        <g transform="translate(335 198)"><use class="wheel" href="#rim"/></g>
+      </g>
+      </g>
+    </svg>
+    <div id="nightNote" hidden><strong></strong><span></span></div>
+    <canvas id="mistPane" aria-hidden="true" hidden></canvas>
+    <div id="paneTools" hidden>
+      <button type="button" id="pauseRide" title="Pause animation" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+          <path d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+        </svg><span>Pause animation</span>
+      </button>
+      <button type="button" id="wipeAll" title="Draw on misted glass">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 3h9M2 7h7M3 11h3M13 21h8M5 20l1-5L17 4q2-2 4 0t0 4L10 19zM15 6l4 4"/>
+        </svg><span>Fog glass</span>
+      </button>
+      <button type="button" id="penMode" aria-pressed="false">Write</button>
+      <button type="button" id="nextNote" title="Read a note" hidden>
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 6 9 7 9-7"/>
+        </svg><span>Read note</span>
+      </button>
+    </div>
+  </div>
+</section>
+<section class="content"><p class="eyebrow" id="sleepEyebrow"><span></span> WEB TRACKING PAUSED</p><h1 id="headline">Good night, Noida.</h1><p class="lead" id="sleepLead">Nearby Buses is available in the Android app.</p><div class="clock"><div><span class="small">RESUMES IN</span><div class="digits" id="countdown" aria-label="Time until tracking resumes">--:--:--</div></div><div class="return"><span class="small" id="wakeLabel">BACK AT</span><strong id="wakeAt">—</strong><span>India Standard Time</span></div><div class="progress" aria-hidden="true">
+  <svg viewBox="0 0 24 24" class="moonMark"><path d="M10 3A9.3 9.3 0 1 0 21 15Q8 18 10 3Z" fill="currentColor"/><path d="m17 2 1 4 4 1-4 1-1 4-1-4-4-1 4-1Z" fill="currentColor"/></svg>
+  <div class="time-track"><i id="progressBar">
+    <svg viewBox="0 0 40 24" class="clock-bus">
+      <path d="M3 5h25q3 0 5 4l4 6v5H3Z" fill="#ffd99c" stroke="#141a2b" stroke-width="2"/>
+      <path d="M6 7h5v6H6zm7 0h5v6h-5zm7 0h4v10h-4zm6 0h4l4 6h-8Z" fill="#2e4351"/>
+      <path d="M5 16h14m8 0h8" stroke="#ac6538" stroke-width="1.4"/>
+      <circle cx="10" cy="20" r="3.2" fill="#182e42" stroke="#fed599"/>
+      <circle cx="29" cy="20" r="3.2" fill="#182e42" stroke="#fed599"/>
+    </svg>
+  </i></div>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <path d="M6 16a6 6 0 1 1 12 0M1 16h22M5 20h14M12 3v3M2 8l2 2m18-2-2 2M6 4l1 2m11-2-1 2"/>
+  </svg>
+</div></div><p id="status" class="status" role="status">Checking the nightly schedule…</p><div class="actions"><a class="primary" id="primaryAction" aria-label="Download the Android app" href="downloads/noida-bus-tracker.apk">Android app <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 1v10M4 7l4 4 4-4M2 11v3h12v-3"/></svg></a><button id="feedbackToggle" aria-expanded="false" aria-controls="feedback">Feedback <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 2h14v9H6l-4 3v-3H1Z"/></svg></button></div>
+<form id="feedback" hidden><h2>Can’t sleep either?</h2><p>Tell us what would make your next ride better.</p><label>Rating<select name="rating" required><option value="">Choose a rating</option><option value="5">5 · Excellent</option><option value="4">4 · Good</option><option value="3">3 · Okay</option><option value="2">2 · Poor</option><option value="1">1 · Very poor</option></select></label><label>Category<select name="feedback_type" required><option value="general">General</option><option value="bug">Bug / issue</option><option value="feature">Feature idea</option><option value="design">Design</option><option value="bus-data">Bus data</option><option value="other">Other</option></select></label><label>Your feedback<textarea name="message" maxlength="1000" required rows="3" placeholder="Tell us what happened…"></textarea></label><button class="primary" type="submit">Send feedback</button><p id="feedbackStatus" role="status"></p></form></section></main><footer><span>Noida Bus Tracker</span><span><a href="about.html" style="color:inherit">About</a> · <a href="contact.html" style="color:inherit">Contact</a> · <a href="support.html" style="color:inherit">Support</a> · <a href="terms.html" style="color:inherit">Terms</a> · <a href="privacy.html" style="color:inherit">Privacy</a> · <a href="refund-policy.html" style="color:inherit">Refunds</a></span><span id="scheduleText"></span></footer></body></html>
