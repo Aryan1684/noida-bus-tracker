@@ -23,7 +23,7 @@ A rider should be able to choose a starting point, see the nearest useful bus an
 
 ## Colors
 
-Use light navigation, indigo lettering and green actions on the main tracker. The illustrated skyline uses warm sunset colours and separate road and rail levels. Keep the weather copy clear of both vehicles. Fleet navigation uses a dark station sign. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
+Use light navigation, indigo lettering and green actions on the main tracker. Keep the riverbank and towers fixed as the light changes. Reflect the same skyline in the water above the metro line. Place the time controls below the panorama and let them wrap at large text sizes. Keep the weather copy clear of both vehicles. Fleet navigation uses a dark station sign. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
 
 ## Typography
 
