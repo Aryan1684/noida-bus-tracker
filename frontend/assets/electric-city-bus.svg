@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 62">
+  <defs>
+    <linearGradient id="shell" x2="0" y2="1">
+      <stop stop-color="#aff7ec"/><stop offset=".6" stop-color="#47dbbc"/><stop offset="1" stop-color="#00a294"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".3" y2="1">
+      <stop stop-color="#fcd9a0"/><stop offset="1" stop-color="#ff9852"/>
+    </linearGradient>
+    <g id="wheel">
+      <circle r="10" fill="#09162b"/><circle r="6.7" fill="#b3c7d7"/>
+      <circle r="4.6" fill="#35495b"/><circle r="2.1" fill="#d5eeef"/>
+    </g>
+  </defs>
+  <path fill="#a8becc" d="M20 9l6-7h56l9 7zm80 0 6-5h18l6 5z"/>
+  <path d="M31 5h42" stroke="#485f79" stroke-dasharray="3 2" stroke-width="3"/>
+  <path d="M2 49V12q0-6 7-6h126q8 0 11 7l11 23v12q0 5-6 5H8q-6 0-6-4z" fill="url(#shell)" stroke="#102943" stroke-width="2"/>
+  <path d="M4 11h139l12 25H4z" fill="#102137"/>
+  <path fill="url(#glass)" d="M8 14h15v17H8zm18 0h15v17H26zm18 0h15v17H44zm37 0h15v17H81zm18 0h16v17H99zm38 0h5l9 17h-14z"/>
+  <path fill="#253953" d="M8 31v-5h5v-4h4v4h5v5zm20 0v-4h6v-5h3v5h4v4zm56 0v-5h6v-4h3v4h3v5zm18 0v-5h5v-5h3v5h5v5z"/>
+  <path fill="#087268" d="M3 40h39l9 8h49l10-8h46v11H3z"/>
+  <path fill="#142d44" d="M61 11h18v41H61zm56 0h18v41h-18z"/>
+  <path stroke="#7db0bf" stroke-width="5" d="M66 16v26m8 0V16m48 0v26m8 0V16"/>
+  <path d="M6 12h127M6 37h50m27 0h26" stroke="#fff" opacity=".6"/>
+  <path fill="#ffefb7" d="M145 39h12v5h-9z"/><path fill="#ff6543" d="M2 37h5v8H2z"/>
+  <path fill="#e0fff5" d="M47 39h6l-3 4h4l-7 7 2-5h-5z"/>
+  <use href="#wheel" x="29" y="51"/><use href="#wheel" x="105" y="51"/>
+  <text x="82" y="45" fill="#09243b" font-size="6" font-weight="bold" font-family="sans-serif">NOIDA</text>
+</svg>
