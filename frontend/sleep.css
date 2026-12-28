@@ -29,18 +29,69 @@ body main,html.season-2026 body.season-sleep>main {
   overflow:hidden;border:1px solid #ffffff30;min-width:0
 }
 .ride .scene,html.season-2026 .season-sleep .ride .scene {
-  position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.36;
+  position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1.5;
   width:100%;height:auto;min-height:0;border:0;border-radius:0;background:#091b40;box-shadow:none
 }
 .scene>* {position:absolute}
-.panorama,.dawn {
-  inset:0 -24% 10%;background:url(assets/noida-night-small.webp) center/cover no-repeat;
-  transition:transform 1.8s ease-in-out
+/* One atlas keeps all four stops decoded during the crossing. */
+.panorama,.dawn,.place,#atmosphere {position:absolute;inset:0;pointer-events:none}
+
+.place {opacity:0;background-size:201% 201%;background-image:url(assets/night-ride.webp)}
+.garden {background-position:0 0}
+.station {background-position:100% 0}
+.fountain {background-position:0 100%}
+.home {background-position:100% 100%}
+[data-stop="0"] .garden,[data-stop="1"] .station,
+[data-stop="2"] .fountain,[data-stop="3"] .home {opacity:1}
+.dawn {background:linear-gradient(0deg,#ffc690a6,#e0837840 54%,transparent);opacity:var(--dawn,0)}
+.scene:not([data-stop="1"]) .platform,
+.scene:not([data-stop="1"]):not([data-arriving="1"]) .metro-sign,
+.scene[data-arriving="2"] .metro-sign,
+.scene:not([data-stop="0"]) .kiosk,
+.scene[data-arriving] .kiosk,
+.scene:not([data-stop="2"]):not([data-arriving="2"]) .flowers,
+.scene:is([data-stop="1"],[data-stop="3"]) .starfield,
+.scene[data-stop="3"]:not(.missing-art) :is(.street,.dawn,.fireworks,#paneTools) {display:none!important}
+.wheel {transform-box:fill-box;transform-origin:center}
+#atmosphere i {
+  position:absolute;left:var(--x);top:var(--y);width:var(--r);height:var(--r);border-radius:50%;
+  animation:firefly var(--duration) ease-in-out var(--delay) infinite alternate;
+  background:#ffe997;box-shadow:0 0 8px 2px #ffba4373;opacity:.65
 }
-.dawn {background:linear-gradient(0deg,#ffc690,#e0837877 54%,transparent);opacity:var(--dawn,0)}
-[data-stop="1"] .panorama {transform:translateX(-14%)}
-[data-stop="2"] .panorama {transform:translateX(13%)}
-[data-stop="3"] .panorama {transform:translateX(-5%)}
+@keyframes firefly {
+  0% {opacity:.1;transform:translate(-6px,7px)}
+  63% {opacity:1}
+  100% {opacity:.4;transform:translate(15px,-13px)}
+}
+[data-stop="1"] #atmosphere i,[data-stop="3"] #atmosphere i {
+  background:linear-gradient(transparent,#ebebffae);width:1px;height:10%;top:-12%;box-shadow:none;
+  animation:rainfall .85s linear var(--delay) infinite
+}
+@keyframes rainfall {to{transform:translate(-28px,1100%)}}
+[data-stop="2"] #atmosphere i {
+  top:54%;height:4px;width:2px;background:white;box-shadow:0 0 5px #ffdf9b;
+  animation:spray 1.5s ease-out var(--delay) infinite
+}
+@keyframes spray {
+  0% {transform:translateY(0);opacity:0}
+  50% {transform:translateY(-20px);opacity:.88}
+  100% {transform:translateY(8px);opacity:0}
+}
+[data-stop="3"] #atmosphere {inset:0 21% 69% 16%;overflow:hidden}
+[data-stop="3"] #atmosphere i {animation-duration:3.8s;opacity:.4}
+.steam {display:none}
+[data-stop="3"] .steam {display:block;left:62%;bottom:69%;width:4%;height:14%}
+.steam i {
+  position:absolute;inset:0;border-radius:50%;border-left:2px solid #fff5ce99;
+  filter:blur(1px);animation:curl 3s infinite
+}
+.steam i:nth-child(2){animation-delay:-1s;left:28%}
+.steam i:nth-child(3){animation-delay:-2s;left:55%}
+@keyframes curl {0%{opacity:0;transform:translateY(55%)}30%{opacity:.8}100%{opacity:0;transform:translate(-25%,-30%) rotate(26deg)}}
+#postcard:not([hidden]) {
+  display:flex;gap:6px;align-items:center;bottom:10px;right:12px;padding:8px 14px;z-index:3;border-radius:12px;
+  border:1px solid #ffffff80;background:#211b26e8;color:#fff3ce;font-size:.84rem
+}
 .starfield {inset:0 0 55%;opacity:var(--stars,1)}
 .star {
   position:absolute;background:white;border-radius:50%;width:var(--size);height:var(--size);
@@ -60,8 +111,7 @@ body main,html.season-2026 body.season-sleep>main {
 .ride .street {width:100%;left:0;bottom:0;display:block}
 .express {animation:cross 16s linear -8s infinite}
 @keyframes cross {from{transform:translateX(510px)}to{transform:translateX(-510px)}}
-#passengers use,#sleeping {visibility:hidden}
-[data-stop="3"] #sleeping {visibility:visible}
+#passengers use {visibility:hidden}
 .tail {transform-origin:10px 20px;animation:wag 1.3s ease-in-out infinite alternate}
 @keyframes wag {to{transform:rotate(-23deg)}}
 .door {transition:transform .18s;transform-box:fill-box}
@@ -71,13 +121,16 @@ body main,html.season-2026 body.season-sleep>main {
 .ride .christmas-night-art {display:none}
 body main .ride .scene .scene-caption {
   inset:0 0 auto;display:flex;gap:10px;justify-content:space-between;align-items:start;
-  padding:14px 16px 24px;background:linear-gradient(#031028b0,transparent);
+  padding:15px 14px 24px;background:linear-gradient(#0310288c,transparent);justify-content:flex-end;
   text-transform:uppercase;font-size:.625rem;overflow-wrap:anywhere
 }
-.scene-caption span:last-child {white-space:nowrap}
+.scene-caption span:last-child {white-space:nowrap;text-shadow:0 1px 3px #000}
+body main .ride .scene-caption span:first-child {position:absolute;clip-path:inset(50%);height:1px;width:1px}
+.scene[data-stop="2"] .scene-caption {background:none}
+.scene[data-stop="3"] .scene-caption {background:none}
 .scene:has(#mistPane:not([hidden])) .scene-caption,.scene:has(#nightNote:not([hidden])) .scene-caption {display:none}
-.ride #paneTools:not([hidden]) {top:34px;left:9px;right:auto;flex-wrap:wrap}
-.ride #paneTools button {font:600 .75rem system-ui;min-height:44px;border-radius:12px;background:#061638ab;cursor:pointer;padding:7px 10px}
+.ride #paneTools:not([hidden]) {top:8px;left:9px;right:auto;flex-wrap:wrap}
+.ride #paneTools button {font:600 .75rem system-ui;min-height:44px;border-radius:22px;background:#101629b8;cursor:pointer;padding:7px 12px}
 .ride #paneTools.open {top:8px;right:8px}
 .ride #paneTools [aria-pressed=true] {background:#ffe3a5}
 .ride #nightNote {background:#05162ee6;overflow:auto;padding:64px 12px 12px;pointer-events:auto}
@@ -99,7 +152,7 @@ button,.actions a {cursor:pointer;min-height:48px;line-height:1.25;font:600 .88r
 #pickup:focus-visible {outline-color:#05477a}
 .ride .offscreen *,html.christmas-motion-off .fireworks * {animation-play-state:paused!important}
 .fireworks {display:none;inset:0;pointer-events:none}
-html.newyear-2027:not(.christmas-motion-off,.remote-season-generic) .fireworks {display:block}
+html.newyear-2027:not(.christmas-motion-off,.remote-season-generic) .scene:not([data-stop="3"]) .fireworks {display:block}
 .fireworks i {
   position:absolute;left:38%;top:24%;width:24%;aspect-ratio:1;opacity:0;
   background:repeating-conic-gradient(#fff7b9 0deg 2deg,transparent 3deg 14deg);
@@ -155,7 +208,7 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .brand img {width:30px;height:30px}
   .night-label {font-size:.56rem;letter-spacing:.08em}
   .ride {border-radius:18px}
-  .ride .scene,html.season-2026 .season-sleep .ride .scene {aspect-ratio:1.55;min-height:200px}
+  .ride .scene,html.season-2026 .season-sleep .ride .scene {aspect-ratio:1.5;min-height:200px}
   .ride-controls:not([hidden]) {padding:10px 12px;gap:7px}
   .ride-controls strong {font-size:.88rem}
   #rideCount {font-size:.72rem}
@@ -167,8 +220,7 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .actions>* {flex:1 auto;min-height:48px;font-size:.82rem;padding:10px}
   .status {margin-bottom:12px}
   footer {padding:12px 16px;line-height:1.75}
-  .ride #paneTools:not(.open) {top:32px}
-  .ride #paneTools button {font-size:.7rem;padding:5px 8px}
+  .ride #paneTools button {font-size:.7rem;padding:5px 9px}
   .season-2026 .season-sleep main .content .christmas-greeting {margin-bottom:12px}
 }
 @media(max-width:360px) {
@@ -190,3 +242,8 @@ body main .ride .scene-caption span:first-child {overflow:hidden;white-space:now
 @media(max-width:370px) {
   .actions a,.actions button,html.season-2026 .season-sleep main .actions>* {font-size:.75rem;gap:5px;padding:10px 8px}
 }
+
+.scene.missing-art {background:#102042 url(assets/noida-night-small.webp) center/cover}
+.scene .platform {transition:opacity .32s}
+.scene[data-arriving="2"] .platform {opacity:0}
+.ride:has(#pickup[aria-disabled]) #paneTools {visibility:hidden}

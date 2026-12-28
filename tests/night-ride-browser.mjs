@@ -31,6 +31,8 @@ try {
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
       document.querySelector(".scene").clientWidth<=document.querySelector(".ride").clientWidth+1),"Fit "+width);
     await fits();
+    assert.equal(await page.locator(".kiosk text").last().textContent(),"CLOSED");
+    assert.equal(await page.locator('image[href*="chai-stall"]').count(),0);
     await button.focus();
     assert.ok(await button.evaluate(b=>b.matches(":focus-visible") && getComputedStyle(b).outlineStyle!=="none"));
     for(let i=1;i<=4;i++) {
@@ -41,6 +43,12 @@ try {
       else await button.tap();
       await page.waitForSelector('#pickup:not([aria-disabled])');
       assert.equal(await scene.getAttribute("data-stop"),String(i%4));
+      assert.equal(await page.locator(".kiosk").isVisible(),i===4);
+      if(i===3){
+        const download=page.waitForEvent("download");
+        await page.locator("#postcard").tap();
+        assert.equal((await download).suggestedFilename(),"good-night-noida.jpg");
+      } else assert.ok(await page.locator("#postcard").isHidden());
       assert.equal(await page.locator("#passengers use").evaluateAll(seats=>seats.filter(s=>getComputedStyle(s).visibility==="visible").length),i%4);
       assert.equal(await page.locator("#stopSign").textContent(),["Botanical Garden","Sector 52","Pari Chowk","Home"][i%4]);
     }

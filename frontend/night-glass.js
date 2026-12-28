@@ -71,7 +71,7 @@
         ink.fillStyle="white"; ink.fillRect(0,0,w,h);
         pane.hidden=clear;
         tools.classList.toggle("open",!clear || reading);
-        el("wipeAll").textContent=reading ? "Close note" : clear ? "Mist glass" : "Clear glass";
+        el("wipeAll").textContent=reading ? "Close note" : clear ? "Fog glass" : "Clear glass";
         el("penMode").setAttribute("aria-pressed",String(pen));
         el("penMode").textContent=pen?"Wipe":"Write";
         el("penMode").hidden=clear;

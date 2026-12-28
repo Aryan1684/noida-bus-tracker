@@ -1,15 +1,19 @@
 <!doctype html>
 <html data-analytics-path="/sleep.html" lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#090d1b"><meta name="robots" content="noindex,follow"><title>Night shift • Noida Bus Tracker</title><link rel="icon" href="assets/noida-bus-tracker-mark.svg"><script src="api-config.js?v=2" defer></script><script src="sleep.js?v=8" defer></script><link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
 <link rel="stylesheet" href="winter-window.css?v=10">
-<link rel="stylesheet" href="sleep.css?v=2">
-<script src="night-glass.js?v=2" defer></script>
-<script src="night-ride.js?v=1" defer></script>
+<link rel="stylesheet" href="sleep.css?v=3">
+<script src="night-glass.js?v=3" defer></script>
+<script src="night-ride.js?v=2" defer></script>
 <script src="analytics.js?v=11" defer></script></head>
 <body><header><a class="brand" href="./"><img src="assets/noida-bus-tracker-mark.svg" alt="" width="36" height="36">Noida Bus Tracker</a><span class="night-label"><i></i> NIGHT SHIFT</span></header>
 <main>
 <section class="ride" aria-label="Night ride game">
   <div class="scene" data-stop="0">
-    <div class="panorama" aria-hidden="true"></div>
+    <div class="panorama" aria-hidden="true">
+      <div class="place garden"></div><div class="place station"></div>
+      <div class="place fountain"></div><div class="place home"></div>
+    </div>
+    <div id="atmosphere" aria-hidden="true"></div>
     <div class="dawn"></div>
     <div class="starfield" id="starfield" aria-hidden="true"><b></b><b></b></div>
     <div class="fireworks" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -53,21 +57,58 @@
           <circle r="6" fill="none" stroke="#788ba5" stroke-width="3" stroke-dasharray="4 3.54"/><circle r="3" fill="#def6ef"/>
         </g>
       </defs>
-      <image class="express" href="aqua-metro.svg" x="118" y="33" width="364" height="35"/>
-      <path d="M0 68H600V175H0z" fill="url(#rail)"/>
-      <path d="M0 194V122Q30 89 74 120T147 106Q190 85 242 117T348 121Q417 70 472 118T600 92V205H0" fill="#092b36"/>
-      <g id="leaves"></g>
+      <g class="platform">
+        <image class="express" href="aqua-metro.svg" x="118" y="33" width="364" height="35"/>
+        <path d="M0 68H600V175H0z" fill="url(#rail)"/>
+      </g>
       <path d="M0 189H600V250H0z" fill="url(#street)"/>
-      <path d="M0 191H600" stroke="#ffc26c" stroke-width="6" stroke-dasharray="23 20"/>
-      <path d="M0 238H600" stroke="#a1b6cb" stroke-width="3" stroke-dasharray="56 34" opacity=".54"/>
+      <g id="markings">
+        <path d="M0 191H600" stroke="#ffc26c" stroke-width="6" stroke-dasharray="23 20"/>
+        <path d="M0 238H600" stroke="#a1b6cb" stroke-width="3" stroke-dasharray="56 34" opacity=".54"/>
+      </g>
+      <g id="roadside">
       <use href="#light" x="15"/><use href="#light" transform="translate(573) scale(-1 1)"/>
-      <image href="assets/chai-stall.svg" width="118" height="100" x="-5" y="103"/>
+      <!-- Locked for the night. Only the streetlamp reaches the shutter. -->
+      <g class="kiosk" stroke-linejoin="round">
+        <ellipse cx="55" cy="202" rx="60" ry="8" fill="#101227" opacity=".85"/>
+        <path d="M8 125H104V200H8z" fill="#692e31" stroke="#160f22" stroke-width="3"/>
+        <path d="M15 142H98V194H15z" fill="#364157" stroke="#201c31" stroke-width="4"/>
+        <path d="M17 149h79m-79 6h79m-79 6h79m-79 6h79m-79 6h79m-79 6h79m-79 6h79" stroke="#586070" stroke-width="2.5"/>
+        <path d="M0 133l13-18h84l15 18v8H0z" fill="#934338" stroke="#1a1e30" stroke-width="3"/>
+        <path d="M5 133h103M10 129h93" stroke="#ce7950" stroke-width="3"/>
+        <rect x="19" y="106" width="73" height="24" rx="4" fill="#3c2a37" stroke="#ad795a" stroke-width="2"/>
+        <text x="55" y="124" text-anchor="middle" font-family="serif" font-weight="700" font-size="19" fill="#dfb47d">CHAI</text>
+        <g transform="rotate(-6 56 164)">
+          <path d="M34 161l22-17 22 17" fill="none" stroke="#b0a8a6" stroke-width="1.4"/>
+          <rect x="24" y="155" width="64" height="20" rx="2" fill="#251d30" stroke="#b1a199" stroke-width="1.5"/>
+          <text x="56" y="170" font-size="14" font-family="system-ui" font-weight="700" text-anchor="middle" fill="#ddd3bf">CLOSED</text>
+        </g>
+        <path d="M52 189v-5a4 4 0 0 1 8 0v5" stroke="#dbc6a2" stroke-width="2.5" fill="none"/>
+        <rect x="49" y="187" width="14" height="10" rx="2" fill="#b7874a" stroke="#30232e" stroke-width="2"/>
+      </g>
+      <g class="metro-sign">
+        <path d="M57 198v-83" stroke="#0a1f35" stroke-width="10"/>
+        <circle cx="57" cy="113" r="26" fill="#fff5ce" stroke="#1e3c4c" stroke-width="5"/>
+        <path d="M40 125v-22l17 17 17-17v22" fill="none" stroke="#018284" stroke-width="6"/>
+        <rect x="11" y="143" width="92" height="26" rx="3" fill="#15293e" stroke="#a4dfd6" stroke-width="2"/>
+        <text x="57" y="161" font-size="15" text-anchor="middle" fill="white" font-weight="600">Sector 52</text>
+      </g>
+      <g class="flowers">
+        <path d="M6 160h92l-11 41H16z" fill="#8e4831" stroke="#622839" stroke-width="5"/>
+        <path d="M6 163h93" stroke="#fbaf65" stroke-width="8"/>
+        <path d="M0 155Q7 124 34 144 24 121 45 119 70 113 72 146 94 115 105 158" fill="#155240"/>
+        <g fill="#ffbc5a" stroke="#cb6431" stroke-width="3">
+          <circle cx="20" cy="141" r="8"/><circle cx="47" cy="127" r="10"/><circle cx="85" cy="146" r="9"/>
+          <circle cx="38" cy="150" r="7"/><circle cx="61" cy="143" r="8"/>
+        </g>
+      </g>
       <g class="stop">
         <path d="M430 193V118H574V193" fill="#12213bd9" stroke="#8593ac" stroke-width="4"/>
         <path d="M438 190v-21h125v21" stroke="#ffa863" stroke-width="6" fill="none"/>
         <path d="M412 120h177l-13-18H427z" fill="url(#lit)" stroke="#171738" stroke-width="3"/>
         <rect x="421" y="96" rx="6" width="160" height="30" fill="#142441" stroke="#efdebc" stroke-width="2"/>
         <text id="stopSign" x="501" y="116" fill="#fffadc" font-size="16" text-anchor="middle" font-family="system-ui" font-weight="700">Botanical Garden</text>
+      </g>
       </g>
       <g id="coach">
         <ellipse cx="264" cy="217" rx="167" ry="12" fill="#080b19" opacity=".88"/>
@@ -78,6 +119,9 @@
         <path d="M120 120h260l28 51H120" fill="#0c1b32"/>
         <path d="M127 125h28v39h-28zm35 0h48v39h-48zm55 0h48v39h-48zm55 0h48v39h-48zm97 0h9l20 39h-29z" fill="url(#lit)"/>
         <path d="M131 164v-14q7-7 16 0v14m225 0v-18h4l13 18" fill="#2a3347"/>
+        <path d="M166 162v-10h7v-5h6v15m43 0v-10h7v-5h6v15m43 0v-10h7v-5h6v15" fill="#632f36" opacity=".72"/>
+        <path d="M163 126h14l-13 30m55-30h12l-12 29m55-29h12l-12 29" fill="#fffbde" opacity=".6"/>
+        <path d="M128 116h191" stroke="#f1fff6" stroke-width="2.4"/>
         <g id="passengers">
           <use href="#kitten" x="186" y="153" color="#ffab50"/>
           <use href="#kitten" x="241" y="153" color="#fff5d6"/>
@@ -95,7 +139,7 @@
           <rect class="door right" x="345" y="123" width="17" height="80"/>
         </g>
         <text x="233" y="190" text-anchor="middle" font-weight="800" font-family="system-ui" font-size="15" fill="#092e43">NOIDA</text>
-        <use href="#tire" x="168" y="202"/><use href="#tire" x="294" y="202"/>
+        <use class="wheel" href="#tire" x="168" y="202"/><use class="wheel" href="#tire" x="294" y="202"/>
       </g>
       <g transform="translate(499 179)">
         <g id="curbCat" color="#ffab50">
@@ -107,8 +151,12 @@
           <use href="#kitten"/>
         </g>
       </g>
-      <g id="sleeping" fill="#ffe8aa" font-family="Georgia" font-style="italic" font-weight="bold" font-size="22"><text x="177" y="89">z</text><text x="233" y="75">z</text><text x="290" y="84">Z</text></g>
     </svg>
+    <div class="steam" aria-hidden="true"><i></i><i></i><i></i></div>
+    <button id="postcard" type="button" hidden>
+      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2v10M5 8l5 5 5-5M2 12v5h16v-5"/></svg>
+      Save postcard
+    </button>
     <div id="nightNote" hidden><strong></strong><span></span></div>
     <canvas id="mistPane" aria-hidden="true" hidden></canvas>
     <div id="paneTools" hidden>
