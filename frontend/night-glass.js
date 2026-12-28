@@ -71,12 +71,15 @@
         ink.fillStyle="white"; ink.fillRect(0,0,w,h);
         pane.hidden=clear;
         tools.classList.toggle("open",!clear || reading);
-        el("wipeAll").textContent=reading ? "Close note" : clear ? "Fog glass" : "Clear glass";
+        const label=reading ? "Close note" : clear ? "Draw on misted glass" : "Clear glass";
+        el("wipeAll").querySelector("span").textContent=label;
+        el("wipeAll").title=label;
         el("penMode").setAttribute("aria-pressed",String(pen));
         el("penMode").textContent=pen?"Wipe":"Write";
         el("penMode").hidden=clear;
         el("nextNote").hidden=!season;
-        el("nextNote").textContent=reading?"Next note":"Read note";
+        el("nextNote").querySelector("span").textContent=reading?"Next note":"Read note";
+        el("nextNote").title=reading?"Next note":"Read note";
         note.hidden=!season || (clear && !reading);
         note.setAttribute("aria-hidden",String(!reading));
         if (season) {

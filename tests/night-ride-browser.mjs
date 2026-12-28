@@ -33,6 +33,11 @@ try {
     await fits();
     assert.equal(await page.locator(".kiosk text").last().textContent(),"CLOSED");
     assert.equal(await page.locator('image[href*="chai-stall"]').count(),0);
+    const progress = page.locator("#progressBar");
+    assert.ok(await progress.evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));
+    assert.equal(await page.locator(".paw.stamped").count(),0);
+    assert.ok(await page.locator("#riders").evaluate(el=>performance.getEntriesByName(el.href.baseVal, "resource").length>0 ||
+      performance.getEntriesByType("resource").some(r=>r.name.endsWith("/night-riders.webp") && r.decodedBodySize>0)));
     await button.focus();
     assert.ok(await button.evaluate(b=>b.matches(":focus-visible") && getComputedStyle(b).outlineStyle!=="none"));
     for(let i=1;i<=4;i++) {
@@ -43,6 +48,9 @@ try {
       else await button.tap();
       await page.waitForSelector('#pickup:not([aria-disabled])');
       assert.equal(await scene.getAttribute("data-stop"),String(i%4));
+      assert.equal(await page.locator(".paw.stamped").count(),i%4);
+      assert.ok(await progress.evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));
+      if(i!==3) assert.equal(await page.locator("#rider").getAttribute("href"),["#chai","#kulfi","#biscuit"][i%4]);
       assert.equal(await page.locator(".kiosk").isVisible(),i===4);
       if(i===3){
         const download=page.waitForEvent("download");

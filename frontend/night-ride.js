@@ -5,7 +5,7 @@
     const byId = id => document.getElementById(id);
     const pickup = byId("pickup");
     const coach = byId("coach");
-    const cat = byId("curbCat");
+    const cat = byId("boardingCat");
     const passengers = [...byId("passengers").children];
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const stops = ["Botanical Garden", "Sector 52", "Pari Chowk", "Home"];
@@ -61,15 +61,22 @@
             "px;--delay:-"+(i*.311)+"s;--duration:"+(2+i%4)+"s";
         byId("atmosphere").append(mote);
     }
+    function stamp(total) {
+        byId("rideCount").textContent=total+" of 3 aboard";
+        controls.querySelectorAll(".paw").forEach((paw,i)=>{
+            paw.classList.toggle("stamped",i<total);
+        });
+    }
     function arrive() {
         scene.dataset.stop = count;
         save.hidden=count!==names.length || !art.naturalWidth;
         byId("stopSign").textContent = stops[count];
         cat.style.display = count === names.length ? "none" : "";
-        cat.style.color = passengers[count]?.getAttribute("color") || "";
+        byId("catShadow").style.display=cat.style.display;
+        if (count<names.length) byId("rider").setAttribute("href",passengers[count].getAttribute("href"));
         passengers.forEach((seat,i) => { seat.style.visibility = i < count ? "visible" : "hidden"; });
         byId("story").textContent = story[count];
-        byId("rideCount").textContent = "Night ride · " + count + " of 3 aboard";
+        stamp(count);
         pickup.querySelector("span").textContent = count < names.length ? "Pick up " + names[count] : "Ride again";
     }
     const trip=[];
@@ -88,9 +95,7 @@
         const ease = "cubic-bezier(.46,0,.54,1)";
         const last = count===names.length-1;
         const street = scene.querySelector(".street");
-        const name=names[count];
-        byId("story").textContent=name+" hopped on!";
-        byId("rideCount").textContent="Night ride · "+(count+1)+" of 3 aboard";
+
         pickup.querySelector("span").textContent=last ? "Going home…" : "On the way…";
         const handoff=move(roadside,[{transform:"translateX(0)"},{transform:"translateX(-635px)"}],travel/2,"ease-in");
         const journey = [
@@ -136,14 +141,29 @@
         pickup.setAttribute("aria-disabled","true");
         try {
             scene.classList.add("boarding");
+            pickup.querySelector("span").textContent="Boarding…";
+            byId("catShadow").style.display="none";
             await move(cat,[
-                {transform:"translate(0,0)"}, {transform:"translate(-40px,-9px)",offset:.25},
-                {transform:"translate(-93px,0)",offset:.48}, {transform:"translate(-132px,-39px)",offset:.78},
-                {transform:"translate(-155px,-13px) scale(.52)",opacity:.3}
-            ],860,"ease-in-out");
+                {transform:"translate(0,0)"},
+                {transform:"translate(-34px,-12px) rotate(-9deg)",offset:.26},
+                {transform:"translate(-69px,2px) rotate(4deg)",offset:.46},
+                {transform:"translate(-113px,-25px) rotate(-11deg) scale(.76)",offset:.75},
+                {transform:"translate(-130px,-13px) scale(.46)",opacity:0}
+            ],850,"ease-in-out");
             cat.style.display="none";
             passengers[count].style.visibility="visible";
+            stamp(count+1);
+            byId("story").textContent=names[count]+" hopped on!";
             scene.classList.remove("boarding");
+            const x=[206,260,316][count];
+            move(passengers[count],[
+                {transform:"translateY(30px)"},{transform:"translateY(-2px)",offset:.78},{transform:"translateY(0)"}
+            ],390,"ease-out");
+            await move(byId("thanks"),[
+                {opacity:0,transform:"translate("+x+"px,124px) scale(.35)"},
+                {opacity:1,transform:"translate("+x+"px,99px) scale(1)",offset:.42},
+                {opacity:0,transform:"translate("+x+"px,68px) scale(.78)"}
+            ],660,"ease-out");
             await drive();
             count++;
             arrive();

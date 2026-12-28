@@ -112,9 +112,9 @@ body main,html.season-2026 body.season-sleep>main {
 .express {animation:cross 16s linear -8s infinite}
 @keyframes cross {from{transform:translateX(510px)}to{transform:translateX(-510px)}}
 #passengers use {visibility:hidden}
-.tail {transform-origin:10px 20px;animation:wag 1.3s ease-in-out infinite alternate}
-@keyframes wag {to{transform:rotate(-23deg)}}
-.door {transition:transform .18s;transform-box:fill-box}
+.entry {opacity:0;transition:opacity .12s .2s}
+.boarding .entry {opacity:1;transition-delay:0s}
+.door {transition:transform .26s;transform-box:fill-box}
 .left {transform-origin:left}
 .right {transform-origin:right}
 .boarding .door {transform:scaleX(.12)}
@@ -138,14 +138,30 @@ body main .ride .scene-caption span:first-child {position:absolute;clip-path:ins
 .ride #nightNote span {font-size:clamp(.87rem,1.4vw,1rem)}
 .ride-controls:not([hidden]) {
   display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  gap:10px;background:#ffebc7;color:#192237;padding:16px 20px
+  gap:10px;background:#ffedcc;color:#192237;padding:16px 20px
 }
 .ride-controls strong {display:block;font-size:clamp(.95rem,1.5vw,1.16rem);letter-spacing:-.025em}
-#rideCount {font-size:.8rem;margin-top:4px;display:block;color:#44434b;font-variant-numeric:tabular-nums}
+#rideCount {font-size:.8rem;margin-left:4px;color:#524338;font-variant-numeric:tabular-nums}
+.punches {display:flex;align-items:center;gap:3px;margin-top:5px}
+.paw {width:18px;height:18px;padding:2px;border-radius:50%;fill:#aa9271;border:1px dashed currentColor;color:#b7a484}
+.paw.stamped {fill:#106154;color:#106154;border-style:solid;transform:rotate(-12deg);animation:stamp .32s ease-out}
+.paw.stamped:nth-child(2) {transform:rotate(11deg)}
+@keyframes stamp {from {opacity:.35;scale:1.75}70%{scale:.92}to{opacity:1;scale:1}}
+.ride #paneTools:not(.open) button {
+  width:44px;height:44px;text-align:center;padding:0;line-height:0;box-shadow:0 1px 6px #060b2052
+}
+.ride #paneTools:not(.open) span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.ride #paneTools.open svg {display:none}
+.ride #paneTools:not(.open) svg {vertical-align:middle}
+.ride:has(.ride-controls:not([hidden])) {
+  mask-image:radial-gradient(circle 7px at 0 calc(100% - 39px),transparent 95%,black 100%),
+    radial-gradient(circle 7px at 100% calc(100% - 39px),transparent 95%,black 100%);
+  mask-composite:intersect;
+}
 button,.actions a {cursor:pointer;min-height:48px;line-height:1.25;font:600 .88rem system-ui}
 #pickup {
   display:flex;align-items:center;justify-content:center;gap:8px;border:none;
-  background:#173754;color:white;border-radius:12px;padding:10px 15px
+  background:#104343;color:white;border-radius:12px;padding:10px 15px
 }
 #pickup svg {color:#ffcf84}
 #pickup[aria-disabled] {cursor:wait}
@@ -183,8 +199,14 @@ h1.swap {opacity:0}
 .return,html.season-2026 .season-sleep main .clock .return {display:grid;gap:2px;text-align:left}
 .return strong {font-size:1.18rem}
 .return span:last-child {font-size:.72rem;color:var(--muted)}
-.progress {height:3px;background:#ffffff20;width:100%;overflow:hidden}
-.progress i {display:block;height:100%;background:var(--gold);width:0;transition:width 1s linear}
+.progress {display:flex;align-items:center;gap:10px;color:#ffda99;width:100%}
+.progress>svg {width:23px;flex:none}
+.time-track {
+  flex:1;height:3px;margin-inline:10px;
+  border-bottom:2px dotted #899eaf
+}
+.progress i {display:block;position:relative;top:1px;height:2px;background:#f9ce8f;width:0;transition:width 1s linear}
+.clock-bus {position:absolute;right:-17px;width:34px;bottom:-3px;filter:drop-shadow(0 1px 3px #090f1f)}
 .status {color:var(--muted);font-size:.8rem;margin:10px 0 18px}
 .actions {display:flex;gap:8px;flex-wrap:wrap}
 .actions a,.actions button,form button {
@@ -209,22 +231,26 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .night-label {font-size:.56rem;letter-spacing:.08em}
   .ride {border-radius:18px}
   .ride .scene,html.season-2026 .season-sleep .ride .scene {aspect-ratio:1.5;min-height:200px}
-  .ride-controls:not([hidden]) {padding:10px 12px;gap:7px}
+  .ride-controls:not([hidden]) {padding:11px 16px;gap:6px}
   .ride-controls strong {font-size:.88rem}
   #rideCount {font-size:.72rem}
+  .paw {width:15px;height:15px;padding:1px}
   #pickup {padding:8px 11px;font-size:.81rem;gap:6px}
   .eyebrow {margin-bottom:6px}
   h1,html.season-2026 .season-sleep main h1 {font-size:clamp(2rem,8.8vw,3rem);margin-bottom:8px}
   .lead,html.season-2026 .season-sleep main .lead {font-size:.9rem;margin-bottom:12px}
   .clock,html.season-2026 .season-sleep main .clock {padding-top:9px}
   .actions>* {flex:1 auto;min-height:48px;font-size:.82rem;padding:10px}
-  .status {margin-bottom:12px}
+  .status {margin:5px 0 12px}
   footer {padding:12px 16px;line-height:1.75}
   .ride #paneTools button {font-size:.7rem;padding:5px 9px}
   .season-2026 .season-sleep main .content .christmas-greeting {margin-bottom:12px}
 }
 @media(max-width:360px) {
-  .ride-controls strong {font-size:.8rem}
+  .ride-controls strong {font-size:.78rem}
+  .punches {gap:2px}
+  #rideCount {font-size:.66rem}
+  .paw {width:13px;height:13px}
   #pickup {padding:8px;font-size:.78rem}
   .actions a,.actions button {padding-inline:9px;font-size:.76rem;gap:4px}
 }
@@ -233,8 +259,8 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
 body main .ride .scene-caption span:first-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ride #paneTools:not([hidden]) {max-width:calc(100% - 18px)}
 .ride #paneTools.open {justify-content:center}
-#curbCat {cursor:pointer}
-#curbCat .hit {pointer-events:all}
+#curbCat {cursor:pointer;pointer-events:all}
+#rider {pointer-events:none}
 .ride-controls>div {min-width:0;overflow-wrap:anywhere}
 #pickup {max-width:100%;overflow-wrap:anywhere}
 .ride #nightNote:not([hidden]) {justify-content:safe center}
