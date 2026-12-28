@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+
+// Start the frontend on localhost:8765. All API calls are intercepted.
+const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+try {
+  for (const width of [320,360,390,430,768,1280]) {
+    const motion = width===390;
+    const page = await browser.newPage({viewport:{width,height:800},hasTouch:true,
+      serviceWorkers:"block", reducedMotion:motion?"no-preference":"reduce"});
+    const errors=[];
+    page.on("pageerror",e=>errors.push(e.message));
+    page.setDefaultTimeout(6000);
+    let awake=false;
+    await page.route("**/*",route=>{
+      const url = new URL(route.request().url());
+      if (url.pathname.endsWith("/web-status")) {
+        const now=Date.now();
+        return route.fulfill({headers:{"access-control-allow-origin":"*"},json:{enabled:!awake,kind:"sleep",
+          server_time:now,sleep_start_at:now-600000,expires_at:now+3600000}});
+      }
+      if (url.pathname==="/app-experience.json") return route.fulfill({json:{schema:1,events:[],slots:[]}});
+      if (url.pathname==="/") return route.fulfill({contentType:"text/html",body:"Awake"});
+      if (url.hostname==="127.0.0.1" && !url.pathname.includes("/api/")) return route.continue();
+      return route.abort();
+    });
+    await page.goto("http://127.0.0.1:8765/sleep.html");
+    await page.waitForFunction(()=>document.querySelector("#countdown").textContent!=="--:--:--");
+    const button=page.locator("#pickup");
+    const scene=page.locator(".scene");
+    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
+      document.querySelector(".scene").clientWidth<=document.querySelector(".ride").clientWidth+1),"Fit "+width);
+    await fits();
+    await button.focus();
+    assert.ok(await button.evaluate(b=>b.matches(":focus-visible") && getComputedStyle(b).outlineStyle!=="none"));
+    for(let i=1;i<=4;i++) {
+      if(i===1) {
+        await page.keyboard.press("Enter");
+        if(motion) await button.evaluate(b=>b.click());
+      } else if(i===2) await page.locator("#curbCat").tap();
+      else await button.tap();
+      await page.waitForSelector('#pickup:not([aria-disabled])');
+      assert.equal(await scene.getAttribute("data-stop"),String(i%4));
+      assert.equal(await page.locator("#passengers use").evaluateAll(seats=>seats.filter(s=>getComputedStyle(s).visibility==="visible").length),i%4);
+      assert.equal(await page.locator("#stopSign").textContent(),["Botanical Garden","Sector 52","Pari Chowk","Home"][i%4]);
+    }
+    await page.locator("#wipeAll").tap();
+    await page.locator("#penMode").tap();
+    assert.equal(await page.locator("#penMode").getAttribute("aria-pressed"),"true");
+    await page.keyboard.press("Escape");
+    assert.ok(await page.locator("#mistPane").isHidden());
+    await page.locator("#feedbackToggle").tap();
+    assert.ok(await page.locator("#feedback select").first().evaluate(el=>el===document.activeElement));
+    await page.addStyleTag({content:"html{font-size:200%}"});
+    await fits();
+    awake=true;
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForURL("http://127.0.0.1:8765/");
+    assert.deepEqual(errors,[]);
+    await page.close();
+    console.log("PASS night ride",width);
+  }
+} finally { await browser.close(); }

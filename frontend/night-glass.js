@@ -25,7 +25,7 @@
         ]
     };
     const root = document.documentElement;
-    let w, h, index = 0, season, pen = false, clear = false;
+    let w, h, index = 0, season, pen = false, clear = true, reading = false;
     let lastPoint, touched = 0, frame = 0, last = 0, visible = true, drops = [];
     const random = Math.random;
 
@@ -37,7 +37,7 @@
     }
 
     function resize() {
-        w = pane.clientWidth; h = pane.clientHeight;
+        w = pane.parentElement.clientWidth; h = pane.parentElement.clientHeight;
         if (!w || !h) return;
         const d = Math.min(devicePixelRatio || 1, 1.5);
         for (const layer of [pane,texture,mask]) {
@@ -69,11 +69,16 @@
         touched=0; lastPoint=null;
         ink.globalCompositeOperation="source-over";
         ink.fillStyle="white"; ink.fillRect(0,0,w,h);
-        el("wipeAll").textContent=clear?"Mist glass":season?"Reveal note":"Clear glass";
+        pane.hidden=clear;
+        tools.classList.toggle("open",!clear || reading);
+        el("wipeAll").textContent=reading ? "Close note" : clear ? "Mist glass" : "Clear glass";
         el("penMode").setAttribute("aria-pressed",String(pen));
         el("penMode").textContent=pen?"Wipe":"Write";
-        note.hidden=!season;
-        note.setAttribute("aria-hidden",String(!clear));
+        el("penMode").hidden=clear;
+        el("nextNote").hidden=!season;
+        el("nextNote").textContent=reading?"Next note":"Read note";
+        note.hidden=!season || (clear && !reading);
+        note.setAttribute("aria-hidden",String(!reading));
         if (season) {
             note.querySelector("strong").textContent=season==="christmas"?"Merry Christmas, Noida!":"Next stop, 2027!";
             note.querySelector("span").textContent=messages[season][index];
@@ -140,18 +145,31 @@
     pane.onpointerdown=e=>{lastPoint=null; pane.setPointerCapture(e.pointerId); wipe(e);};
     pane.onpointermove=wipe;
     pane.onpointerleave=pane.onpointercancel=pane.onpointerup=()=>{lastPoint=null;};
-    el("wipeAll").onclick=()=>{clear=!clear;pen=false;reset();};
+    el("wipeAll").onclick=()=>{
+        clear=reading || !clear;reading=pen=false;reset();
+    };
     el("penMode").onclick=()=>{pen=!pen;clear=false;reset();};
-    el("nextNote").onclick=()=>{index=(index+1)%messages[season].length;clear=false;pen=false;reset();};
+    el("nextNote").onclick=()=>{
+        if (reading) index=(index+1)%messages[season].length;
+        reading=clear=true;pen=false;reset();
+    };
+    function close(){
+        if(clear && !reading) return;
+        clear=true;reading=pen=false;reset();
+    }
+    tools.addEventListener("keydown",e=>{
+        if(e.key==="Escape"){close();el("wipeAll").focus();}
+    });
+    el("pickup").addEventListener("click",close);
     function sync() {
         const kind=root.dataset.winterNote;
         season=Object.hasOwn(messages,kind)?kind:null;
-        index=0;pen=false;clear=false;
+        index=0;pen=reading=false;clear=true;
         el("nextNote").hidden=!season;
         resize();
     }
-    pane.hidden=tools.hidden=false;
-    new ResizeObserver(resize).observe(pane);
+    tools.hidden=false;
+    new ResizeObserver(resize).observe(pane.parentElement);
     new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:["data-winter-note"]});
     if (window.IntersectionObserver) new IntersectionObserver(([entry])=>{
         visible=entry.isIntersecting; schedule();
