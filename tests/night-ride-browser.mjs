@@ -31,6 +31,22 @@ try {
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
       document.querySelector(".scene").clientWidth<=document.querySelector(".ride").clientWidth+1),"Fit "+width);
     await fits();
+    const initial=await button.boundingBox();
+    const checkStop=async()=>{
+      const current=await button.boundingBox();
+      for(const key of ["x","y","width","height"]) {
+        assert.ok(Math.abs(current[key]-initial[key])<=1, "Pickup "+key+" shifted at "+width+" from "+initial[key]+" to "+current[key]);
+      }
+      const error=await page.evaluate(()=>{
+        const center=selector=>{
+          const rect=document.querySelector(selector).getBoundingClientRect();
+          return rect.left+rect.width/2;
+        };
+        return Math.abs(center("#pickupPost rect")-center("#doorway path"));
+      });
+      assert.ok(error<=1,"Bus missed the stop by "+error+"px at "+width);
+    };
+    await checkStop();
     assert.equal(await page.locator(".kiosk text").last().textContent(),"CLOSED");
     assert.equal(await page.locator('image[href*="chai-stall"]').count(),0);
     const progress = page.locator("#progressBar");
@@ -46,7 +62,12 @@ try {
         if(motion) await button.evaluate(b=>b.click());
       } else if(i===2) await page.locator("#curbCat").tap();
       else await button.tap();
+      if(motion && i<3) {
+        await page.waitForSelector('.scene[data-arriving="'+i+'"]',{state:"attached"});
+        assert.equal(await page.locator("#rider").getAttribute("href"),i===1?"#kulfi":"#biscuit");
+      }
       await page.waitForSelector('#pickup:not([aria-disabled])');
+      await checkStop();
       assert.equal(await scene.getAttribute("data-stop"),String(i%4));
       assert.equal(await page.locator(".paw.stamped").count(),i%4);
       assert.ok(await progress.evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));

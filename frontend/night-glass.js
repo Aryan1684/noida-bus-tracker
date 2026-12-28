@@ -160,10 +160,13 @@
         if(clear && !reading) return;
         clear=true;reading=pen=false;reset();
     }
-    tools.addEventListener("keydown",e=>{
-        if(e.key==="Escape"){close();el("wipeAll").focus();}
-    });
     el("pickup").addEventListener("click",close);
+    document.addEventListener("keydown",e=>{
+        if (e.key==="Escape" && (!clear || reading)) {
+            close();
+            el("wipeAll").focus();
+        }
+    });
     function sync() {
         const kind=root.dataset.winterNote;
         season=Object.hasOwn(messages,kind)?kind:null;

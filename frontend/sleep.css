@@ -6,7 +6,7 @@
 * {box-sizing:border-box}
 body {
   margin:0;min-height:100svh;display:flex;flex-direction:column;
-  background:radial-gradient(ellipse at 12% 15%,#1a294a,transparent 62%),#090d1b;color:var(--ink)
+  background:radial-gradient(ellipse at 15% 12%,#1d3a4a,transparent 65%),#080e1a;color:var(--ink)
 }
 header,footer,body main {
   width:min(1200px,100%);margin:auto;padding:20px clamp(16px,4vw,54px);
@@ -25,6 +25,7 @@ body main,html.season-2026 body.season-sleep>main {
   align-items:center;gap:clamp(28px,5vw,70px);padding-block:12px 26px
 }
 .ride {
+  container-type:inline-size;
   border-radius:24px;background:#121d33;box-shadow:0 16px 50px #0004;
   overflow:hidden;border:1px solid #ffffff30;min-width:0
 }
@@ -89,7 +90,7 @@ body main,html.season-2026 body.season-sleep>main {
 .steam i:nth-child(3){animation-delay:-2s;left:55%}
 @keyframes curl {0%{opacity:0;transform:translateY(55%)}30%{opacity:.8}100%{opacity:0;transform:translate(-25%,-30%) rotate(26deg)}}
 #postcard:not([hidden]) {
-  display:flex;gap:6px;align-items:center;bottom:10px;right:12px;padding:8px 14px;z-index:3;border-radius:12px;
+  display:flex;gap:6px;align-items:center;top:10px;left:10px;padding:8px 14px;z-index:3;border-radius:12px;
   border:1px solid #ffffff80;background:#211b26e8;color:#fff3ce;font-size:.84rem
 }
 .starfield {inset:0 0 55%;opacity:var(--stars,1)}
@@ -137,8 +138,7 @@ body main .ride .scene-caption span:first-child {position:absolute;clip-path:ins
 .ride #nightNote strong {font-size:clamp(1.25rem,2.4vw,2rem)}
 .ride #nightNote span {font-size:clamp(.87rem,1.4vw,1rem)}
 .ride-controls:not([hidden]) {
-  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
-  gap:10px;background:#ffedcc;color:#192237;padding:16px 20px
+  background:#ffedcc;color:#192237
 }
 .ride-controls strong {display:block;font-size:clamp(.95rem,1.5vw,1.16rem);letter-spacing:-.025em}
 #rideCount {font-size:.8rem;margin-left:4px;color:#524338;font-variant-numeric:tabular-nums}
@@ -161,7 +161,7 @@ body main .ride .scene-caption span:first-child {position:absolute;clip-path:ins
 button,.actions a {cursor:pointer;min-height:48px;line-height:1.25;font:600 .88rem system-ui}
 #pickup {
   display:flex;align-items:center;justify-content:center;gap:8px;border:none;
-  background:#104343;color:white;border-radius:12px;padding:10px 15px
+  background:#104343;color:white;border-radius:12px;padding:10px 9px
 }
 #pickup svg {color:#ffcf84}
 #pickup[aria-disabled] {cursor:wait}
@@ -231,16 +231,13 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .night-label {font-size:.56rem;letter-spacing:.08em}
   .ride {border-radius:18px}
   .ride .scene,html.season-2026 .season-sleep .ride .scene {aspect-ratio:1.5;min-height:200px}
-  .ride-controls:not([hidden]) {padding:11px 16px;gap:6px}
   .ride-controls strong {font-size:.88rem}
   #rideCount {font-size:.72rem}
-  .paw {width:15px;height:15px;padding:1px}
   #pickup {padding:8px 11px;font-size:.81rem;gap:6px}
   .eyebrow {margin-bottom:6px}
   h1,html.season-2026 .season-sleep main h1 {font-size:clamp(2rem,8.8vw,3rem);margin-bottom:8px}
   .lead,html.season-2026 .season-sleep main .lead {font-size:.9rem;margin-bottom:12px}
   .clock,html.season-2026 .season-sleep main .clock {padding-top:9px}
-  .actions>* {flex:1 auto;min-height:48px;font-size:.82rem;padding:10px}
   .status {margin:5px 0 12px}
   footer {padding:12px 16px;line-height:1.75}
   .ride #paneTools button {font-size:.7rem;padding:5px 9px}
@@ -250,13 +247,10 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .ride-controls strong {font-size:.78rem}
   .punches {gap:2px}
   #rideCount {font-size:.66rem}
-  .paw {width:13px;height:13px}
   #pickup {padding:8px;font-size:.78rem}
-  .actions a,.actions button {padding-inline:9px;font-size:.76rem;gap:4px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-body main .ride .scene-caption span:first-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .ride #paneTools:not([hidden]) {max-width:calc(100% - 18px)}
 .ride #paneTools.open {justify-content:center}
 #curbCat {cursor:pointer;pointer-events:all}
@@ -265,11 +259,83 @@ body main .ride .scene-caption span:first-child {overflow:hidden;white-space:now
 #pickup {max-width:100%;overflow-wrap:anywhere}
 .ride #nightNote:not([hidden]) {justify-content:safe center}
 .actions svg {flex:none}
-@media(max-width:370px) {
-  .actions a,.actions button,html.season-2026 .season-sleep main .actions>* {font-size:.75rem;gap:5px;padding:10px 8px}
-}
+
 
 .scene.missing-art {background:#102042 url(assets/noida-night-small.webp) center/cover}
-.scene .platform {transition:opacity .32s}
-.scene[data-arriving="2"] .platform {opacity:0}
 .ride:has(#pickup[aria-disabled]) #paneTools {visibility:hidden}
+/* Reserve a consistent width for every boarding state. */
+.ride-controls:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr) 10.7rem;
+  align-items:center;gap:10px;padding:15px 22px;min-height:84px
+}
+.ticket-copy {align-self:center}
+#pickup {min-width:0;transition:background-color .2s,transform .16s}
+#pickup:active:not([aria-disabled]) {transform:translateY(2px)}
+#pickup[aria-disabled] {background:#305352}
+#pickup .replay,.ride:has([data-stop="3"]) #pickup>svg:first-child {display:none}
+.ride:has([data-stop="3"]) #pickup .replay {display:inline-block}
+#pickup svg {flex:none}
+.paw {width:20px;height:20px}
+.punches {gap:4px}
+.paw:not(.stamped) {fill:#aa9168;border-color:#b49a73}
+.ride .scene .scene-caption #sceneTime {
+  font-size:.7rem;font-variant-numeric:tabular-nums;letter-spacing:.06em;
+  margin:4px 0 0;text-shadow:0 1px 4px #000,0 0 8px #061027
+}
+.ride #paneTools:not(.open) button {background:#091627c9;border-color:#ffffff70}
+.ride #paneTools button:active {background:#273d51}
+.ride .scene .platform {transition:opacity .42s}
+.scene[data-stop="1"].leaving .platform {opacity:0}
+.scene[data-stop="0"][data-arriving="1"] .platform {display:block;animation:pull-in .7s ease-out}
+@keyframes pull-in {from {opacity:0}to {opacity:1}}
+.scene.leaving #atmosphere {opacity:0}
+#atmosphere {transition:opacity .38s}
+.scene.leaving #waiting {pointer-events:none}
+.scene.leaving #curbCat {pointer-events:none}
+.scene[data-stop="3"] #postcard:not([hidden]) {animation:show-card .42s ease-out}
+@keyframes show-card {from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.ride #postcard:not([hidden]) {top:10px;left:10px;right:auto;bottom:auto;background:#081527db;color:#fff8e5;font-size:.8rem}
+#postcard:active {transform:translateY(1px)}
+.content .return {text-align:right}
+#countdown,#wakeAt {font-variant-numeric:tabular-nums}
+body main .actions {gap:10px}
+body main .actions>* {padding-inline:19px}
+.progress {gap:12px}
+.progress i {background:#ffda94}
+.clock-bus {width:36px;right:-18px}
+.time-track {margin-inline:12px}
+#status {line-height:1.5}
+@media(max-width:880px) {
+  .ride-controls:not([hidden]) {
+    grid-template-columns:minmax(0,1fr) 8.6rem;min-height:76px;padding:12px 17px;gap:8px
+  }
+  #pickup {min-width:0;max-width:100%;padding:8px 6px}
+  .paw {width:16px;height:16px}
+  .punches {gap:3px}
+  .ride #postcard:not([hidden]) {min-height:44px;padding:8px 10px}
+  .ride .scene .scene-caption #sceneTime {font-size:.64rem}
+  html.season-2026 .season-sleep main .clock .return {text-align:right}
+  html body main .actions>*,html.season-2026 .season-sleep main .actions>* {
+    flex:1 1 8rem;min-width:0;padding:10px 6px;gap:6px;font-size:.87rem;min-height:48px
+  }
+  html.season-2026 .season-sleep main .actions {display:flex;gap:8px;flex-wrap:wrap}
+  html.season-2026 .season-sleep main .content .season-inline {margin:18px 0 2px}
+  footer {row-gap:6px}
+  footer>span:first-child {display:none}
+  footer a {text-underline-offset:3px}
+  .content .clock .small {letter-spacing:.08em}
+  .night-label {font-size:.62rem}
+}
+@media(max-width:370px) {
+  .ride-controls:not([hidden]) {grid-template-columns:minmax(0,1fr) 7.55rem;padding-inline:14px;gap:5px}
+  #pickup {font-size:.75rem;gap:4px}
+  #pickup svg {width:17px}
+  .paw {width:14px;height:14px}
+  .punches {gap:2px}
+  #rideCount {margin-left:2px}
+  .ticket-copy strong {font-size:.8rem}
+}
+@container (max-width:17.9rem) {
+  .ride-controls:not([hidden]) {grid-template-columns:1fr}
+  .ride-controls:not([hidden]) #pickup {width:100%}
+}
