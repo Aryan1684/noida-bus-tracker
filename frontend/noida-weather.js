@@ -261,8 +261,7 @@
         Humidity: "M12 2Q5 11 5 15a7 7 0 1 0 14 0Q19 11 12 2ZM9 15q0 3 3 3",
         Wind: "M3 9h10a3 3 0 1 0-3-3M2 13h17a3 3 0 1 0-3-3M5 17h9a2.5 2.5 0 1 1-2.5 2.5"
     };
-    function weatherDetails(data) {
-        const detail = document.getElementById("wxDetail");
+    function weatherDetails(detail, data) {
         if (!data) {
             detail.textContent = "Choose a starting point below.";
             return;
@@ -295,7 +294,7 @@
         card.dataset.fog = data?.fog || "";
         for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
         const heading = document.getElementById("finder-title");
-        if (data) {
+        if (data && heading.replaceChildren) {
             const [degrees, ...conditions] = data.title.split(" · ");
             const value = document.createElement("span");
             value.className = "temperature";
@@ -303,8 +302,10 @@
             const condition = document.createElement("span");
             condition.textContent = conditions.join(" · ");
             heading.replaceChildren(value, " ", condition);
-        } else heading.textContent = "Find your bus";
-        weatherDetails(data);
+        } else heading.textContent = data?.title || "Find your bus";
+        const detail = document.getElementById("wxDetail");
+        if (detail.replaceChildren) weatherDetails(detail, data);
+        else detail.textContent = data?.details || "Choose a starting point below.";
         source.hidden = !open;
         source.querySelector("span").textContent = data ? (delayed ? "Last available" : "Noida estimate") +
             " · " + clock.format(data.time) + " IST" : "Weather unavailable";

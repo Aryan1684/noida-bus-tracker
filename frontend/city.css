@@ -469,7 +469,7 @@ html[data-reveal] #noidaWeather .boarding-door::after {animation-play-state:paus
 }
 #noidaWeather #weatherActions > * {pointer-events:auto}
 #busMap #noidaWeather #weatherActions .finder-fleet-link {margin-right:58px;min-height:48px}
-#busMap #noidaWeather.illustrated:not([data-city-open]):has(.christmas-toggle) :is(#wxDetail,#wxSource) {max-width:calc(100% - 88px)}
+
 @media(max-width:760px) {
   #busMap #noidaWeather #weatherActions {top:6px;right:6px;gap:4px}
   #busMap #noidaWeather #weatherActions .finder-fleet-link {
@@ -488,4 +488,26 @@ html[data-reveal] #noidaWeather .boarding-door::after {animation-play-state:paus
   #busMap #noidaWeather.illustrated:not([data-city-open]) .weather-region {margin-right:124px}
   #busMap #noidaWeather.illustrated:not([data-city-open],.newyear-stop,.christmas-stop) .weather-region {font-size:.72rem}
   #busMap #noidaWeather.illustrated:not([data-city-open]) #finder-title {max-width:calc(100% - 121px);font-size:.93rem;gap:4px 6px}
+}
+
+@media(max-width:760px) {
+  #busMap #noidaWeather #weatherActions:has(.christmas-toggle) {
+    flex-flow:row nowrap;align-items:center;gap:6px;
+  }
+  #busMap #noidaWeather #weatherActions:has(.christmas-toggle) .finder-fleet-link {margin-right:0}
+  #busMap #noidaWeather #weatherActions:has(.christmas-toggle) + #viewCity {top:56px}
+  #busMap #noidaWeather.illustrated:has(.christmas-toggle) .weather-region {
+    margin-right:183px;padding:0;font-size:1.03rem;
+  }
+  #busMap #noidaWeather.illustrated:has(.christmas-toggle) #cityHeading {padding-right:190px}
+  #busMap #noidaWeather.illustrated:not([data-city-open]):has(.christmas-toggle) #finder-title {
+    max-width:calc(100% - 48px);margin-top:5px;padding:0;font-size:1rem;
+  }
+  #busMap #noidaWeather.illustrated:not([data-city-open]):has(.christmas-toggle) .weather-region {min-height:38px}
+  #busMap #noidaWeather.illustrated:not([data-city-open]):has(.christmas-toggle) :is(#wxDetail,#wxSource) {max-width:calc(100% - 48px)}
+}
+@media(max-width:375px) {
+  #busMap #noidaWeather #weatherActions:has(.christmas-toggle) > * {font-size:11px;padding-inline:6px}
+  #busMap #noidaWeather.illustrated:has(.christmas-toggle) .weather-region {margin-right:155px;font-size:.91rem}
+  #busMap #noidaWeather.illustrated:has(.christmas-toggle) #cityHeading {padding-right:165px}
 }
