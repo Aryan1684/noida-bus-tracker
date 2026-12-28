@@ -30,7 +30,7 @@
     <script src="map-provider.js?v=5" defer></script>
     <script src="site-status.js?v=5" defer></script>
     <link rel="stylesheet" href="winter-window.css?v=10">
-    <script src="noida-weather.js?v=5" defer></script>
+    <script src="noida-weather.js?v=6" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css?v=24">
     <style>
@@ -135,7 +135,8 @@
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
     <link rel="stylesheet" href="transit.css?v=1">
-    <link rel="stylesheet" href="city.css?v=3">
+    <link rel="stylesheet" href="city.css?v=4">
+    <script defer src="cityscape.js?v=1"></script>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -159,7 +160,11 @@
         <section id="busMap" class="finder-board" aria-labelledby="finder-title">
             <header class="weather-mast" id="noidaWeather">
                 <div class="weather-scene" aria-hidden="true">
+                    <canvas class="city-sky"></canvas>
                     <div class="orb"></div><div class="skyline"></div>
+                    <i class="comet"></i>
+                    <div class="flypast"><i></i><i></i><i></i></div>
+                    <canvas class="city-towers"></canvas>
                     <div class="viaduct"><div class="aqua-train"></div></div>
                     <div class="roadside-stop"></div>
                     <div class="weather-bus">
@@ -177,6 +182,7 @@
                             <path fill="none" stroke="#bc592e" stroke-linecap="round" stroke-width="3" d="m11 17 2 6 5-1"/>
                         </svg>
                     </div>
+                    <canvas class="city-lamps"></canvas>
                     <div class="air"></div>
                 </div>
                 <div class="holiday-stop" aria-hidden="true">
@@ -200,9 +206,25 @@
                     <div class="weather-region">Noida · Greater Noida</div>
                     <h1 id="finder-title">Find your bus</h1>
                     <div id="wxDetail">Choose a starting point below.</div>
-                    <div id="wxSource" hidden><span></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
+                    <div id="wxSource" hidden><span></span><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
                 </div>
                 <div id="weatherActions"></div>
+                <button type="button" id="viewCity" aria-label="Explore the illustrated city" title="Explore the illustrated city" aria-expanded="false" aria-controls="cityHours" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 18h18M5 14a7 7 0 0 1 14 0M1 14h22M12 1v2M2 5l2 2m16 0 2-2M8 21h8"/>
+                        <path d="m6 6 12 12M6 18 18 6"/>
+                    </svg>
+                    <span>City view</span>
+                </button>
+                <div id="cityHours" hidden>
+                    <h2>Noida <span>City illustration</span></h2>
+                    <div role="group" aria-label="Illustrated time of day">
+                        <button type="button" data-hour="dawn">Dawn</button>
+                        <button type="button" data-hour="day">Day</button>
+                        <button type="button" data-hour="sunset">Sunset</button>
+                        <button type="button" data-hour="night">Night</button>
+                    </div>
+                </div>
             </header>
             <nav class="finder-jumps" aria-label="Nearby tracker sections">
                 <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>

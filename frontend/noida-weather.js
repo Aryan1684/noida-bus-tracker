@@ -226,7 +226,7 @@
             storm=!!data?.storm;
             if (storm) {
                 sky.style.opacity="0";
-                scene.prepend(sky);
+                scene.insertBefore(sky, scene.querySelector(".city-towers") || scene.firstChild);
                 first=true;
                 strikeAt=nextStrike=seconds+1.8;
             } else {
@@ -254,6 +254,36 @@
     const clock = new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit"});
     let open = document.documentElement.dataset.trackerOpen === "true";
     let pending, next = 0, previous, snapshot, delayed = false;
+    const symbols = {
+        Visibility: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+        Humidity: "M12 2Q5 11 5 15a7 7 0 1 0 14 0Q19 11 12 2ZM9 15q0 3 3 3",
+        Wind: "M3 9h10a3 3 0 1 0-3-3M2 13h17a3 3 0 1 0-3-3M5 17h9a2.5 2.5 0 1 1-2.5 2.5"
+    };
+    function weatherDetails(data) {
+        const detail = document.getElementById("wxDetail");
+        if (!data) {
+            detail.textContent = "Choose a starting point below.";
+            return;
+        }
+        detail.replaceChildren();
+        for (const stat of data.details.split(" · ").filter(Boolean)) {
+            const name = stat.split(" ")[0];
+            const metric = document.createElement("span");
+            const label = document.createElement("span");
+            label.textContent = name + " ";
+            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            icon.setAttribute("viewBox","0 0 24 24");
+            icon.setAttribute("width","16");
+            icon.setAttribute("height","16");
+            icon.setAttribute("aria-hidden","true");
+            const path = document.createElementNS(icon.namespaceURI,"path");
+            path.setAttribute("d", symbols[name]);
+            icon.append(path);
+            metric.title = name;
+            metric.append(icon,label,stat.slice(name.length+1));
+            detail.append(metric);
+        }
+    }
     function render(data, delayed=false) {
         if (data?.rain && !updateRain && typeof ResizeObserver !== "undefined" &&
             typeof IntersectionObserver !== "undefined") updateRain=rainfall(card.querySelector(".weather-scene"));
@@ -261,8 +291,17 @@
         card.dataset.sky = data?.sky || "neutral";
         card.dataset.fog = data?.fog || "";
         for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
-        document.getElementById("finder-title").textContent = data?.title || "Find your bus";
-        document.getElementById("wxDetail").textContent = data?.details || "Choose a starting point below.";
+        const heading = document.getElementById("finder-title");
+        if (data) {
+            const [degrees, ...conditions] = data.title.split(" · ");
+            const value = document.createElement("span");
+            value.className = "temperature";
+            value.textContent = degrees;
+            const condition = document.createElement("span");
+            condition.textContent = conditions.join(" · ");
+            heading.replaceChildren(value, " ", condition);
+        } else heading.textContent = "Find your bus";
+        weatherDetails(data);
         source.hidden = !open;
         source.querySelector("span").textContent = data ? (delayed ? "Last available" : "Noida estimate") +
             " · " + clock.format(data.time) + " IST" : "Weather unavailable";

@@ -164,6 +164,7 @@ body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em
 }
 #busMap #noidaWeather #wxDetail {line-height:1.45;font-variant-numeric:tabular-nums}
 #busMap #noidaWeather #wxSource {color:#d3e7fa;margin-top:5px}
+#busMap #noidaWeather #wxSource a::before {content:" · ";display:inline-block;white-space:pre}
 #busMap #noidaWeather #wxSource a {text-underline-offset:3px}
 @media(max-width:760px) {
   #noidaWeather .weather-scene {
@@ -257,4 +258,177 @@ html[data-reveal] #noidaWeather .boarding-door::after {animation-play-state:paus
 @keyframes city-rail {
   from {transform:translateX(calc(8cqw + 100% + 5px))}
   to {transform:translateX(calc(-92cqw - 5px))}
+}
+
+/* Illustrated city. The vector skyline underneath is the no-canvas fallback. */
+#noidaWeather .weather-scene canvas[class^="city-"] {
+  width:100%;height:100%;inset:0;pointer-events:none;
+}
+#noidaWeather.illustrated :is(.orb,.skyline) {display:none}
+#noidaWeather.illustrated .weather-scene .viaduct {
+  border-top-color:#253348;box-shadow:inset 0 2px #8597ad,inset 0 6px #12182e;
+  background:repeating-linear-gradient(90deg,transparent 0 152px,#293654 152px 159px,#10182e 159px 166px);
+  border-bottom-color:transparent;
+}
+#noidaWeather.illustrated .viaduct::before {
+  content:"";position:absolute;display:block;inset:0 0 auto;
+  background:repeating-linear-gradient(90deg,transparent 0 127px,#10182e 127px 190px);
+  height:7px;
+}
+#noidaWeather.illustrated .viaduct::after {bottom:-9px;opacity:.8}
+#noidaWeather.illustrated .weather-scene .aqua-train {filter:drop-shadow(0 1px 2px #090a17bf)}
+#noidaWeather.illustrated[data-light=night] .aqua-train::after,
+#noidaWeather.illustrated[data-light=rain] .aqua-train::after {
+  content:"";position:absolute;right:97%;bottom:6%;width:70px;height:28%;
+  background:linear-gradient(90deg,transparent,#ffedac99);clip-path:polygon(0 0,100% 55%,100% 85%,0 100%);
+}
+#noidaWeather.illustrated[data-light=night] .weather-bus::after,
+#noidaWeather.illustrated[data-light=sunset] .weather-bus::after {display:block}
+#busMap #noidaWeather.illustrated {
+  min-height:clamp(256px,22vw,316px);
+  padding:clamp(22px,3vw,42px);
+}
+#busMap #noidaWeather.illustrated:not([data-hour],.christmas-stop,.newyear-stop) .weather-scene::after {
+  background:linear-gradient(92deg,#080e29f5 0%,#0e1839d9 30%,#0b132c55 46%,transparent 61%);
+}
+#noidaWeather.illustrated .weather-copy {max-width:52%;color:#fff}
+#busMap #noidaWeather.illustrated .weather-region {font-size:.97rem;letter-spacing:.01em;color:#fff3d5}
+#busMap #noidaWeather.illustrated #finder-title:has(.temperature) {
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px 16px;
+  font-size:clamp(1.4rem,2.1vw,2.1rem);font-weight:570;letter-spacing:-.035em;
+  margin:15px 0 13px;line-height:1.05;
+}
+#busMap #noidaWeather .temperature {
+  display:inline-block;font-size:clamp(3.2rem,5vw,5.2rem);font-weight:650;letter-spacing:-.075em;
+  line-height:.99;font-variant-numeric:tabular-nums;
+}
+#busMap #noidaWeather.illustrated #wxSource {margin-top:8px;color:#e0eafa}
+#noidaWeather #viewCity:not([hidden]) {
+  display:flex;justify-content:center;align-items:center;gap:7px;position:absolute;right:14px;top:14px;min-width:48px;height:48px;
+  border:1px solid #ffffff52;border-radius:24px;background:#09152ebd;color:#fff;cursor:pointer;font:600 .84rem system-ui;padding:0 14px;
+}
+#noidaWeather #viewCity[aria-expanded=true] {padding:0}
+#viewCity[aria-expanded=true] span {display:none}
+#viewCity svg {width:22px;height:22px}
+#viewCity[aria-expanded=false] path:last-child,#viewCity[aria-expanded=true] path:first-child {display:none}
+#noidaWeather #viewCity:hover {background:#111d37}
+#noidaWeather #weatherActions:not(:empty) {margin-right:58px}
+#noidaWeather[data-hour] :is(.weather-copy,#weatherActions,.rain-glass,.air,.storm-sky),
+#noidaWeather[data-hour] .weather-scene::before,
+#noidaWeather[data-hour] .weather-bus::before {display:none}
+#noidaWeather[data-hour=day] .weather-bus::after {display:none}
+#busMap #noidaWeather.illustrated[data-hour] {
+  display:block;min-height:clamp(380px,40vw,550px);padding-bottom:250px;
+}
+#busMap #noidaWeather.illustrated[data-hour] .weather-scene::after {
+  background:linear-gradient(#0e143570,transparent 34%);
+}
+#cityHours h2 {display:flex;align-items:baseline;gap:12px;color:white;font-size:1.7rem;margin:0 0 12px;letter-spacing:-.04em}
+#cityHours h2 span {font:500 .85rem system-ui;letter-spacing:0}
+#cityHours [role=group] {
+  display:flex;width:max-content;max-width:100%;background:#07122abf;
+  border-radius:12px;padding:3px;flex-wrap:wrap;
+}
+#cityHours button {
+  min-height:46px;cursor:pointer;color:white;background:none;border:none;
+  padding:0 16px;font-size:.875rem;font-weight:600;border-radius:9px;
+}
+#cityHours button[aria-pressed=true] {background:#fff4db;color:#1c2841}
+#noidaWeather #cityHours button:focus-visible,#noidaWeather #viewCity:focus-visible {outline:3px solid #ffbc44;outline-offset:2px}
+#noidaWeather .comet {display:none}
+@media(prefers-reduced-motion:no-preference) {
+  #noidaWeather[data-light=night] .comet {
+    display:block;top:4%;left:82%;height:1px;width:78px;transform-origin:0 0;
+    background:linear-gradient(90deg,white,#e0edff88,transparent);
+    animation:meteor 11s -10s linear infinite;opacity:0;
+  }
+  #noidaWeather[data-light=night] .comet::before {
+    content:"";display:block;width:3px;height:3px;border-radius:50%;background:white;box-shadow:0 0 7px white;
+  }
+  @keyframes meteor {
+    0% {transform:translate(0,0) rotate(-28deg) scaleX(0);opacity:0}
+    2% {opacity:1}
+    6% {transform:translate(-120px,64px) rotate(-28deg);opacity:0}
+  }
+}
+@media(max-width:760px) {
+  #busMap #noidaWeather.illustrated {padding:16px 15px 112px;min-height:255px}
+  #busMap #noidaWeather.illustrated:not([data-hour],.christmas-stop,.newyear-stop) .weather-scene::after {
+    background:linear-gradient(95deg,#050e2bf5,#0c173cd9 41%,#102142a8 55%,transparent 71%);
+    mask-image:linear-gradient(black calc(100% - 108px),transparent calc(100% - 78px));
+  }
+  #noidaWeather.illustrated .weather-copy {max-width:100%}
+  #busMap #noidaWeather.illustrated #finder-title:has(.temperature) {
+    margin:9px 0;gap:4px 10px;padding:0;font-size:1.13rem;
+  }
+  #busMap #noidaWeather.illustrated .temperature {font-size:2.5rem}
+  #busMap #noidaWeather.illustrated .weather-region {font-size:.83rem;margin-right:98px}
+  #busMap #noidaWeather.illustrated #wxSource {margin-top:5px;font-size:.7rem}
+  #noidaWeather #viewCity:not([hidden]) {top:8px;right:8px;min-width:44px;height:44px;font-size:.74rem;padding-inline:10px}
+  #noidaWeather #weatherActions:not(:empty) {margin-right:0}
+  #busMap #noidaWeather.illustrated[data-hour] {padding:15px 12px 276px;min-height:398px}
+  #cityHours h2 {font-size:1.44rem;margin-bottom:14px;gap:8px}
+  #cityHours h2 span {font-size:.78rem}
+  #cityHours [role=group] {width:100%}
+  #cityHours button {flex:1;padding-inline:5px;font-size:.805rem}
+}
+#noidaWeather .flypast {display:none}
+@media(prefers-reduced-motion:no-preference) {
+  #noidaWeather:is([data-light=dawn],[data-light=sunset],[data-light=day]) .flypast {
+    display:block;left:0;top:36%;width:60px;height:24px;
+    animation:fly-across 31s -16s linear infinite;
+  }
+  .flypast i {position:absolute;left:0;top:12px;width:14px;height:8px}
+  .flypast i:nth-child(2) {left:25px;top:0;scale:.8}
+  .flypast i:nth-child(3) {left:46px;top:8px;scale:.64}
+  .flypast i::before,.flypast i::after {
+    content:"";position:absolute;top:0;width:50%;height:6px;
+    border-radius:50% 70% 0 0;border-top:2px solid #171c37;
+    transform-origin:100% 35%;animation:wing 1.15s infinite ease-in-out alternate;
+  }
+  .flypast i::after {right:0;transform-origin:0 35%;animation-direction:alternate-reverse}
+  .flypast i:nth-child(2)::before,.flypast i:nth-child(2)::after {animation-delay:-.6s}
+  .flypast i:nth-child(3)::before,.flypast i:nth-child(3)::after {animation-delay:-1.6s}
+  @keyframes fly-across {
+    from {transform:translate(-66px,8px)}
+    to {transform:translate(101cqw,-30px)}
+  }
+  @keyframes wing {from {transform:rotate(-20deg)} to {transform:rotate(22deg)}}
+}
+@media(max-width:760px) {
+  #noidaWeather.illustrated .flypast {top:47%;scale:.76}
+  #noidaWeather #viewCity svg {width:18px;height:18px}
+  #noidaWeather.illustrated:not([data-hour]) .weather-copy {width:100%}
+  #noidaWeather.illustrated #wxDetail {font-size:12px}
+  #noidaWeather.illustrated #weatherActions:not(:empty) {margin-top:5px}
+  #noidaWeather.illustrated #weatherActions:not(:empty) + #viewCity span {display:none}
+  #noidaWeather.illustrated #weatherActions:not(:empty) + #viewCity {padding-inline:0}
+}
+@media(max-width:365px) {
+  #noidaWeather #viewCity span {display:none}
+  #busMap #noidaWeather.illustrated .weather-region {margin-right:47px}
+}
+#noidaWeather #wxDetail {display:flex;gap:8px 18px;flex-wrap:wrap}
+#noidaWeather #wxDetail>span {display:inline-flex;gap:4px;align-items:center;white-space:nowrap}
+#noidaWeather #wxDetail svg {fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+@media(max-width:1000px) {
+  #noidaWeather #wxDetail {gap:5px 9px}
+  #noidaWeather #wxDetail>span>span {
+    position:absolute;overflow:hidden;clip-path:inset(50%);width:1px;height:1px;
+  }
+}
+@media(max-width:760px) {
+  #busMap #noidaWeather.illustrated:not([data-hour]) #finder-title {max-width:70%}
+  #busMap #noidaWeather.illustrated #wxDetail {gap:4px 9px;max-width:max(57%,176px)}
+  #busMap #noidaWeather.illustrated #wxDetail>span {gap:3px}
+  #busMap #noidaWeather.illustrated #wxDetail svg {width:14px}
+  #busMap #noidaWeather #wxSource {max-width:58%}
+  #busMap #noidaWeather #wxSource a::before {content:none}
+  #busMap #noidaWeather #wxSource :is(span,a) {display:block;width:fit-content;font-size:.7rem;line-height:1.55}
+  #busMap #noidaWeather.illustrated:not([data-hour]) .temperature {font-size:2.27rem}
+}
+@media(min-width:761px) and (max-width:1000px) {
+  #busMap #noidaWeather.illustrated:not([data-hour],.christmas-stop,.newyear-stop) .weather-scene::after {
+    background:linear-gradient(90deg,#080e29f5,#0e1839e0 35%,transparent 62%);
+  }
 }
