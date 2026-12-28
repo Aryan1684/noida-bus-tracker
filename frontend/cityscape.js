@@ -41,11 +41,51 @@
     };
     img.src = url;
   }
+  // Build two low-resolution, seamless strips only when we need weather.
+  // Different scales of smooth noise break up the edges of the cloud banks.
+  function bank(name, after, rgb, seed) {
+    const canvas = document.createElement("canvas");
+    canvas.className = name;
+    const w=256, h=80;
+    canvas.width=w*2;
+    canvas.height=h;
+    const c=canvas.getContext("2d");
+    if (!c) return;
+    const pixels=c.createImageData(w,h);
+    const field=new Float32Array(w*h);
+    const smooth=t=>t*t*(3-2*t);
+    for (let n=4; n<=64; n*=2) {
+      const grid=Float32Array.from({length:n*(n+1)},()=>{
+        seed = (Math.imul(1664525,seed) + 1013904223) >>> 0;
+        return seed/4294967296 - .5;
+      });
+      for(let y=0;y<h;y++) {
+        const v=y*n/h, row=Math.floor(v)*n, fy=smooth(v%1);
+        for(let x=0;x<w;x++) {
+          const u=x*n/w, a=row+Math.floor(u), b=row+((Math.floor(u)+1)%n), fx=smooth(u%1);
+          const top=grid[a]*(1-fx)+grid[b]*fx;
+          const bottom=grid[a+n]*(1-fx)+grid[b+n]*fx;
+          field[y*w+x]+=(top*(1-fy)+bottom*fy)*4/n;
+        }
+      }
+    }
+    for (let i=0;i<field.length;i++) {
+      const k=i*4;
+      pixels.data[k]=rgb[0];pixels.data[k+1]=rgb[1];pixels.data[k+2]=rgb[2];
+      pixels.data[k+3]=255*(.46+field[i]*1.2);
+    }
+    c.putImageData(pixels,0,0);
+    c.putImageData(pixels,w,0);
+    scene.querySelector(after).after(canvas);
+  }
+
   function paint() {
     pending = 0;
     const w = scene.clientWidth, h = scene.clientHeight;
     if (!w || !h) return;
-    const {phase,sky,storm,rain,fog} = card.dataset;
+    const {phase,sky,storm,rain,fog,crosswind} = card.dataset;
+    const haze=Number(card.dataset.haze)||0;
+    const cloud=(Number(card.dataset.cloud)||0)/100;
     if (waiting && !phase) return;
     const expanded = !heading.hidden;
     const wet = storm==="true" || rain==="true";
@@ -60,13 +100,24 @@
     // Ignore pending loads if the existing image fits again.
     loading = null;
     const scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1450000/(w*h)));
-    const key = [mode,expanded,wet,storm,fog,sky,w,h,rail,scale].join();
+    const key = [mode,expanded,wet,storm,fog,haze,cloud,crosswind,sky,w,h,rail,scale].join();
     if (last === key) return;
     const track = h-rail;
     if (track < 2) return;
     const floor = h - (compact ? 11 : 16);
     const ink = mode==="day" && !wet ? "#164352" : "#121e39";
-    const lit = mode!=="day" || wet;
+    const lit = mode!=="day" || wet || !!fog;
+    const night = mode==="night";
+    const deck = wet ? 1 : cloud;
+    const air = night ? "#94afc3" : "#dfe8e9";
+    if ((fog || wet || cloud>.24) && !scene.querySelector(".cloud-bank")) {
+      bank("cloud-bank",".city-sky",[211,222,230],187);
+      bank("street-mist",".viaduct",[216,231,232],348);
+    }
+    scene.querySelector(".cloud-bank")?.toggleAttribute("hidden",!fog && deck<=.24);
+    scene.style.setProperty("--cloud-opacity",fog ? .35 : Math.max(0,deck-.24)*.48);
+    scene.style.setProperty("--drift-time", Math.max(22,85-2*Math.abs(crosswind||0))+"s");
+    scene.style.setProperty("--drift-way", Number(crosswind)>0 ? "normal" : "reverse");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     scene.querySelector(".city-transition")?.remove();
     if (last && !reduced && layers[0].canvas.width===Math.round(w*scale) && layers[0].canvas.height===Math.round(h*scale)) {
@@ -130,18 +181,35 @@
     const y=Math.min(0, track-height*(mode==="night" ? .79 : .88));
     box(0,0,w,h,ink);
     ctx.save();
-    if (wet) ctx.filter="saturate(.44) brightness(.64)";
-    else if (sky==="cloudy" || fog) ctx.filter="saturate(.55) brightness(.94)";
+    if (fog) ctx.filter="saturate(.3) blur("+(haze*haze*3.5*scale)+"px)";
+    else if (wet) ctx.filter="saturate(.48) brightness(.67)";
+    else if (deck>=.8) ctx.filter="saturate(.47) brightness(.86)";
     ctx.drawImage(current,x,y,width,height);
     ctx.restore();
-    if (wet || sky==="cloudy" || fog) {
-      const grey = storm==="true" ? "#182241" : mode==="night" ? "#141e37" : "#657e97";
-      box(0,0,w,track,fade(0,track,grey+"eb",grey+"80",grey+"00"));
-    }
     if (x>0) {
       const seam=ctx.createLinearGradient(x,0,x+w*.22,0);
       seam.addColorStop(0,ink);seam.addColorStop(1,ink+"00");
       box(x-1,0,w*.22+2,h,seam);
+    }
+    if (deck>.24) {
+      const grey = storm==="true" ? "#111a35" : night ? "#283749" : wet ? "#364962" : "#687e91";
+      ctx.globalAlpha=deck;
+      box(0,0,w,track,fade(0,track,grey+"fe",grey+"d9",grey+"20"));
+      ctx.globalAlpha=1;
+    }
+    // Contrast drops first across the distant towers. Streetlights remain
+    // visible through the shorter column of air between us and the kerb.
+    if (haze) {
+      ctx.globalAlpha=haze;
+      box(0,0,w,track+12,fade(0,track,night?"#374962":"#9aaebb",air+"ce",air));
+      if (fog) {
+        for(let i=0;i<w/22;i++) {
+          const cx=rand()*w, cy=track-5-rand()*rail*.44;
+          halo(cx,cy,6+rand()*13,"#ffce8766");
+          halo(cx,cy,2+rand()*4,"#fff1c4ab");
+        }
+      }
+      ctx.globalAlpha=1;
     }
     ctx=surface(1);
     box(0,track,w,rail,fade(track,floor,ink+"b8",ink+"55",ink));
@@ -163,6 +231,11 @@
       oval(x,y,r,r,rand()<.52?"#ffc771":"#ff7371");
     }
     box(0,floor,w,h-floor,fade(floor,h,"#50607c","#19192e","#090e24"));
+    if (haze) {
+      ctx.globalAlpha=haze;
+      box(0,track,w,floor-track,fade(track,floor,air+"a0",air+"4a",air+"85"));
+      ctx.globalAlpha=1;
+    }
     ctx=surface(2);
     // Lamps stand on the near side of the road. Keep the boarding bay clear.
     function lamp(x,dir) {
@@ -174,6 +247,15 @@
       box(bulb-7,y-6,14,4,"#0c2034");
       if(lit){
         path([bulb-5,y-2,bulb+5,y-2,bulb+29,base,bulb-29,base],fade(y,base,"#ffe4a755","#ffca6705"));
+        if (fog || wet) {
+          halo(bulb,y,rail*.71,"#ffc06c66");
+          halo(bulb,y,rail*.41,"#ffe29c66");
+          if (wet) {
+            for(let j=0;j<14;j++) {
+              oval(bulb+rand()*24-12,h-rand()*(h-floor),3+rand()*15,.6,"#ffcf7b80");
+            }
+          }
+        }
         halo(bulb,y,24,"#ffb9478f");halo(bulb,y,9,"#ffe889f9");
         oval(bulb,y-2,5,1.5,"#ffffde");
         for(let j=0;j<9;j++)oval(bulb+rand()*12-6,base-j,rand()*13,.6,"#ffbc6859");
@@ -300,10 +382,11 @@
       const {light,rain,fog}=card.dataset;
       celebrate=card.classList.contains("newyear-stop") && !root.classList.contains("christmas-motion-off");
       showBirds=!!light && light!=="night" && rain!=="true" && !fog && !celebrate;
-      const active=visible && !document.hidden && !reduce.matches && !root.hasAttribute("data-reveal") &&
-        (showBirds || celebrate);
-      canvas.hidden=!active;
-      if(!active) {
+      const active=visible && !document.hidden && !reduce.matches && !root.hasAttribute("data-reveal");
+      scene.classList.toggle("weather-moving", active);
+      const flying=active && (showBirds || celebrate);
+      canvas.hidden=!flying;
+      if(!flying) {
         cancelAnimationFrame(frame);frame=lastTime=0;
         return;
       }
@@ -362,5 +445,5 @@
   expand(new URLSearchParams(location.search).has("city"));
   new ResizeObserver(requestPaint).observe(scene);
   new MutationObserver(requestPaint).observe(card,{attributes:true,
-    attributeFilter:["data-phase","data-sky","data-night","data-storm","data-rain","data-fog"]});
+    attributeFilter:["data-phase","data-sky","data-night","data-storm","data-rain","data-fog","data-haze","data-cloud","data-crosswind"]});
 })();

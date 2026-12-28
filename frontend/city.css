@@ -511,3 +511,43 @@ html[data-reveal] #noidaWeather .boarding-door::after {animation-play-state:paus
   #busMap #noidaWeather.illustrated:has(.christmas-toggle) .weather-region {margin-right:155px;font-size:.91rem}
   #busMap #noidaWeather.illustrated:has(.christmas-toggle) #cityHeading {padding-right:165px}
 }
+
+/* The painted skyline, platform and kerb have independent visibility. */
+#busMap #noidaWeather.painted[data-fog] .air {background:none;opacity:1;inset:0;animation:none}
+#noidaWeather .cloud-bank,#noidaWeather .street-mist {
+  left:0;width:200%;pointer-events:none;display:none;
+}
+#noidaWeather.painted .cloud-bank:not([hidden]) {
+  display:block;top:0;height:75%;opacity:var(--cloud-opacity);
+  mask-image:linear-gradient(#0009,#000 45%,transparent);
+}
+#noidaWeather.painted:is([data-fog=light],[data-fog=dense]) .street-mist {
+  display:block;bottom:4%;height:65%;opacity:.43;
+  mask-image:linear-gradient(transparent,#000 58%,#0009 86%,transparent);
+}
+#noidaWeather.painted[data-fog=dense] .street-mist {opacity:.75}
+#noidaWeather.painted[data-fog=light] .viaduct {opacity:.81}
+#noidaWeather.painted[data-fog=dense] .viaduct {opacity:.56;filter:blur(.8px)}
+#noidaWeather.painted:is([data-fog=light],[data-fog=dense]) .weather-bus::after {
+  display:block;width:68%;height:85%;top:16%;left:95%;
+  clip-path:polygon(0 49%,100% 10%,100% 100%,0 59%);
+  background:linear-gradient(90deg,#fff4baed,#ffdb8e52 55%,transparent);
+}
+#noidaWeather.painted[data-covered=true] .meteors {display:none}
+@media(prefers-reduced-motion:no-preference) {
+  #noidaWeather .weather-moving .cloud-bank,#noidaWeather .weather-moving .street-mist {
+    animation:bank-drift var(--drift-time) linear infinite var(--drift-way);
+  }
+  #noidaWeather .weather-moving .street-mist {animation-duration:calc(var(--drift-time) * .57)}
+}
+@keyframes bank-drift {
+  to {transform:translateX(-50%)}
+}
+
+#noidaWeather.painted[data-frost=true] .air::before {
+  background:repeating-conic-gradient(from 50deg at 97% 5%,#e9fbff8c 0 1deg,transparent 2deg 9deg),
+    linear-gradient(115deg,#e4f7ffcf,transparent 28%,transparent 70%,#edfcffb0);
+  mask-image:linear-gradient(90deg,black,transparent 6%,transparent 92%,black),
+    linear-gradient(black,transparent 10%,transparent 96%,black);
+  backdrop-filter:blur(1px);
+}
