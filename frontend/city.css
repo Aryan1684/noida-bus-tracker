@@ -1,0 +1,116 @@
+/* The city backdrop fits the space between the weather readings and the road. */
+body.view-nearby:not(.dark,.season-2026) {
+  --wash:#f3f5fa;--print:#142744;--rule:#d7deea;--secondary:#465877;
+  --action:#007467;background:var(--wash);
+}
+.view-nearby:not(.season-2026) .topbar {
+  background:var(--sheet);border-bottom:1px solid var(--rule);color:var(--print);
+}
+.view-nearby:not(.season-2026) .topbar :is(.brand strong,#themeToggle,#appComingSoonBtn) {color:var(--print)}
+body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em}
+.view-nearby .topbar .top-actions a#fleetEntry {
+  background:var(--sign);color:white;border-radius:12px;padding:0 16px;gap:8px;
+}
+.view-nearby .top-actions .finder-fleet-link::before {display:block}
+.view-nearby .topbar .top-actions a#fleetEntry:hover {background:#215065}
+.view-nearby .top-actions :is(#appComingSoonBtn,#themeToggle):hover {background:var(--wash)}
+.view-nearby #busMap {border:none;background:none;box-shadow:none}
+#busMap #noidaWeather {
+  border-radius:21px 21px 0 0;border:0;min-height:222px;
+}
+#busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene {
+  background:linear-gradient(158deg,var(--sky) 7%,var(--horizon) 85%);
+}
+#noidaWeather:is([data-sky=day],[data-sky=neutral],:not([data-sky])) {--sky:#367abe;--horizon:#ffad77}
+#noidaWeather[data-sky=sunset] {--sky:#584594;--horizon:#ff9061}
+#noidaWeather[data-night=true]:not([data-sky=sunset]) {--sky:#101c46;--horizon:#635990}
+#noidaWeather .weather-scene .skyline {
+  clip-path:none;inset:auto 0 0;width:100%;height:100%;background:url(assets/noida-evening.svg) right bottom/auto 100% repeat-x;
+}
+#noidaWeather .weather-scene .orb {left:auto;right:17%;top:8%;width:64px;height:64px}
+#noidaWeather .weather-scene .viaduct {
+  height:73px;border-top:7px solid #99b0bc;border-bottom:17px solid #101e31;
+  background:repeating-linear-gradient(90deg,transparent 0 98px,#435b73 98px 105px,#203653 105px 110px);
+}
+#noidaWeather .weather-scene .aqua-train {width:300px;bottom:calc(100% + 6px)}
+#busMap #noidaWeather:not(.christmas-stop) .weather-bus {width:137px;height:54px;bottom:7px}
+#busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene::after {
+  background:linear-gradient(95deg,#102449 0%,#112c52ef 24%,#152c5400 66%);
+}
+#busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-region {
+  display:flex;align-items:center;gap:7px;color:#ffdc9d;letter-spacing:.01em;
+}
+#noidaWeather:not(.christmas-stop,.newyear-stop) .weather-region::before {
+  content:"";width:8px;height:8px;border-radius:50%;border:2px solid currentColor;
+}
+#busMap #noidaWeather:not(.christmas-stop,.newyear-stop) #finder-title {
+  font-weight:780;font-size:clamp(2rem,3.2vw,3.1rem);letter-spacing:-.045em;margin:7px 0;
+}
+#busMap .finder-search {
+  background:var(--sheet);border:1px solid var(--rule);border-top:none;
+  border-radius:0 0 21px 21px;box-shadow:0 7px 18px #162d5309;padding:8px 24px 16px;
+}
+#busMap .finder-search-heading {font-size:1.15rem}
+#busMap .finder-search :is(#placeSearch,#finderLocationBtn,.select-shell,#adjustPinBtn) {
+  border-radius:12px;min-height:50px;
+}
+#busMap .finder-search #placeSearch {background:var(--wash);border:1px solid var(--rule)}
+#busMap .finder-search #placeSearch:focus {background:var(--sheet);outline:2px solid var(--action)}
+#busMap .finder-search #finderLocationBtn {font-weight:700;box-shadow:0 3px 7px #00675d1a}
+#busMap .finder-content {margin-top:18px;gap:18px;background:none}
+#busMap .finder-content :is(#nearby-map,#nearby-results) {
+  border:1px solid var(--rule);border-radius:19px;box-shadow:0 6px 18px #14274408;
+}
+#busMap .finder-content .map-panel-head {padding:10px 16px}
+#busMap .finder-content :is(.map-actions,.results-actions,.feature-toolbar,.boarding-actions) button,
+#busMap #localStarts button {border-radius:11px}
+#busMap #localStarts button {background:var(--wash);color:var(--print)}
+#busMap #localStarts button:hover {background:var(--action);color:var(--on-action)}
+@media(max-width:850px) {
+  body.view-nearby main {padding:10px 10px 0}
+  #busMap .finder-content {margin-top:12px;gap:12px}
+  #busMap #nearby-results {padding:12px}
+  #busMap .finder-jumps {padding:5px 7px;gap:4px;border:none;border-bottom:1px solid var(--rule)}
+  #busMap .finder-jumps a {border:none;border-radius:11px}
+  .view-nearby #busMap .finder-jumps a[aria-current] {background:var(--print);color:var(--sheet)}
+  #busMap .finder-search {padding:0 12px 10px;gap:5px}
+  #busMap .finder-search-heading {font-size:1rem}
+  #busMap .finder-content .map-panel-head {padding:4px 12px}
+  .view-nearby main>:is(.support-link,.finder-guide,.beta-launch) {margin-inline:0}
+}
+@media(max-width:760px) {
+  #busMap #noidaWeather {min-height:0;padding:14px 15px 88px;border-radius:17px 17px 0 0}
+  #busMap #noidaWeather .weather-scene .skyline {height:80%;background-size:auto 100%}
+  #busMap #noidaWeather .weather-scene .orb {width:37px;height:37px;top:9%;right:7%}
+  #busMap #noidaWeather .weather-scene .viaduct {height:53px;border-top-width:4px;border-bottom-width:12px}
+  #busMap #noidaWeather .aqua-train {width:202px;bottom:calc(100% + 4px)}
+  #busMap #noidaWeather:not(.christmas-stop) .weather-bus {width:93px;height:37px;bottom:6px}
+  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene::after {
+    background:linear-gradient(100deg,#102449fa,#132e55e8 55%,transparent 98%);
+    mask-image:linear-gradient(black calc(100% - 86px),transparent calc(100% - 72px));
+  }
+  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) #finder-title {font-size:1.65rem;margin:4px 0}
+  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-region {font-size:.78rem}
+  #busMap #noidaWeather .weather-copy {max-width:100%}
+  #busMap #noidaWeather #wxDetail {max-width:94%}
+  .view-nearby .topbar .top-actions a#fleetEntry {padding:0 10px;min-height:44px;font-size:.8rem;gap:5px}
+  body.view-nearby .topbar .brand strong {font-size:1rem}
+}
+@media(max-width:390px) {
+  .view-nearby .topbar .top-actions a#fleetEntry::before {display:none}
+  #busMap .finder-search {padding-inline:9px}
+  body.view-nearby main {padding-inline:7px}
+}
+#busMap .map-actions #mapLocateBtn {font-size:.8125rem;padding-inline:12px}
+@media(min-width:761px) {
+  #busMap #noidaWeather .weather-scene .orb {right:286px}
+}
+@media(max-width:760px) {
+  #busMap #noidaWeather .weather-scene .skyline {background-position:right -30px bottom}
+  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) #finder-title {padding-right:39px}
+}
+@media(max-width:360px) {
+  body.view-nearby .topbar .brand strong {font-size:.89rem}
+  .view-nearby .topbar .top-actions a#fleetEntry {padding-inline:7px}
+  .view-nearby .topbar .brand {gap:5px}
+}

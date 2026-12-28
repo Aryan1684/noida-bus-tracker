@@ -23,7 +23,7 @@ A rider should be able to choose a starting point, see the nearest useful bus an
 
 ## Colors
 
-On the public tracker use dark station signs, white surfaces and teal actions. Amber marks the edge of the illustrated skyline. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
+Use light navigation, indigo lettering and green actions on the main tracker. The illustrated skyline uses warm sunset colours and separate road and rail levels. Keep the weather copy clear of both vehicles. Fleet navigation uses a dark station sign. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
 
 ## Typography
 
