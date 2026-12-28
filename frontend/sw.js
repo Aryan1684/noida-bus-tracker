@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v135";
+const CACHE_NAME = "noida-bus-shell-v136";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -7,8 +7,9 @@ const APP_SHELL = [
   "./mode-switch.css?v=8",
   "./simple.css",
   "./transit.css?v=1",
-  "./city.css?v=5",
-  "./cityscape.js?v=2",
+  "./city.css?v=6",
+  "./cityscape.js?v=3",
+  "./assets/chai-stall.svg",
   "./assets/noida-evening.svg",
   "./assets/electric-city-bus.svg",
   "./assets/roadside-stop.svg?v=2",

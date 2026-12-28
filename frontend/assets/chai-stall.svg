@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 138 112">
+ <defs>
+  <linearGradient id="shade" x2="0" y2="1"><stop stop-color="#ffbc4a"/><stop offset="1" stop-color="#b5411f"/></linearGradient>
+  <linearGradient id="metal"><stop stop-color="#602b21"/><stop offset=".48" stop-color="#ffdb8a"/><stop offset="1" stop-color="#522930"/></linearGradient>
+  <pattern id="stripes" width="22" height="30" patternUnits="userSpaceOnUse"><path fill="#d34027" d="M0 0h11v22H0z"/><path fill="#ffe2a3" d="M11 0h11v22H11z"/></pattern>
+ </defs>
+ <path stroke="#0d1a28" stroke-width="5" d="M14 19v78m100-78v78M5 69h128"/>
+ <path fill="#693024" d="M12 19h103v46H12z"/><path fill="url(#shade)" d="M16 24h94v40H16z"/>
+ <path fill="#441c21" d="M19 27h30v35H19z"/><path stroke="#efb573" stroke-width="2" d="M19 44h29"/>
+ <g stroke-width="6" stroke-dasharray="7 2"><path stroke="#ffc957" d="M21 38h26M21 54h26"/><path stroke="#fff9cf" d="M21 34h26M21 50h26"/></g>
+ <path fill="#251d26" d="M54 66V53q0-8 10-7t12 7v13z"/>
+ <circle fill="#843b23" cx="64" cy="41" r="7"/><path fill="#17212d" d="M56 42q-3-14 11-10l6 3-2 4h-8l-2 6z"/>
+ <path fill="#ffecd4" d="M57 47l6 6 7-6v18H57z"/>
+ <path fill="url(#shade)" d="M0 16 14 1h100l14 15v8H0z"/>
+ <path fill="url(#stripes)" d="M0 14h128v8H0z"/>
+ <path fill="#4c231c" d="M0 22h128v4H0z"/>
+ <path fill="#fff6a8" d="M16 25h95v3H16z"/>
+ <path stroke="#332234" stroke-width="2" d="M95 28v6"/><circle cx="95" cy="36" r="4" fill="#fff9bf"/>
+ <path stroke="#482521" stroke-width="3" fill="none" d="M85 57q6-20 14 0"/>
+ <path fill="url(#metal)" d="M85 55h14l3 10H82zM85 59l-8-6v4l8 6z"/>
+ <path stroke="#ffc366" stroke-width="5" stroke-dasharray="5 2" d="M105 61h20"/>
+ <path fill="#a93b27" stroke="#411b24" stroke-width="3" d="M11 68h107v27H11z"/>
+ <rect x="37" y="71" width="57" height="20" rx="2" fill="#ffdc83"/>
+ <text x="65" y="86" fill="#61261e" font-family="sans-serif" text-anchor="middle" font-size="16" font-weight="bold" letter-spacing="1">CHAI</text>
+ <path stroke="#ffb344" stroke-width="3" d="M4 67h127m-113 8h12m-12 6h12m71-6h12m-12 6h12"/>
+ <g fill="#182334" stroke="#987563" stroke-width="2"><circle cx="24" cy="101" r="10"/><circle cx="105" cy="101" r="10"/></g>
+ <g fill="#b9966c"><circle cx="24" cy="101" r="3"/><circle cx="105" cy="101" r="3"/></g>
+</svg>

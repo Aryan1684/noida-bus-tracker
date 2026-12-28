@@ -23,11 +23,11 @@ A rider should be able to choose a starting point, see the nearest useful bus an
 
 ## Colors
 
-Use light navigation, indigo lettering and green actions on the main tracker. Keep the riverbank and towers fixed as the light changes. Reflect the same skyline in the water above the metro line. Place the time controls below the panorama and let them wrap at large text sizes. Keep the weather copy clear of both vehicles. Fleet navigation uses a dark station sign. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
+Use light navigation, indigo lettering and green actions on the main tracker. Frame the illustrated towers above the metro and street. Use a separate layer for the vehicles and stop so they stay aligned as the light changes. Place the time controls below the panorama and let them wrap at large text sizes. Keep the weather copy clear of both vehicles. Fleet navigation uses a dark station sign. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
 
 ## Typography
 
-Use Inter with system fallbacks on the web. Keep registration numbers, distances, units and update ages legible at large text sizes. Allow long stop names to wrap.
+Use Inter with system fallbacks on the web. Reserve italic serif lettering for the Noida title in the illustrated panorama. Keep registration numbers, distances, units and update ages legible at large text sizes. Allow long stop names to wrap.
 
 ## Layout
 
@@ -35,7 +35,7 @@ Keep location, radius and search together. Show starting points from the local p
 
 ## Motion & Micro-interaction
 
-Keep city illustrations separate from weather data. City view offers dawn, day, sunset and night without changing the source readings. Escape or the close button restores the weather card. Draw the skyline on size and lighting changes only. Respect reduced motion for every scene transition.
+Keep city illustrations separate from weather data. City view offers dawn, day, sunset and night without changing the source readings. Escape or the close button restores the weather card. Load the selected painting at the appropriate size, keep the vector fallback until it loads and redraw only on size or lighting changes. Respect reduced motion for every scene transition.
 
 Align the bus’s front door with the stop sign at every width. Keep the shelter name visible above the parked bus. The doors open only after the bus stops and close before it leaves. Both vehicles should clear the frame before looping. Under reduced motion, park both in view and keep the weather readings legible.
 
