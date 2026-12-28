@@ -26,17 +26,18 @@ try {
     });
     await page.goto("http://127.0.0.1:8765/sleep.html");
     await page.waitForFunction(()=>document.querySelector("#countdown").textContent!=="--:--:--");
-    const button=page.locator("#pickup");
+    const button=page.locator("#pauseRide");
     const scene=page.locator(".scene");
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1 &&
       document.querySelector(".scene").clientWidth<=document.querySelector(".ride").clientWidth+1),"Fit "+width);
     await fits();
-    const initial=await button.boundingBox();
-    const checkStop=async()=>{
-      const current=await button.boundingBox();
-      for(const key of ["x","y","width","height"]) {
-        assert.ok(Math.abs(current[key]-initial[key])<=1, "Pickup "+key+" shifted at "+width+" from "+initial[key]+" to "+current[key]);
-      }
+    const checkStop=async index=>{
+      assert.equal(await scene.getAttribute("data-stop"),String(index));
+      assert.equal(await page.locator("#stopSign").textContent(),["Botanical Garden","Sector 52","Pari Chowk"][index]);
+      assert.equal(await page.locator(".kiosk").isVisible(),index===0);
+      assert.equal(await page.locator(".platform").isVisible(),index===1);
+      const crossing=await page.locator(".express").evaluate(el=>el.getAnimations().some(a=>a.animationName==="cross"));
+      assert.equal(crossing,index===1,"Start the train only when Sector 52 appears");
       const error=await page.evaluate(()=>{
         const center=selector=>{
           const rect=document.querySelector(selector).getBoundingClientRect();
@@ -46,41 +47,37 @@ try {
       });
       assert.ok(error<=1,"Bus missed the stop by "+error+"px at "+width);
     };
-    await checkStop();
+    await checkStop(0);
     assert.equal(await page.locator(".kiosk text").last().textContent(),"CLOSED");
-    assert.equal(await page.locator('image[href*="chai-stall"]').count(),0);
-    const progress = page.locator("#progressBar");
-    assert.ok(await progress.evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));
-    assert.equal(await page.locator(".paw.stamped").count(),0);
-    assert.ok(await page.locator("#riders").evaluate(el=>performance.getEntriesByName(el.href.baseVal, "resource").length>0 ||
-      performance.getEntriesByType("resource").some(r=>r.name.endsWith("/night-riders.webp") && r.decodedBodySize>0)));
-    await button.focus();
-    assert.ok(await button.evaluate(b=>b.matches(":focus-visible") && getComputedStyle(b).outlineStyle!=="none"));
-    for(let i=1;i<=4;i++) {
-      if(i===1) {
-        await page.keyboard.press("Enter");
-        if(motion) await button.evaluate(b=>b.click());
-      } else if(i===2) await page.locator("#curbCat").tap();
-      else await button.tap();
-      if(motion && i<3) {
-        await page.waitForSelector('.scene[data-arriving="'+i+'"]',{state:"attached"});
-        assert.equal(await page.locator("#rider").getAttribute("href"),i===1?"#kulfi":"#biscuit");
+    assert.equal(await page.locator("#pickup,#waiting,#postcard,.ride-controls").count(),0);
+    assert.ok(await page.locator("#progressBar").evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));
+    assert.equal(await button.isVisible(),motion);
+    if(motion) {
+      await button.focus();
+      assert.ok(await button.evaluate(b=>b.matches(":focus-visible") && getComputedStyle(b).outlineStyle!=="none"));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(".scene.offscreen");
+      const time=await page.locator("#countdown").textContent();
+      await page.waitForFunction(value=>document.querySelector("#countdown").textContent!==value,time);
+      assert.ok(await page.locator(".door").first().evaluate(el=>el.getAnimations()[0].playState==="paused"));
+      await button.tap();
+      // Advance only the artwork, without changing the status clock.
+      for (const stop of [1,2,0]) {
+        for (const selector of [".door","#coach","#roadside","#coach"]) {
+          await page.waitForFunction(sel=>document.querySelector(sel).getAnimations()
+            .some(a=>a.playState==="running"),selector);
+          await scene.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>{
+            if(a.constructor.name==="Animation" && a.playState==="running") a.finish();
+          }));
+        }
+        await page.waitForFunction(()=>document.querySelector(".door").getAnimations().length>0);
+        await checkStop(stop);
       }
-      await page.waitForSelector('#pickup:not([aria-disabled])');
-      await checkStop();
-      assert.equal(await scene.getAttribute("data-stop"),String(i%4));
-      assert.equal(await page.locator(".paw.stamped").count(),i%4);
-      assert.ok(await progress.evaluate(el=>Math.abs(parseFloat(el.style.width)-100/7)<1));
-      if(i!==3) assert.equal(await page.locator("#rider").getAttribute("href"),["#chai","#kulfi","#biscuit"][i%4]);
-      assert.equal(await page.locator(".kiosk").isVisible(),i===4);
-      if(i===3){
-        const download=page.waitForEvent("download");
-        await page.locator("#postcard").tap();
-        assert.equal((await download).suggestedFilename(),"good-night-noida.jpg");
-      } else assert.ok(await page.locator("#postcard").isHidden());
-      assert.equal(await page.locator("#passengers use").evaluateAll(seats=>seats.filter(s=>getComputedStyle(s).visibility==="visible").length),i%4);
-      assert.equal(await page.locator("#stopSign").textContent(),["Botanical Garden","Sector 52","Pari Chowk","Home"][i%4]);
+      await page.emulateMedia({reducedMotion:"reduce"});
+      await button.waitFor({state:"hidden"});
+      await checkStop(0);
     }
+    assert.equal(await page.locator("#coach").evaluate(el=>el.getAnimations().length),0);
     await page.locator("#wipeAll").tap();
     await page.locator("#penMode").tap();
     assert.equal(await page.locator("#penMode").getAttribute("aria-pressed"),"true");

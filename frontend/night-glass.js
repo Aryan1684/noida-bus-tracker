@@ -160,7 +160,6 @@
         if(clear && !reading) return;
         clear=true;reading=pen=false;reset();
     }
-    el("pickup").addEventListener("click",close);
     document.addEventListener("keydown",e=>{
         if (e.key==="Escape" && (!clear || reading)) {
             close();

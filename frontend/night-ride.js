@@ -1,224 +1,126 @@
-// An illustrated ride, independent of GPS, routes and the sleep timer.
+// Decorative night views. The tracking clock and web status run independently.
 (() => {
     "use strict";
     const scene = document.querySelector(".ride .scene");
-    const byId = id => document.getElementById(id);
-    const pickup = byId("pickup");
-    const coach = byId("coach");
-    const cat = byId("boardingCat");
-    const passengers = [...byId("passengers").children];
+    const find = selector => scene.querySelector(selector);
+    const coach = find("#coach");
+    const pause = find("#pauseRide");
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const stops = ["Botanical Garden", "Sector 52", "Pari Chowk", "Home"];
-    const names = ["Chai", "Kulfi", "Biscuit"];
-    const story = ["Three cats need a lift", "Kulfi’s next", "Biscuit’s waiting", "All three made it home"];
-    let count = 0, busy = false;
-    const controls = pickup.closest(".ride-controls");
-    controls.hidden = false;
-
-    const save = byId("postcard");
+    const stops = ["Botanical Garden", "Sector 52", "Pari Chowk"];
+    const paintings = scene.querySelectorAll(".place");
     const art = new Image();
-    art.src="assets/night-ride.webp";
-    art.addEventListener("load",()=>{save.hidden=count!==names.length;});
-    art.addEventListener("error",()=>scene.classList.add("missing-art"));
-    // All artwork is same-origin. No names, device data or uploads.
-    save.addEventListener("click",()=>{
-        const canvas=document.createElement("canvas");
-        canvas.width=816;
-        canvas.height=680;
-        const c=canvas.getContext("2d");
-        if (!c || !art.naturalWidth) return;
-        c.fillStyle="#fff1d5";
-        c.fillRect(0,0,816,680);
-        c.drawImage(art,770,514,764,508,24,24,768,512);
-        c.fillStyle="#222337";
-        c.font="italic 46px Georgia,serif";
-        c.fillText("Good night, Noida.",32,599);
-        c.font="20px system-ui";
-        c.fillText("Chai, Kulfi & Biscuit made it home.",34,641);
-        c.translate(721,607);
-        c.rotate(-.14);
-        c.strokeStyle=c.fillStyle="#9c5036";
-        c.lineWidth=2;
-        for (const r of [48,54]) {
-            c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.stroke();
-        }
-        c.textAlign="center";
-        c.font="bold 15px system-ui";
-        c.fillText("NOIDA",0,-17);
-        c.fillText("NIGHT BUS",0,30);
-        for(const [x,y,r] of [[-14,-3,4],[-5,-8,4],[5,-8,4],[14,-3,4],[0,6,9]]){
-            c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();
-        }
-        const link=document.createElement("a");
-        link.href=canvas.toDataURL("image/jpeg",.92);
-        link.download="good-night-noida.jpg";
-        link.click();
-    });
+    art.onerror = ()=>scene.classList.add("missing-art");
+    art.src = "assets/night-ride.webp";
+    const effects = find("#atmosphere");
+    const street = [find("#roadside"), find(".platform"), effects, find(".starfield")];
+    const animations = new Set();
+    let paused = false, inView = true, generation = 0;
 
-    for (let i=0;i<32;i++) {
-        const mote=document.createElement("i");
-        mote.style.cssText="--x:"+((i*59)%99)+"%;--y:"+(32+(i*29)%32)+"%;--r:"+(1+i%3)+
+    for (let i=0; i<26; i++) {
+        const mote = document.createElement("i");
+        mote.style.cssText = "--x:"+((i*59)%99)+"%;--y:"+(32+(i*29)%32)+"%;--r:"+(1+i%3)+
             "px;--delay:-"+(i*.311)+"s;--duration:"+(2+i%4)+"s";
-        byId("atmosphere").append(mote);
+        effects.append(mote);
     }
-    function stamp(total) {
-        byId("rideCount").textContent=total+" of 3 aboard";
-        controls.querySelectorAll(".paw").forEach((paw,i)=>{
-            paw.classList.toggle("stamped",i<total);
+    function show(index) {
+        scene.dataset.stop = index;
+        find("#stopSign").textContent = stops[index];
+    }
+    function stopped() {
+        return paused || !inView || document.hidden || find("#paneTools").classList.contains("open");
+    }
+    function sync() {
+        const hold = stopped();
+        scene.classList.toggle("offscreen",hold);
+        for (const animation of animations) {
+            if (animation.playState === "finished") continue;
+            if (hold) animation.pause();
+            else if (animation.playState === "paused") animation.play();
+        }
+    }
+    function animate(el, frames, duration, easing="linear") {
+        const animation = el.animate(frames, {duration, easing, fill:"both"});
+        animations.add(animation);
+        if (stopped()) animation.pause();
+        return animation.finished;
+    }
+    function clear() {
+        for (const animation of animations) animation.cancel();
+        animations.clear();
+        for (const painting of paintings) {
+            painting.style.removeProperty("opacity");
+            painting.style.removeProperty("z-index");
+        }
+    }
+    function park() {
+        // Start and end with closed doors. No wheel movement during the dwell.
+        const panels = [
+            {transform:"scaleX(1)",offset:.14}, {transform:"scaleX(.1)",offset:.23},
+            {transform:"scaleX(.1)",offset:.71}, {transform:"scaleX(1)",offset:.8}
+        ];
+        return Promise.all([
+            ...[...scene.querySelectorAll(".door")].map(door=>animate(door,panels,5600)),
+            animate(find("#doorway"),[
+                {opacity:0,offset:.12},{opacity:1,offset:.15},
+                {opacity:1,offset:.8},{opacity:0,offset:.86}
+            ],5600)
+        ]);
+    }
+    function drive(from,to,ms,curve) {
+        // The tyre radius is 18 units in the street's SVG coordinates.
+        const angle = (to-from)*180/(18*Math.PI);
+        return Promise.all([
+            animate(coach,{transform:[from,to].map(x=>"translateX("+x+"px)")},ms,curve),
+            ...[...scene.querySelectorAll(".wheel")].map(wheel=>
+                animate(wheel,{transform:["rotate(0deg)","rotate("+angle+"deg)"]},ms,curve))
+        ]);
+    }
+    async function loop(token) {
+        let index = 0;
+        while (generation === token) {
+            await park();
+            clear();
+            await drive(0,490,2750,"cubic-bezier(.43,0,.76,.48)");
+            const next = (index+1)%stops.length;
+            // Change the shelter and sign only while both are invisible.
+            paintings[next].style.zIndex = "1";
+            paintings[index].style.opacity = "1";
+            const fade = animate(paintings[next],{opacity:[0,1]},1400,"ease-in-out");
+            await Promise.all(street.map(layer=>animate(layer,{opacity:[1,0]},700,"ease-in")));
+            show(next);
+            index = next;
+            await Promise.all([fade,...street.map(layer=>animate(layer,{opacity:[0,1]},700,"ease-out"))]);
+            clear();
+            await drive(-650,0,3400,"cubic-bezier(.24,.52,.55,1)");
+            clear();
+        }
+    }
+    function reset() {
+        generation++;
+        clear();
+        show(0);
+        pause.hidden = reduced.matches || !coach.animate;
+        if (!pause.hidden) loop(generation).catch(error=>{
+            if (error.name !== "AbortError") {
+                clear();
+                show(0);
+                pause.hidden = true;
+                console.error(error);
+            }
         });
     }
-    const waiting=byId("waiting");
-    const shadow=byId("catShadow");
-    const trip=new Set();
-    const paintings=scene.querySelectorAll(".place");
-    const stopPosition="translateX(0)";
-    let offscreen=false;
-
-    function showPassenger(index) {
-        waiting.style.visibility=index<names.length ? "visible" : "hidden";
-        if (index>=names.length) return;
-        byId("rider").setAttribute("href",passengers[index].getAttribute("href"));
-        cat.style.display="";
-        shadow.style.display="";
-    }
-    function arrive() {
-        scene.dataset.stop=count;
-        save.hidden=count!==names.length || !art.naturalWidth;
-        byId("stopSign").textContent=stops[count];
-        showPassenger(count);
-        passengers.forEach((seat,i)=>{seat.style.visibility=i<count?"visible":"hidden";});
-        byId("story").textContent=story[count];
-        stamp(count);
-        pickup.querySelector("span").textContent=count<names.length?"Pick up "+names[count]:"Ride again";
-    }
-
-    function syncMotion() {
-        scene.classList.toggle("offscreen",offscreen || document.hidden);
-        for (const a of trip) {
-            if (a.playState==="finished") continue;
-            if (reduced.matches) a.finish();
-            else if (offscreen || document.hidden) a.pause();
-            else if (a.playState==="paused") a.play();
-        }
-    }
-    function move(el,frames,duration,easing="linear") {
-        if (reduced.matches || !el.animate) return;
-        const a=el.animate(frames,{duration,easing,fill:"both"});
-        trip.add(a);
-        if (document.hidden || offscreen) a.pause();
-        return a.finished.catch(()=>{});
-    }
-    function release() {
-        for (const a of trip) a.cancel();
-        trip.clear();
-    }
-
-    // Travel 630 SVG units before changing the station, then 630 to the next
-    // marker. Both marking patterns divide 1260 so the road never snaps back.
-    async function drive() {
-        if (reduced.matches || !coach.animate) return;
-        const roadside=byId("roadside");
-        const travel=2040;
-        const ease="cubic-bezier(.42,0,.58,1)";
-        const last=count===names.length-1;
-        const street=scene.querySelector(".street");
-        pickup.querySelector("span").textContent=last?"Going home…":"On the way…";
-        scene.classList.add("leaving");
-        const depart=move(roadside,[{transform:stopPosition},{transform:"translateX(-630px)"}],travel/2,"cubic-bezier(.42,0,.75,.57)");
-        const rolling=[
-            move(paintings[count],[{transform:"scale(1)"},{transform:"translateX(-6%) scale(1.14)"}],travel,ease),
-            move(paintings[count+1],[
-                {opacity:0,transform:"translateX(6%) scale(1.14)",offset:last ? .74 : .21},
-                {opacity:1,transform:"scale(1)"}
-            ],travel,"ease-out"),
-            move(coach,[
-                {transform:stopPosition},
-                {transform:"translateX(29px)",offset:.5},
-                {transform:last?"translateX(490px)":stopPosition}
-            ],travel,ease),
-            move(byId("markings"),[{strokeDashoffset:0},{strokeDashoffset:1260}],travel,ease),
-            ...[...scene.querySelectorAll(".wheel")].map(el=>move(el,[
-                {transform:"rotate(0deg)"},{transform:"rotate(3960deg)"}
-            ],travel,ease))
-        ];
-        await depart;
-        const next=count+1;
-        byId("stopSign").textContent=stops[next];
-        scene.dataset.arriving=next;
-        if (last) {
-            rolling.push(move(street,[{opacity:1,offset:.5},{opacity:0}],travel/2,"ease-in"));
-        } else {
-            showPassenger(next);
-            // The kitten waits on the kerb. The shadow, passenger, shelter and
-            // pickup post share the braking curve all the way to rest.
-            for (const el of [roadside,waiting]) {
-                rolling.push(move(el,[{transform:"translateX(630px)"},{transform:stopPosition}],
-                    travel/2,"cubic-bezier(.25,.43,.58,1)"));
-            }
-        }
-        await Promise.all(rolling);
-    }
-    async function board() {
-        if (busy) return;
-        if (count===names.length) {
-            count=0;
-            arrive();
-            if (!reduced.matches) scene.animate?.([{opacity:.45},{opacity:1}],{duration:350});
-            return;
-        }
-        busy=true;
-        pickup.setAttribute("aria-disabled","true");
-        try {
-            scene.classList.add("boarding");
-            pickup.querySelector("span").textContent="Boarding…";
-            // Two short hops with a pause on the ground before the step.
-            move(shadow,[
-                {transform:"translateX(0)",opacity:1},
-                {transform:"translateX(-43px)",opacity:.66,offset:.51},
-                {transform:"translateX(-104px)",opacity:0}
-            ],880,"ease-in-out");
-            await move(cat,[
-                {transform:"translate(0,0)",offset:.1},
-                {transform:"translate(-24px,-12px) rotate(-7deg)",offset:.31},
-                {transform:"translate(-45px,0) rotate(2deg)",offset:.48},
-                {transform:"translate(-79px,-22px) rotate(-10deg) scale(.76)",opacity:1,offset:.76},
-                {transform:"translate(-104px,-10px) scale(.5)",opacity:0}
-            ],880,"ease-in-out");
-            waiting.style.visibility="hidden";
-            release();
-            passengers[count].style.visibility="visible";
-            stamp(count+1);
-            byId("story").textContent=names[count]+" hopped on!";
-            scene.classList.remove("boarding");
-            const x=[206,260,316][count];
-            move(passengers[count],[
-                {transform:"translateY(30px)"},{transform:"translateY(-2px)",offset:.78},{transform:"translateY(0)"}
-            ],380,"ease-out");
-            await move(byId("thanks"),[
-                {opacity:0,transform:"translate("+x+"px,124px) scale(.35)"},
-                {opacity:1,transform:"translate("+x+"px,99px) scale(1)",offset:.42},
-                {opacity:0,transform:"translate("+x+"px,68px) scale(.78)"}
-            ],620,"ease-out");
-            await drive();
-            count++;
-        } finally {
-            release();
-            scene.classList.remove("boarding","leaving");
-            delete scene.dataset.arriving;
-            arrive();
-            busy=false;
-            pickup.removeAttribute("aria-disabled");
-        }
-    }
-    pickup.addEventListener("click",board);
-    cat.addEventListener("click",()=>pickup.click());
-    arrive();
-    if (window.IntersectionObserver) {
-        new IntersectionObserver(([entry])=>{
-            offscreen=!entry.isIntersecting;
-            syncMotion();
-        }).observe(scene);
-    }
-    reduced.addEventListener?.("change",syncMotion);
-    document.addEventListener("visibilitychange",syncMotion);
+    pause.addEventListener("click",()=>{
+        paused = !paused;
+        pause.title = pause.querySelector("span").textContent = paused ? "Play animation" : "Pause animation";
+        pause.querySelector("path").setAttribute("d",paused ? "M7 4v16l13-8z" : "M6 4h4v16H6zm8 0h4v16h-4z");
+        sync();
+    });
+    if (window.IntersectionObserver) new IntersectionObserver(([entry])=>{
+        inView = entry.isIntersecting;
+        sync();
+    }).observe(scene);
+    new MutationObserver(sync).observe(find("#paneTools"),{attributes:true,attributeFilter:["class"]});
+    document.addEventListener("visibilitychange",sync);
+    reduced.addEventListener?.("change",reset);
+    reset();
 })();

@@ -25,7 +25,6 @@ body main,html.season-2026 body.season-sleep>main {
   align-items:center;gap:clamp(28px,5vw,70px);padding-block:12px 26px
 }
 .ride {
-  container-type:inline-size;
   border-radius:24px;background:#121d33;box-shadow:0 16px 50px #0004;
   overflow:hidden;border:1px solid #ffffff30;min-width:0
 }
@@ -34,25 +33,21 @@ body main,html.season-2026 body.season-sleep>main {
   width:100%;height:auto;min-height:0;border:0;border-radius:0;background:#091b40;box-shadow:none
 }
 .scene>* {position:absolute}
-/* One atlas keeps all four stops decoded during the crossing. */
+/* One atlas keeps three night scenes decoded during the crossing. */
 .panorama,.dawn,.place,#atmosphere {position:absolute;inset:0;pointer-events:none}
 
-.place {opacity:0;background-size:201% 201%;background-image:url(assets/night-ride.webp)}
+.place {opacity:0;background-size:202% 202%;background-image:url(assets/night-ride.webp)}
+.scene.missing-art .panorama {background:url(assets/noida-night-small.webp) center/cover}
 .garden {background-position:0 0}
 .station {background-position:100% 0}
 .fountain {background-position:0 100%}
-.home {background-position:100% 100%}
 [data-stop="0"] .garden,[data-stop="1"] .station,
-[data-stop="2"] .fountain,[data-stop="3"] .home {opacity:1}
+[data-stop="2"] .fountain {opacity:1}
 .dawn {background:linear-gradient(0deg,#ffc690a6,#e0837840 54%,transparent);opacity:var(--dawn,0)}
-.scene:not([data-stop="1"]) .platform,
-.scene:not([data-stop="1"]):not([data-arriving="1"]) .metro-sign,
-.scene[data-arriving="2"] .metro-sign,
+.scene:not([data-stop="1"]) :is(.platform,.metro-sign),
 .scene:not([data-stop="0"]) .kiosk,
-.scene[data-arriving] .kiosk,
-.scene:not([data-stop="2"]):not([data-arriving="2"]) .flowers,
-.scene:is([data-stop="1"],[data-stop="3"]) .starfield,
-.scene[data-stop="3"]:not(.missing-art) :is(.street,.dawn,.fireworks,#paneTools) {display:none!important}
+.scene:not([data-stop="2"]) .flowers,
+.scene[data-stop="1"] .starfield {display:none}
 .wheel {transform-box:fill-box;transform-origin:center}
 #atmosphere i {
   position:absolute;left:var(--x);top:var(--y);width:var(--r);height:var(--r);border-radius:50%;
@@ -64,7 +59,7 @@ body main,html.season-2026 body.season-sleep>main {
   63% {opacity:1}
   100% {opacity:.4;transform:translate(15px,-13px)}
 }
-[data-stop="1"] #atmosphere i,[data-stop="3"] #atmosphere i {
+[data-stop="1"] #atmosphere i {
   background:linear-gradient(transparent,#ebebffae);width:1px;height:10%;top:-12%;box-shadow:none;
   animation:rainfall .85s linear var(--delay) infinite
 }
@@ -77,21 +72,6 @@ body main,html.season-2026 body.season-sleep>main {
   0% {transform:translateY(0);opacity:0}
   50% {transform:translateY(-20px);opacity:.88}
   100% {transform:translateY(8px);opacity:0}
-}
-[data-stop="3"] #atmosphere {inset:0 21% 69% 16%;overflow:hidden}
-[data-stop="3"] #atmosphere i {animation-duration:3.8s;opacity:.4}
-.steam {display:none}
-[data-stop="3"] .steam {display:block;left:62%;bottom:69%;width:4%;height:14%}
-.steam i {
-  position:absolute;inset:0;border-radius:50%;border-left:2px solid #fff5ce99;
-  filter:blur(1px);animation:curl 3s infinite
-}
-.steam i:nth-child(2){animation-delay:-1s;left:28%}
-.steam i:nth-child(3){animation-delay:-2s;left:55%}
-@keyframes curl {0%{opacity:0;transform:translateY(55%)}30%{opacity:.8}100%{opacity:0;transform:translate(-25%,-30%) rotate(26deg)}}
-#postcard:not([hidden]) {
-  display:flex;gap:6px;align-items:center;top:10px;left:10px;padding:8px 14px;z-index:3;border-radius:12px;
-  border:1px solid #ffffff80;background:#211b26e8;color:#fff3ce;font-size:.84rem
 }
 .starfield {inset:0 0 55%;opacity:var(--stars,1)}
 .star {
@@ -110,25 +90,21 @@ body main,html.season-2026 body.season-sleep>main {
   12%,100% {transform:translate(-155%,5000%) rotate(-32deg);opacity:0}
 }
 .ride .street {width:100%;left:0;bottom:0;display:block}
-.express {animation:cross 16s linear -8s infinite}
-@keyframes cross {from{transform:translateX(510px)}to{transform:translateX(-510px)}}
-#passengers use {visibility:hidden}
-.entry {opacity:0;transition:opacity .12s .2s}
-.boarding .entry {opacity:1;transition-delay:0s}
-.door {transition:transform .26s;transform-box:fill-box}
-.left {transform-origin:left}
-.right {transform-origin:right}
-.boarding .door {transform:scaleX(.12)}
+.scene[data-stop="1"] .express {animation:cross 12s linear both}
+@keyframes cross {from{transform:translateX(490px)}to{transform:translateX(-490px)}}
+.door {transform-box:view-box}
+.door.left {transform-origin:353px 138px}
+.door.right {transform-origin:390px 138px}
+.entry {opacity:0}
 .ride .christmas-night-art {display:none}
 body main .ride .scene .scene-caption {
-  inset:0 0 auto;display:flex;gap:10px;justify-content:space-between;align-items:start;
+  inset:0 0 auto;display:flex;gap:10px;align-items:start;
   padding:15px 14px 24px;background:linear-gradient(#0310288c,transparent);justify-content:flex-end;
   text-transform:uppercase;font-size:.625rem;overflow-wrap:anywhere
 }
 .scene-caption span:last-child {white-space:nowrap;text-shadow:0 1px 3px #000}
 body main .ride .scene-caption span:first-child {position:absolute;clip-path:inset(50%);height:1px;width:1px}
 .scene[data-stop="2"] .scene-caption {background:none}
-.scene[data-stop="3"] .scene-caption {background:none}
 .scene:has(#mistPane:not([hidden])) .scene-caption,.scene:has(#nightNote:not([hidden])) .scene-caption {display:none}
 .ride #paneTools:not([hidden]) {top:8px;left:9px;right:auto;flex-wrap:wrap}
 .ride #paneTools button {font:600 .75rem system-ui;min-height:44px;border-radius:22px;background:#101629b8;cursor:pointer;padding:7px 12px}
@@ -137,38 +113,18 @@ body main .ride .scene-caption span:first-child {position:absolute;clip-path:ins
 .ride #nightNote {background:#05162ee6;overflow:auto;padding:64px 12px 12px;pointer-events:auto}
 .ride #nightNote strong {font-size:clamp(1.25rem,2.4vw,2rem)}
 .ride #nightNote span {font-size:clamp(.87rem,1.4vw,1rem)}
-.ride-controls:not([hidden]) {
-  background:#ffedcc;color:#192237
-}
-.ride-controls strong {display:block;font-size:clamp(.95rem,1.5vw,1.16rem);letter-spacing:-.025em}
-#rideCount {font-size:.8rem;margin-left:4px;color:#524338;font-variant-numeric:tabular-nums}
-.punches {display:flex;align-items:center;gap:3px;margin-top:5px}
-.paw {width:18px;height:18px;padding:2px;border-radius:50%;fill:#aa9271;border:1px dashed currentColor;color:#b7a484}
-.paw.stamped {fill:#106154;color:#106154;border-style:solid;transform:rotate(-12deg);animation:stamp .32s ease-out}
-.paw.stamped:nth-child(2) {transform:rotate(11deg)}
-@keyframes stamp {from {opacity:.35;scale:1.75}70%{scale:.92}to{opacity:1;scale:1}}
 .ride #paneTools:not(.open) button {
-  width:44px;height:44px;text-align:center;padding:0;line-height:0;box-shadow:0 1px 6px #060b2052
+  width:44px;height:44px;background:#091627c9;border-color:#ffffff70;text-align:center;padding:0;line-height:0;box-shadow:0 1px 6px #060b2052
 }
 .ride #paneTools:not(.open) span {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
 .ride #paneTools.open svg {display:none}
 .ride #paneTools:not(.open) svg {vertical-align:middle}
-.ride:has(.ride-controls:not([hidden])) {
-  mask-image:radial-gradient(circle 7px at 0 calc(100% - 39px),transparent 95%,black 100%),
-    radial-gradient(circle 7px at 100% calc(100% - 39px),transparent 95%,black 100%);
-  mask-composite:intersect;
-}
 button,.actions a {cursor:pointer;min-height:48px;line-height:1.25;font:600 .88rem system-ui}
-#pickup {
-  display:flex;align-items:center;justify-content:center;gap:8px;border:none;
-  background:#104343;color:white;border-radius:12px;padding:10px 9px
-}
-#pickup svg {color:#ffcf84}
-#pickup[aria-disabled] {cursor:wait}
-#pickup:focus-visible {outline-color:#05477a}
 .ride .offscreen *,html.christmas-motion-off .fireworks * {animation-play-state:paused!important}
+.ride #paneTools.open #pauseRide {display:none}
+.ride #paneTools button:focus-visible {outline:3px solid #fff4c7;outline-offset:1px}
 .fireworks {display:none;inset:0;pointer-events:none}
-html.newyear-2027:not(.christmas-motion-off,.remote-season-generic) .scene:not([data-stop="3"]) .fireworks {display:block}
+html.newyear-2027:not(.christmas-motion-off,.remote-season-generic) .scene .fireworks {display:block}
 .fireworks i {
   position:absolute;left:38%;top:24%;width:24%;aspect-ratio:1;opacity:0;
   background:repeating-conic-gradient(#fff7b9 0deg 2deg,transparent 3deg 14deg);
@@ -199,14 +155,14 @@ h1.swap {opacity:0}
 .return,html.season-2026 .season-sleep main .clock .return {display:grid;gap:2px;text-align:left}
 .return strong {font-size:1.18rem}
 .return span:last-child {font-size:.72rem;color:var(--muted)}
-.progress {display:flex;align-items:center;gap:10px;color:#ffda99;width:100%}
+.progress {display:flex;align-items:center;gap:12px;color:#ffda99;width:100%}
 .progress>svg {width:23px;flex:none}
 .time-track {
-  flex:1;height:3px;margin-inline:10px;
+  flex:1;height:3px;margin-inline:12px;
   border-bottom:2px dotted #899eaf
 }
-.progress i {display:block;position:relative;top:1px;height:2px;background:#f9ce8f;width:0;transition:width 1s linear}
-.clock-bus {position:absolute;right:-17px;width:34px;bottom:-3px;filter:drop-shadow(0 1px 3px #090f1f)}
+.progress i {display:block;position:relative;top:1px;height:2px;background:#ffda94;width:0;transition:width 1s linear}
+.clock-bus {position:absolute;right:-18px;width:36px;bottom:-3px;filter:drop-shadow(0 1px 3px #090f1f)}
 .status {color:var(--muted);font-size:.8rem;margin:10px 0 18px}
 .actions {display:flex;gap:8px;flex-wrap:wrap}
 .actions a,.actions button,form button {
@@ -231,9 +187,6 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .night-label {font-size:.56rem;letter-spacing:.08em}
   .ride {border-radius:18px}
   .ride .scene,html.season-2026 .season-sleep .ride .scene {aspect-ratio:1.5;min-height:200px}
-  .ride-controls strong {font-size:.88rem}
-  #rideCount {font-size:.72rem}
-  #pickup {padding:8px 11px;font-size:.81rem;gap:6px}
   .eyebrow {margin-bottom:6px}
   h1,html.season-2026 .season-sleep main h1 {font-size:clamp(2rem,8.8vw,3rem);margin-bottom:8px}
   .lead,html.season-2026 .season-sleep main .lead {font-size:.9rem;margin-bottom:12px}
@@ -243,76 +196,26 @@ footer {border-top:1px solid #ffffff18;color:#a7b5ce;font-size:.73rem;margin-bot
   .ride #paneTools button {font-size:.7rem;padding:5px 9px}
   .season-2026 .season-sleep main .content .christmas-greeting {margin-bottom:12px}
 }
-@media(max-width:360px) {
-  .ride-controls strong {font-size:.78rem}
-  .punches {gap:2px}
-  #rideCount {font-size:.66rem}
-  #pickup {padding:8px;font-size:.78rem}
-}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .ride #paneTools:not([hidden]) {max-width:calc(100% - 18px)}
 .ride #paneTools.open {justify-content:center}
-#curbCat {cursor:pointer;pointer-events:all}
-#rider {pointer-events:none}
-.ride-controls>div {min-width:0;overflow-wrap:anywhere}
-#pickup {max-width:100%;overflow-wrap:anywhere}
 .ride #nightNote:not([hidden]) {justify-content:safe center}
 .actions svg {flex:none}
 
 
-.scene.missing-art {background:#102042 url(assets/noida-night-small.webp) center/cover}
-.ride:has(#pickup[aria-disabled]) #paneTools {visibility:hidden}
-/* Reserve a consistent width for every boarding state. */
-.ride-controls:not([hidden]) {
-  display:grid;grid-template-columns:minmax(0,1fr) 10.7rem;
-  align-items:center;gap:10px;padding:15px 22px;min-height:84px
-}
-.ticket-copy {align-self:center}
-#pickup {min-width:0;transition:background-color .2s,transform .16s}
-#pickup:active:not([aria-disabled]) {transform:translateY(2px)}
-#pickup[aria-disabled] {background:#305352}
-#pickup .replay,.ride:has([data-stop="3"]) #pickup>svg:first-child {display:none}
-.ride:has([data-stop="3"]) #pickup .replay {display:inline-block}
-#pickup svg {flex:none}
-.paw {width:20px;height:20px}
-.punches {gap:4px}
-.paw:not(.stamped) {fill:#aa9168;border-color:#b49a73}
 .ride .scene .scene-caption #sceneTime {
   font-size:.7rem;font-variant-numeric:tabular-nums;letter-spacing:.06em;
   margin:4px 0 0;text-shadow:0 1px 4px #000,0 0 8px #061027
 }
-.ride #paneTools:not(.open) button {background:#091627c9;border-color:#ffffff70}
+
 .ride #paneTools button:active {background:#273d51}
-.ride .scene .platform {transition:opacity .42s}
-.scene[data-stop="1"].leaving .platform {opacity:0}
-.scene[data-stop="0"][data-arriving="1"] .platform {display:block;animation:pull-in .7s ease-out}
-@keyframes pull-in {from {opacity:0}to {opacity:1}}
-.scene.leaving #atmosphere {opacity:0}
-#atmosphere {transition:opacity .38s}
-.scene.leaving #waiting {pointer-events:none}
-.scene.leaving #curbCat {pointer-events:none}
-.scene[data-stop="3"] #postcard:not([hidden]) {animation:show-card .42s ease-out}
-@keyframes show-card {from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-.ride #postcard:not([hidden]) {top:10px;left:10px;right:auto;bottom:auto;background:#081527db;color:#fff8e5;font-size:.8rem}
-#postcard:active {transform:translateY(1px)}
 .content .return {text-align:right}
 #countdown,#wakeAt {font-variant-numeric:tabular-nums}
 body main .actions {gap:10px}
 body main .actions>* {padding-inline:19px}
-.progress {gap:12px}
-.progress i {background:#ffda94}
-.clock-bus {width:36px;right:-18px}
-.time-track {margin-inline:12px}
 #status {line-height:1.5}
 @media(max-width:880px) {
-  .ride-controls:not([hidden]) {
-    grid-template-columns:minmax(0,1fr) 8.6rem;min-height:76px;padding:12px 17px;gap:8px
-  }
-  #pickup {min-width:0;max-width:100%;padding:8px 6px}
-  .paw {width:16px;height:16px}
-  .punches {gap:3px}
-  .ride #postcard:not([hidden]) {min-height:44px;padding:8px 10px}
   .ride .scene .scene-caption #sceneTime {font-size:.64rem}
   html.season-2026 .season-sleep main .clock .return {text-align:right}
   html body main .actions>*,html.season-2026 .season-sleep main .actions>* {
@@ -326,16 +229,9 @@ body main .actions>* {padding-inline:19px}
   .content .clock .small {letter-spacing:.08em}
   .night-label {font-size:.62rem}
 }
-@media(max-width:370px) {
-  .ride-controls:not([hidden]) {grid-template-columns:minmax(0,1fr) 7.55rem;padding-inline:14px;gap:5px}
-  #pickup {font-size:.75rem;gap:4px}
-  #pickup svg {width:17px}
-  .paw {width:14px;height:14px}
-  .punches {gap:2px}
-  #rideCount {margin-left:2px}
-  .ticket-copy strong {font-size:.8rem}
+@media(prefers-reduced-motion:reduce) {
+  #atmosphere {display:none}
 }
-@container (max-width:17.9rem) {
-  .ride-controls:not([hidden]) {grid-template-columns:1fr}
-  .ride-controls:not([hidden]) #pickup {width:100%}
+@media(max-width:360px) {
+  .ride #paneTools:not(.open) {gap:2px;left:5px}
 }
