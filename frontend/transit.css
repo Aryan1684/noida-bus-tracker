@@ -1,0 +1,222 @@
+/* The dark station sign belongs to navigation. Teal marks the selected
+   view or the action that moves the rider forward. */
+body {
+  --sign:#102e37;
+  --action:#00675d;
+  --on-action:#fff;
+  --sheet:#fff;
+  --print:#152e34;
+  --secondary:#476168;
+  --rule:#cad8d8;
+  --wash:#eff5f3;
+  --rail:#f7bb46;
+  font-family:Inter,system-ui,sans-serif;
+}
+body.dark {
+  --sheet:#14282f;
+  --print:#f4f9f8;
+  --secondary:#bed1d3;
+  --rule:#39535b;
+  --wash:#0d1d23;
+  --action:#87e5cd;
+  --on-action:#0d302e;
+}
+body:not(.season-2026):is(.view-nearby,.business-info,.simple-tracker) {
+  background:var(--wash);
+  color:var(--print);
+}
+body :is(a,button,input,select,summary,[tabindex]):focus-visible {
+  outline:3px solid #1262c9;
+  outline-offset:2px;
+  box-shadow:0 0 0 2px white;
+}
+.view-nearby:not(.season-2026) #busMap {
+  --board-ink:var(--print);
+  --board-paper:var(--sheet);
+  --board-line:var(--rule);
+  --board-soft:var(--wash);
+  --board-muted:var(--secondary);
+  --board-route:var(--action);
+}
+.view-nearby .topbar, .view-fleet .masthead {
+  background:var(--sign);
+  border:0;
+  box-shadow:none;
+  color:white;
+}
+body.view-nearby .topbar-inner {min-height:60px;gap:8px;padding-block:5px}
+.view-nearby .topbar .brand strong,.view-fleet .masthead .brand {color:white;letter-spacing:-.025em}
+.view-nearby .topbar .brand {min-width:0;gap:8px}
+.view-nearby .top-actions {gap:4px}
+.view-nearby .top-actions :is(.finder-fleet-link,#themeToggle,#appComingSoonBtn) {
+  min-height:48px;min-width:48px;padding:0 12px;background:none;color:white;
+  border:0;border-radius:6px;box-shadow:none;font:650 14px/1.2 system-ui;
+}
+.view-nearby .top-actions :is(button,a):hover {background:#ffffff20}
+.view-nearby .top-actions .finder-fleet-link::before {
+  content:"";width:9px;height:9px;box-sizing:border-box;
+  border:2px solid var(--rail);border-radius:50%;
+}
+.view-nearby #busMap {box-shadow:none;border-radius:10px;overflow:visible}
+#busMap #noidaWeather {border-radius:9px 9px 0 0;border-bottom:4px solid var(--rail)}
+#noidaWeather .weather-region {text-transform:none;font:600 14px/1.3 system-ui;letter-spacing:0}
+#noidaWeather #weatherActions:empty {display:none}
+#busMap .finder-search {gap:8px 12px;padding-block:8px 14px}
+#busMap .finder-search-heading {font-size:1.0625rem;letter-spacing:-.02em}
+#busMap .finder-search-heading a.simple-link {
+  color:var(--board-route);background:none;box-shadow:none;
+  padding:0 4px;min-height:48px;font-size:.875rem;
+}
+#busMap .finder-search :is(#placeSearch,#finderLocationBtn,.select-shell,#adjustPinBtn),
+#busMap :is(.map-actions,.results-actions,.feature-toolbar,.boarding-actions) button {
+  border-radius:7px;min-height:48px;box-shadow:none;
+}
+#busMap #placeSearch {
+  font-size:1rem;background:var(--board-paper);border:1.5px solid var(--board-muted);
+  padding-inline-start:42px;
+}
+#busMap .search-icon {color:var(--board-muted);display:flex;align-items:center;left:13px}
+#busMap .location-status:has(#locationMessage:empty) {display:none}
+#busMap .area-opt-in {color:var(--board-muted);font-size:.8125rem}
+#busMap .area-opt-in a {color:var(--board-route)}
+#busMap #finderLocationBtn,#busMap .boarding-actions [data-search] {
+  color:var(--on-action);background:var(--action);border-color:transparent;
+}
+#busMap #finderLocationBtn svg {display:block}
+#busMap .finder-jumps {box-shadow:none;background:var(--board-paper);padding:0;border-block:1px solid var(--board-line);gap:0}
+#busMap .finder-jumps a {
+  border-radius:0;min-height:48px;background:none;color:var(--board-muted);
+  border-bottom:3px solid transparent;
+}
+#busMap .finder-jumps a[aria-current] {color:var(--board-route);border-color:currentColor;background:var(--board-soft)}
+#busMap :is(#nearby-map,#nearby-results) {border-radius:0;box-shadow:none;border:0;background:var(--board-paper)}
+#busMap .finder-content {padding:0;gap:0;background:var(--board-paper);border-radius:0 0 10px 10px}
+#busMap .finder-content .map-panel-head {padding:6px 16px}
+#busMap :is(#area-map-title,#nearby-results h2) {font-size:1.28rem;color:var(--board-ink);letter-spacing:-.03em}
+#busMap #nearby-results {padding:12px 16px;border-inline-start:1px solid var(--board-line)}
+#busMap .finder-map-status {
+  font:500 .79rem/1.4 system-ui;justify-content:space-between;flex-wrap:wrap;
+  color:var(--board-muted);background:var(--board-paper);gap:4px 10px;
+}
+#busMap #lastRefreshed {font-weight:700}
+#busMap .map-shell {margin:0;border-inline:0;border-radius:0}
+#busMap .results-actions button,#busMap .map-actions button {color:var(--board-ink);border-color:var(--board-line)}
+#busMap .results-actions button[aria-expanded=true] {background:var(--action);color:var(--on-action)}
+#busMap .bus-list-scroll .bus-card {
+  border-radius:0;border:0;border-top:1px solid var(--board-line);box-shadow:none;
+  padding-inline:4px;font-variant-numeric:tabular-nums;
+}
+#busMap .bus-card .ride-details summary {min-height:48px}
+#busMap .bus-card .ride-readings {border-radius:6px}
+#busMap :is(.count-label,.results-label) {font:600 .8rem/1.4 system-ui}
+.view-nearby main :is(.support-link,.info-card,.beta-launch),
+.business-info :is(.legal-hero,.legal-card) {border-radius:9px;box-shadow:none}
+.view-nearby main .support-link,.business-info main .legal-hero {
+  background:var(--sign);color:white;border:0;
+}
+.view-nearby main .support-link b {border-radius:6px;color:var(--sign);background:var(--rail)}
+.view-nearby main .support-link small,.business-info main .legal-hero p,.play-caption {color:#dfeeed}
+.view-nearby main :is(.info-card,.beta-launch),.business-info main .legal-card {
+  color:var(--print);background:var(--sheet);border:1px solid var(--rule);
+}
+.view-nearby .finder-guide .info-note {color:var(--print);background:var(--wash)}
+.view-nearby .finder-guide a,.view-nearby .footer-links a {color:var(--action)}
+.view-nearby main .beta-launch h2,.business-info main .legal-hero h1 {
+  font:750 clamp(1.45rem,3vw,2.3rem)/1.12 Inter,system-ui,sans-serif;
+  letter-spacing:-.035em;color:inherit;
+}
+.view-nearby main .beta-launch .beta-copy :is(p,small,.beta-verification) {color:var(--secondary)}
+.view-nearby .beta-launch .android-options .beta-download,.business-info .contribution a.action {
+  background:var(--action);color:var(--on-action);border-radius:7px;
+}
+.view-nearby .beta-launch .android-options {margin-top:16px}
+.simple-tracker header a.normal-link {background:none;padding:0;color:var(--action)}
+.simple-tracker :is(nav,.card,button,label,#map) {border-radius:7px}
+.simple-tracker nav,.view-fleet .tabs {border-radius:0;padding:0;background:none;border-bottom:1px solid var(--rule)}
+.simple-tracker nav a,.view-fleet .tabs button {
+  border-radius:0;box-shadow:none;min-height:48px;background:none;
+  color:var(--secondary);border-bottom:3px solid transparent;
+}
+.simple-tracker nav a[aria-current],.view-fleet .tabs button[aria-pressed=true] {
+  color:var(--action);background:var(--sheet);border-bottom-color:var(--action);
+}
+.simple-tracker .card {border:1px solid var(--rule);box-shadow:none}
+.simple-tracker form label {border-inline-start:4px solid var(--action)}
+.simple-tracker form label:last-of-type {border-color:#c57b00}
+.view-fleet .explorer .area {font:600 .81rem/1.4 system-ui;text-transform:none;letter-spacing:0;color:var(--secondary)}
+.view-fleet .explorer .area-line {background:var(--rail)}
+.view-fleet :is(.explorer,.search,.tool-group,.sheet-toggle,.fleet-area-opt-in) {border-radius:7px}
+.view-fleet .explorer :is(.search,.sheet-toggle) {min-height:48px}
+.view-fleet .explorer .title-line h1 {font-family:Inter,system-ui,sans-serif;letter-spacing:-.035em}
+@media(max-width:850px) {
+  body.view-nearby main {width:100%;padding-inline:0;margin-top:0;padding-top:0}
+  .view-nearby #busMap {border:0;border-radius:0}
+  #busMap #noidaWeather {border-radius:0}
+  #busMap #nearby-results {border-inline-start:0;border-top:1px solid var(--board-line)}
+  .view-nearby main>:is(.support-link,.finder-guide,.beta-launch) {margin-inline:12px;width:auto}
+}
+@media(max-width:700px) {
+  .view-nearby .topbar .brand strong {font-size:1rem;white-space:normal;line-height:1.1}
+  .view-nearby .topbar .brand img {width:32px;height:32px}
+  .view-nearby .top-actions {gap:0}
+  .view-nearby .top-actions :is(.finder-fleet-link,#themeToggle,#appComingSoonBtn) {padding:0 5px;font-size:.8125rem}
+  .view-nearby .top-actions :is(#themeText,.app-download-copy),.view-nearby .top-actions .finder-fleet-link::before {display:none}
+  .view-nearby .top-actions #themeIcon {font-size:21px}
+  #busMap #noidaWeather #finder-title {font-size:1.45rem}
+  #busMap .finder-search {padding:0 14px 12px;gap:6px}
+  #busMap .finder-search-heading {font-size:1rem}
+  #busMap .area-opt-in label {min-height:38px}
+  #busMap .finder-content .map-panel-head {padding:3px 14px}
+  #busMap #nearby-results {padding:12px}
+}
+@media(prefers-reduced-motion:reduce) {
+  html {scroll-behavior:auto}
+  body *,body *::before,body *::after {animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
+/* Shortcuts use the same place records as the search field. */
+#localStarts {display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#localStarts button {
+  border:1px solid var(--board-line);border-radius:6px;background:var(--board-soft);
+  color:var(--board-route);min-height:48px;padding:6px 10px;font:650 .875rem system-ui;
+  cursor:pointer;
+}
+#localStarts button:hover {background:var(--action);color:var(--on-action)}
+#busMap #placeSearch::placeholder {color:var(--board-muted);opacity:1}
+#busMap .map-legend,.view-fleet .legend {bottom:32px}
+#busMap .map-legend {border-radius:6px;box-shadow:none}
+.view-nearby:not(.season-2026) main .beta-launch.beta-launch-bottom {
+  color:var(--print);background:var(--sheet);box-shadow:none;
+}
+.view-nearby .finder-guide {grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.view-nearby .finder-guide .info-card p {font-size:.9375rem;line-height:1.55}
+@media(max-width:850px) {
+  .view-nearby .finder-guide {grid-template-columns:1fr}
+  body.dark #busMap .finder-jumps a[aria-current] {background:var(--board-soft);color:var(--board-route)}
+}
+@media(max-width:360px) {
+  #busMap .finder-search {padding-inline:9px;grid-template-columns:minmax(0,1fr) 67px 69px}
+  #busMap #finderLocationBtn {gap:4px}
+  #busMap .finder-search-heading {flex-wrap:wrap;gap:4px}
+  #busMap .finder-search-heading .simple-link {font-size:.8rem}
+}
+.view-nearby .topbar .brand-logo {background:none}
+.view-nearby:not(.season-2026) #nearby-results .bus-card {--ride:var(--action)}
+.view-fleet .masthead nav a.active {background:var(--rail);color:var(--sign);border-radius:5px}
+.business-info .ways a.action {background:var(--wash);color:var(--action);border:1px solid var(--rule);border-radius:6px}
+.view-nearby .beta-launch .android-options a.phonepe-store {
+  background:var(--sign);border-radius:7px;
+}
+/* Keep a dark backing under weather copy, even on bright or foggy days. */
+#busMap #noidaWeather:not(.christmas-stop,.newyear-stop) {background:var(--sign)}
+#noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene {
+  background:linear-gradient(var(--sky),var(--horizon));
+}
+#busMap #noidaWeather .weather-copy {text-shadow:0 1px 3px #071c29}
+#busMap #wxSource {color:white}
+#busMap #nearby-map:focus-visible {outline-offset:-3px}
+#busMap .search-result {min-height:48px}
+@media(max-width:350px) {
+  #busMap .finder-search #finderLocationBtn {grid-column:1}
+  #busMap .finder-search .select-shell {grid-template-columns:1fr}
+}

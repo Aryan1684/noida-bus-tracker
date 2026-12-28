@@ -2,11 +2,13 @@
 version: alpha
 name: Noida Bus Tracker
 colors:
-  primary: "#1769D2"
+  primary: "#00675D"
   on-primary: "#FFFFFF"
   surface: "#FFFFFF"
-  on-surface: "#15181D"
-  background: "#F5F6F8"
+  on-surface: "#152E34"
+  background: "#EFF5F3"
+  station: "#102E37"
+  accent: "#F7BB46"
   error: "#C53B32"
 typography:
   body:
@@ -21,7 +23,7 @@ A rider should be able to choose a starting point, see the nearest useful bus an
 
 ## Colors
 
-Use the light web palette above as the default. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
+On the public tracker use dark station signs, white surfaces and teal actions. Amber marks the edge of the illustrated skyline. Reserve route colors for the map and its keys. Keep existing dark, seasonal and Android palette overrides. Pair status colors with text or distinct symbols. Verify route lines against both map styles.
 
 ## Typography
 
@@ -29,7 +31,7 @@ Use Inter with system fallbacks on the web. Keep registration numbers, distances
 
 ## Layout
 
-Keep location, radius and search together. Prioritize the map and nearby results over downloads or contribution prompts. On phones, keep map controls clear of bottom sheets and attribution. Aim for 48px touch targets on the web and 48dp on Android.
+Keep location, radius and search together. Show starting points from the local place catalogue before a search. Offer the Android download dialog only on request. Keep the GPS delay and estimate notice beside the map. Prioritize the map and nearby results over downloads or contribution prompts. On phones, keep map controls clear of bottom sheets and attribution. Aim for 48px touch targets on the web and 48dp on Android.
 
 ## Motion & Micro-interaction
 

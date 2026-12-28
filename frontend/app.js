@@ -167,30 +167,16 @@ function initializeAndroidDownload() {
     const dialog = document.getElementById("androidDownload");
     const button = document.getElementById("appComingSoonBtn");
     if (!dialog || !button || !dialog.showModal) return;
-    const skip = dialog.querySelector("#skipInstall");
-    const key = "noidaTrackerWarningAcknowledged";
-    try { skip.checked = localStorage.getItem(key) === "true"; } catch (_) {}
-    function savePreference() {
-        try {
-            if (skip.checked) localStorage.setItem(key, "true");
-            else localStorage.removeItem(key);
-        } catch (_) {}
-    }
     button.addEventListener("click", () => {
         dialog.showModal();
         window.noidaBusAnalytics?.track?.("android_app_modal_opened", {source:"android_app_button"});
     });
-    skip.addEventListener("change", savePreference);
     dialog.addEventListener("click", event => {
         if (event.target === dialog || event.target.closest(".install-close, .install-web")) dialog.close();
     });
     dialog.addEventListener("close", () => {
         if (document.activeElement === document.body) button.focus({preventScroll:true});
     });
-    const inApp = /;\s*wv\b|Version\/4\.0.*Mobile Safari/i.test(navigator.userAgent);
-    const fromSimple = document.referrer && new URL(document.referrer).origin === location.origin &&
-        /^\/simple(?:\.html)?\/?$/.test(new URL(document.referrer).pathname);
-    if (!skip.checked && !inApp && !fromSimple && document.documentElement.dataset.reveal !== "normal" && !window.matchMedia("(display-mode: standalone)").matches) dialog.showModal();
 }
 
 document.addEventListener(
@@ -433,7 +419,7 @@ function getUserLocation(buttonId = "locationBtn") {
             loadNearbyBuses(confirmedLocation);
             startAutoRefresh();
 
-            map.setView([lat, lon], 15, { animate: true, duration: 0.5 });
+            map.setView([lat, lon], 15, { animate: !uxReducedMotion(), duration: 0.5 });
             showAddress(lat, lon);
 
             buttons.forEach(button => {
@@ -451,7 +437,7 @@ function getUserLocation(buttonId = "locationBtn") {
 
             let message = "Unable to get your location.";
             if (error.code === 1) {
-                message = "Location permission was denied. Allow location access for this site and try again.";
+                message = "Location blocked. Search for a stop or allow location access.";
             } else if (error.code === 2) {
                 message = "Your location could not be determined. Check device location services and try again.";
             } else if (error.code === 3) {
@@ -868,7 +854,7 @@ function displayBuses(buses) {
 
     window.noidaMergeServerHistory?.(buses);
     currentBuses = buses.slice();
-    busCount.textContent = buses.length + " buses";
+    busCount.textContent = buses.length + (buses.length === 1 ? " bus" : " buses");
     hideAllStates();
     // Keep the same bus under the reader's finger when polling reorders results.
     const phoneList = matchMedia("(max-width:850px)").matches;
@@ -944,7 +930,7 @@ function displayBuses(buses) {
         if (followedBus) {
             const pos = getBusDisplayPosition(followedBus);
             if (Number.isFinite(pos.latitude) && Number.isFinite(pos.longitude)) {
-                map.panTo([pos.latitude, pos.longitude], { animate: true, duration: 0.35 });
+                map.panTo([pos.latitude, pos.longitude], { animate: !uxReducedMotion(), duration: 0.35 });
             }
         }
     }
@@ -1499,7 +1485,7 @@ function toggleFollowBus(busId) {
     if (followedBusId && bus && map) {
         const pos = getBusDisplayPosition(bus);
         if (Number.isFinite(pos.latitude) && Number.isFinite(pos.longitude)) {
-            map.setView([pos.latitude, pos.longitude], Math.max(map.getZoom() || 14, 15), { animate: true, duration: 0.35 });
+            map.setView([pos.latitude, pos.longitude], Math.max(map.getZoom() || 14, 15), { animate: !uxReducedMotion(), duration: 0.35 });
         }
         updateLocationMessage("Following " + followedBusId + ". Map stays centred as new GPS updates arrive.");
     } else {
@@ -1742,6 +1728,27 @@ function initializePlaceSearch() {
     const suggestions = document.getElementById("searchSuggestions");
     if (!input || !suggestions) return;
 
+    // Reuse local search coordinates and the normal selection / consent flow.
+    const starts = document.getElementById("localStarts");
+    if (starts) {
+        for (const name of ["Botanical Garden", "Sector 52", "Pari Chowk"]) {
+            const place = LOCAL_PLACES.find(p => p.aliases.includes(name.toLowerCase()));
+            if (!place) continue;
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = name;
+            button.setAttribute("aria-label", "Find buses near " + place.name);
+            button.addEventListener("click", () => {
+                selectStartingPoint(place, input, suggestions);
+                document.getElementById("nearby-map").focus();
+            });
+            starts.append(button);
+        }
+    }
+    input.addEventListener("keydown", event => {
+        if (event.key === "Escape") suggestions.classList.add("hidden");
+    });
+
     input.addEventListener("input", () => {
         const clearButton = document.getElementById("clearSearch");
         if (clearButton) clearButton.classList.toggle("hidden", input.value.trim().length === 0);
@@ -1809,6 +1816,43 @@ function getLocalPlaceMatches(query) {
     return LOCAL_PLACES.filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().includes(q))).slice(0,5);
 }
 
+function selectStartingPoint(result, input, suggestions) {
+    const label = result.name || "Unnamed place";
+    clearTimeout(searchTimer);
+    searchController?.abort();
+    searchController=null;
+    input.setAttribute("aria-busy","false");
+    const lat = Number(result.latitude);
+    const lon = Number(result.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+
+    setLocationMarker(lat, lon);
+    confirmedLocation = { lat, lon };
+
+    const refreshButton = document.getElementById("refreshBtn");
+    if (refreshButton) refreshButton.disabled = false;
+
+    window.noidaBusAnalytics?.recordSearchArea(lat, lon);
+    updateLocationMessage("Place selected. Finding nearby electric buses...");
+    loadNearbyBuses(confirmedLocation);
+    startAutoRefresh();
+
+    map.setView([lat, lon], 15, { animate: !uxReducedMotion(), duration: 0.5 });
+
+    input.value = label;
+    suggestions.classList.add("hidden");
+    pinAdjustMode = false;
+
+    const button = document.getElementById("adjustPinBtn");
+    if (button) {
+        button.textContent = "Move pin";
+        button.classList.remove("active");
+    }
+
+    if (locationMarker) locationMarker.dragging.disable();
+    document.getElementById("clearSearch")?.classList.remove("hidden");
+}
+
 function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No matching place found", searching = false) {
     suggestions.innerHTML = "";
     results = results.filter(r=>r.kind!=="route");
@@ -1837,40 +1881,7 @@ function renderPlaceSuggestions(results, input, suggestions, emptyMessage = "No 
             "<strong>" + formatted + "</strong>" +
             "<span>" + escapeHtml(result.subtitle || (label.includes(",")?label.slice(label.indexOf(",")+1).trim():"Local place")) + "</span>";
 
-        item.addEventListener("click", () => {
-            clearTimeout(searchTimer);
-            searchController?.abort();
-            searchController=null;
-            input.setAttribute("aria-busy","false");
-            const lat = Number(result.latitude);
-            const lon = Number(result.longitude);
-            if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-
-            setLocationMarker(lat, lon);
-            confirmedLocation = { lat, lon };
-
-            const refreshButton = document.getElementById("refreshBtn");
-            if (refreshButton) refreshButton.disabled = false;
-
-            window.noidaBusAnalytics?.recordSearchArea(lat, lon);
-            updateLocationMessage("Place selected. Finding nearby electric buses...");
-            loadNearbyBuses(confirmedLocation);
-            startAutoRefresh();
-
-            map.setView([lat, lon], 15, { animate: true, duration: 0.5 });
-
-            input.value = label;
-            suggestions.classList.add("hidden");
-            pinAdjustMode = false;
-
-            const button = document.getElementById("adjustPinBtn");
-            if (button) {
-                button.textContent = "Move pin";
-                button.classList.remove("active");
-            }
-
-            if (locationMarker) locationMarker.dragging.disable();
-        });
+        item.addEventListener("click", () => selectStartingPoint(result, input, suggestions));
 
         suggestions.appendChild(item);
     });

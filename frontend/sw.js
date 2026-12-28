@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v129";
+const CACHE_NAME = "noida-bus-shell-v130";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,10 +6,11 @@ const APP_SHELL = [
   "./mode-switch.js?v=9",
   "./mode-switch.css?v=8",
   "./simple.css",
+  "./transit.css?v=1",
   "./simple.mjs?v=2",
   "./direct-trips.mjs",
   "./install.css?v=1",
-  "./winter-window.css?v=9",
+  "./winter-window.css?v=10",
   "./nearby.js?v=4",
   "./nearby.css?v=6",
   "./night-bus.svg",
@@ -48,7 +49,7 @@ const APP_SHELL = [
   "./assets/support-sygil-qr.svg",
   "./refund-policy.html",
   "./delivery-policy.html",
-  "./app.js?v=84",
+  "./app.js?v=85",
   "./traffic-polling.js?v=6",
   "./traffic-polling.js?v=7",
   "./fleet-map.mjs?v=36",

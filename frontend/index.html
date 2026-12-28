@@ -109,7 +109,7 @@
             #busMap .finder-content .map-panel-head { padding: 6px 10px; }
             #busMap .map-panel-head h2 { font-size: 17px; }
         }
-        @media (min-width: 350px) and (max-width: 700px) {
+        @media (min-width: 320px) and (max-width: 700px) {
             #busMap .finder-search {
                 grid-template-columns: minmax(0, 1fr) 78px 76px;
                 grid-template-areas: "label label label" "search search search"
@@ -134,19 +134,21 @@
     <link rel="stylesheet" href="install.css?v=1">
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
+    <link rel="stylesheet" href="transit.css?v=1">
 </head>
 <body class="view-nearby">
     <header class="topbar">
         <div class="topbar-inner">
             <a class="brand" href="./">
-                <img class="brand-symbol brand-logo" width="40" height="40" src="assets/noida-bus-tracker-mark.svg" alt="Noida Bus Tracker">
+                <img class="brand-symbol brand-logo" width="40" height="40" src="assets/noida-bus-tracker-mark.svg" alt="">
                 <span>
                     <strong>Noida Bus Tracker</strong>
-                    <small>Live electric buses</small>
+
                 </span>
             </a>
             <nav class="top-actions" aria-label="Site actions">
-                <button id="appComingSoonBtn" class="get-app-button" type="button" aria-label="Download Android app" aria-haspopup="dialog"><span class="app-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></span><span class="app-download-copy"><span class="beta-nav-label">Download app</span><span class="app-download-meta">Android · Free</span></span></button>
+                <a class="finder-fleet-link" href="fleet.html">Fleet map</a>
+                <button id="appComingSoonBtn" class="get-app-button" type="button" aria-label="Download Android app" aria-haspopup="dialog"><span class="app-download-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg></span><span class="app-download-copy"><span class="beta-nav-label">Download app</span></span></button>
                 <button id="themeToggle" class="icon-button" aria-label="Toggle dark mode" title="Toggle dark mode"><span id="themeIcon" aria-hidden="true">☾</span><span id="themeText">Dark</span></button>
             </nav>
         </div>
@@ -182,7 +184,7 @@
                     <div id="wxDetail">Choose a starting point below.</div>
                     <div id="wxSource" hidden><span></span> · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a></div>
                 </div>
-                <div id="weatherActions"><a class="finder-fleet-link" href="fleet.html">3D Fleet Map</a></div>
+                <div id="weatherActions"></div>
             </header>
             <nav class="finder-jumps" aria-label="Nearby tracker sections">
                 <a href="#start-point" aria-current="location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>Search</a>
@@ -193,16 +195,16 @@
                 <div class="finder-search-heading">
                     <label for="placeSearch">Starting point</label>
                     <span id="locationStatusDot" class="status-dot"></span>
-                    <a class="simple-link" href="simple.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 8-5 8 5-8 5zM4 14l8 5 8-5"/></svg>Simple mode <span class="mode-new">New</span></a>
+                    <a class="simple-link" href="simple.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 9 8-5 8 5-8 5zM4 14l8 5 8-5"/></svg>Simple mode</a>
                 </div>
                 <div class="location-picker map-search">
                     <div class="search-wrap">
-                        <span class="search-icon">⌕</span>
+                        <span class="search-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></span>
                         <input id="placeSearch" type="search" aria-label="Search for a stop, sector or landmark" placeholder="Sector, stop or landmark" autocomplete="off" spellcheck="false">
                         <button id="clearSearch" class="clear-search hidden" aria-label="Clear search">×</button>
                         <div id="searchSuggestions" class="search-suggestions hidden"></div>
                     </div>
-                    <button id="finderLocationBtn" class="location-use-button" type="button"><span>⌖</span><span>Use my location</span></button>
+                    <button id="finderLocationBtn" class="location-use-button" type="button"><span aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg></span><span class="location-button-label">My location</span></button>
                 </div>
 
                 <div class="area-opt-in"><label><input type="checkbox" data-demand-consent> Share approximate GPS area (~5 km) for bus coverage analytics (optional)</label> <a href="privacy.html#area-analytics">Privacy</a><span>Selected search areas are counted separately.</span></div>
@@ -221,20 +223,18 @@
                 </div>
 
                 <div class="location-status">
-                    <span id="locationMessage" role="status">Search for a place or use your location.</span>
+                    <span id="locationMessage" role="status"></span>
 
                 </div>
 
             </section>
             <div class="finder-content">
-            <section class="map-panel" id="nearby-map" aria-labelledby="area-map-title">
+            <section class="map-panel" id="nearby-map" tabindex="-1" aria-labelledby="area-map-title">
                 <div class="map-panel-head">
                     <div>
-                        <p class="eyebrow">NEARBY NETWORK</p>
                         <h2 id="area-map-title">Area map</h2>
                     </div>
                     <div class="map-actions">
-                        <span class="map-data-label"><i></i> Live GPS</span>
                         <button id="mapLocateBtn" class="small-button" type="button">My location</button>
                         <button id="shareLocationBtn" class="icon-button map-icon-button" type="button" aria-label="Share map location" title="Share map location">↗</button>
                     </div>
@@ -302,8 +302,7 @@
                 </div>
                     <div class="finder-map-status">
                         <span id="lastRefreshed">Waiting for a location</span>
-                        <span>•</span>
-                        <span>Auto refresh 10 sec · adaptive</span>
+                        <span>GPS may be delayed. Routes and arrivals are estimates.</span>
                     </div>
             </section>
 
@@ -322,12 +321,6 @@
                         </div>
                     </div>
 
-                    <a href="support.html" class="nearby-fundraiser" hidden>
-                        <span>Google Play fundraiser</span>
-                        <strong data-nearby-total></strong>
-                        <span aria-hidden="true">→</span>
-                        <progress aria-label="Google Play registration progress"></progress>
-                    </a>
                     <div id="loadingState" class="state hidden" role="status">
                         <div class="loader" aria-hidden="true">
                             <div class="busWrapper">
@@ -371,8 +364,9 @@
 
                     <div class="finder-idle">
                         <div class="boarding-line" aria-hidden="true"><img loading="lazy" decoding="async" src="night-bus.svg" width="112" height="44" alt=""></div>
-                        <strong>Where are you boarding?</strong>
-                        <p>Find buses near a stop or your current location.</p>
+                        <strong>Find buses near</strong>
+                        <div id="localStarts" role="group" aria-label="Starting points"></div>
+
                         <a href="simple.html#trip" style="display:inline-flex;align-items:center;min-height:44px;color:var(--board-route)">Plan a direct trip →</a>
                         <div class="boarding-actions">
                             <button type="button" data-search>Search stops</button>
@@ -401,16 +395,10 @@
         </a>
         <section class="info-grid finder-guide">
             <article class="info-card">
-                <p class="eyebrow">HOW IT WORKS</p>
                 <h2>Using the tracker</h2>
-                <div class="info-steps">
-                    <div><span>01</span><p>Choose or detect your location.</p></div>
-                    <div><span>02</span><p>Scan buses sorted by distance.</p></div>
-                    <div><span>03</span><p>Select a bus to follow or share it.</p></div>
-                </div>
+                <p>Search for a stop or use your location. Buses appear nearest first. Select a bus to follow it or share its location.</p>
             </article>
             <article class="info-card">
-                <p class="eyebrow">DATA & TRUST</p>
                 <h2>About the GPS feed</h2>
                 <p>Bus positions come from MARGDARSHI · UPSRTC. “Moving towards” and the likely last stop are estimates based on recent GPS movement and mapped stop coordinates, not confirmed dispatch information.</p>
                 <p>Some buses may not appear if they are missing from the source feed, have no recent GPS signal, or do not have enough recorded history. We cannot confirm the location of buses that the source does not provide.</p>
@@ -420,9 +408,7 @@
 
         <section class="beta-launch beta-launch-bottom" aria-labelledby="beta-launch-title">
             <div class="beta-copy">
-                <p class="beta-kicker"><span>Available now</span> Android app</p>
-                <h2 id="beta-launch-title">Take the tracker <em>with you.</em></h2>
-                <p>The same live bus tracking and fleet map, in a free Android app.</p>
+                <h2 id="beta-launch-title">Noida Bus Tracker for Android</h2>
                 <div class="android-options" role="group" aria-label="Android download options">
                     <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
                     <div class="android-stores">
@@ -449,7 +435,7 @@
     <footer>
         <strong>Noida Bus Tracker</strong>
         <span>Independent project · Not affiliated with UPSRTC or any government department</span>
-        <span>Live data from MARGDARSHI · UPSRTC</span>
+        <span>GPS data from MARGDARSHI · UPSRTC</span>
         <nav class="footer-links" aria-label="Legal, information and developer links">
             <a href="about.html">About Us</a><a href="contact.html">Contact Us</a><a href="support.html">Support & Pricing</a><a href="refund-policy.html">Refund & Cancellation</a><a href="delivery-policy.html">Service Delivery</a><a href="privacy.html">Privacy Policy</a>
             <a href="terms.html">Terms</a>
@@ -465,7 +451,7 @@
     <script src="fleet-routes.js?v=2" defer></script>
     <script src="verified-speed-chart.js?v=1" defer></script>
     <script src="traffic-polling.js?v=7" defer></script>
-    <script src="app.js?v=84" defer></script>
+    <script src="app.js?v=85" defer></script>
     <script src="community-link.js" defer></script>
     <script src="analytics.js?v=12" defer></script>
     <script src="features.js?v=63" defer></script>
@@ -475,7 +461,7 @@
     <dialog id="androidDownload" aria-labelledby="downloadTitle">
         <div class="install-hero">
             <button type="button" class="install-close" aria-label="Close download screen" autofocus>×</button>
-            <img src="assets/install-icon.webp" alt="" width="44" height="44" decoding="async">
+            <img src="assets/noida-bus-tracker-mark.svg" alt="" width="44" height="44" decoding="async">
             <div class="install-copy">
                 <small>FREE ANDROID APP</small>
                 <h2 id="downloadTitle">Noida Bus Tracker</h2>
@@ -499,8 +485,7 @@
                 </div>
                 <button disabled type="button"><span>Google Play Store</span><small>Coming soon</small></button>
             </div>
-            <button class="install-web" type="button">Continue to web tracker →</button>
-            <label><input id="skipInstall" type="checkbox"> Don’t show this again</label>
+            <button class="install-web" type="button">Back to tracker</button>
             <p class="install-note">GPS locations may be delayed. Routes and arrivals are estimates.</p>
         </div>
     </dialog>
