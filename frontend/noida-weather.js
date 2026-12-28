@@ -19,7 +19,9 @@
         const sunrise = data.daily?.sunrise?.[0], sunset = data.daily?.sunset?.[0];
         const night = Number.isFinite(sunrise) && Number.isFinite(sunset) && sunrise < sunset
             ? now < sunrise*1000 || now >= sunset*1000 : !v.is_day;
+        const dawn = Number.isFinite(sunrise) && Math.abs(sunrise*1000-now) < 1800000;
         const dusk = Number.isFinite(sunset) && Math.abs(sunset*1000-now) < 1800000;
+        const phase = dawn ? "dawn" : dusk ? "sunset" : night ? "night" : "day";
         const sky = fog ? "fog" : rain ? "rain" : frost ? "cold" : dusk ? "sunset"
             : night ? "night" : code === 3 ? "cloudy" : "day";
         const conditions = [];
@@ -35,7 +37,7 @@
         if (Number.isFinite(v.wind_speed_10m)) stats.push("Wind " + Math.round(v.wind_speed_10m)+" km/h");
         const intensity = !rain ? 0 : code < 60 ? .45 : [61,66,80].includes(code) ? .7 :
             [63,81].includes(code) ? 1 : 1.55;
-        return {sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
+        return {phase, sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
     }
     if (typeof module !== "undefined") { module.exports = describe; return; }
     const card = document.getElementById("noidaWeather");
@@ -226,7 +228,7 @@
             storm=!!data?.storm;
             if (storm) {
                 sky.style.opacity="0";
-                scene.prepend(sky);
+                scene.insertBefore(sky, scene.querySelector(".city-towers") || scene.firstChild);
                 first=true;
                 strikeAt=nextStrike=seconds+1.8;
             } else {
@@ -254,15 +256,55 @@
     const clock = new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",hour:"numeric",minute:"2-digit"});
     let open = document.documentElement.dataset.trackerOpen === "true";
     let pending, next = 0, previous, snapshot, delayed = false;
+    const symbols = {
+        Visibility: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+        Humidity: "M12 2Q5 11 5 15a7 7 0 1 0 14 0Q19 11 12 2ZM9 15q0 3 3 3",
+        Wind: "M3 9h10a3 3 0 1 0-3-3M2 13h17a3 3 0 1 0-3-3M5 17h9a2.5 2.5 0 1 1-2.5 2.5"
+    };
+    function weatherDetails(data) {
+        const detail = document.getElementById("wxDetail");
+        if (!data) {
+            detail.textContent = "Choose a starting point below.";
+            return;
+        }
+        detail.replaceChildren();
+        for (const stat of data.details.split(" · ").filter(Boolean)) {
+            const name = stat.split(" ")[0];
+            const metric = document.createElement("span");
+            const label = document.createElement("span");
+            label.textContent = name + " ";
+            const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            icon.setAttribute("viewBox","0 0 24 24");
+            icon.setAttribute("width","16");
+            icon.setAttribute("height","16");
+            icon.setAttribute("aria-hidden","true");
+            const path = document.createElementNS(icon.namespaceURI,"path");
+            path.setAttribute("d", symbols[name]);
+            icon.append(path);
+            metric.title = name;
+            metric.append(icon,label,stat.slice(name.length+1));
+            detail.append(metric);
+        }
+    }
     function render(data, delayed=false) {
         if (data?.rain && !updateRain && typeof ResizeObserver !== "undefined" &&
             typeof IntersectionObserver !== "undefined") updateRain=rainfall(card.querySelector(".weather-scene"));
         updateRain?.(data);
+        card.dataset.phase = data?.phase || "";
         card.dataset.sky = data?.sky || "neutral";
         card.dataset.fog = data?.fog || "";
         for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
-        document.getElementById("finder-title").textContent = data?.title || "Find your bus";
-        document.getElementById("wxDetail").textContent = data?.details || "Choose a starting point below.";
+        const heading = document.getElementById("finder-title");
+        if (data) {
+            const [degrees, ...conditions] = data.title.split(" · ");
+            const value = document.createElement("span");
+            value.className = "temperature";
+            value.textContent = degrees;
+            const condition = document.createElement("span");
+            condition.textContent = conditions.join(" · ");
+            heading.replaceChildren(value, " ", condition);
+        } else heading.textContent = "Find your bus";
+        weatherDetails(data);
         source.hidden = !open;
         source.querySelector("span").textContent = data ? (delayed ? "Last available" : "Noida estimate") +
             " · " + clock.format(data.time) + " IST" : "Weather unavailable";
@@ -276,6 +318,10 @@
             render(previous,delayed);
         }
         if (Date.now()<next) return;
+        if (!previous) {
+            source.hidden = false;
+            source.querySelector("span").textContent = "Checking weather…";
+        }
         pending = new AbortController();
         const timer = setTimeout(()=>pending.abort(),8000);
         try {
@@ -289,13 +335,18 @@
                 next = Date.now()+interval;
             }
         } catch {
-            if (open) { delayed = true; render(previous,true); next = Date.now()+120000; }
+            if (open) {
+                delayed = true;
+                previous = describe(snapshot,Date.now());
+                render(previous,true);
+                next = Date.now()+120000;
+            }
         } finally { clearTimeout(timer); pending=null; }
     }
     // Visual QA links are limited to Netlify previews and never report simulated data as live.
     if (typeof location !== "undefined" && /^deploy-preview-\d+--(?:noidabustt|noidabus)\.netlify\.app$/.test(location.hostname)) {
         const mode = new URLSearchParams(location.search).get("weather");
-        const samples = {dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
+        const samples = {day:[8000,21,1,1],cloudy:[4000,18,3,1],dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
         if (Object.hasOwn(samples,mode)) {
             const [visibility,temperature_2m,weather_code,is_day] = samples[mode];
             render(describe({current:{visibility,temperature_2m,weather_code,is_day,wind_speed_10m:["storm","heavy"].includes(mode)?24:8,time:Date.now()/1000}},Date.now()));
