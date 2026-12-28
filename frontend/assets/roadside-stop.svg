@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 88">
+  <!-- The centre of the stop sign is x=189, on the front-door axis. -->
+  <defs>
+    <linearGradient id="screen" x2="0" y2="1">
+      <stop stop-color="#93c1c3"/><stop offset="1" stop-color="#315770"/>
+    </linearGradient>
+    <linearGradient id="strip" x2="0" y2="1">
+      <stop stop-color="#ffdd83"/><stop offset="1" stop-color="#ffa239"/>
+    </linearGradient>
+  </defs>
+  <path d="M5 77h200v5H5z" fill="#0c2239"/>
+  <path d="M15 18h140v59H15z" fill="url(#screen)"/>
+  <path d="M36 20h13L21 77h-6V62zm68 0h7L84 77h-7zm23 0h25l-28 57h-25z" fill="#e3ffff" opacity=".22"/>
+  <path stroke="#142c41" stroke-width="5" d="M15 18v60m140-60v60M62 19v59m46-59v59"/>
+  <path fill="#152d44" d="M0 15 11 3h144l13 12v6H0z"/>
+  <path fill="url(#strip)" d="M4 14 12 5h142l10 9v3H4z"/>
+  <path fill="#fff8ce" d="M13 19h142v3H13z"/>
+  <rect x="55" y="3" width="58" height="15" rx="2" fill="#112944"/>
+  <text fill="#fff7d2" text-anchor="middle" x="84" y="15" font-family="Arial,sans-serif" font-weight="bold" font-size="13" letter-spacing="2">NOIDA</text>
+  <path stroke="#24394a" stroke-width="4" d="M32 64v13m43-13v13m55-13v13"/>
+  <path fill="#efab57" stroke="#4c3b3d" d="M24 58h113v6H24zm0-10h113v6H24z"/>
+  <rect x="118" y="26" width="26" height="20" rx="2" fill="#fff4d0"/>
+  <path stroke="#17897f" stroke-width="2" fill="none" d="M121 30h9v8h10"/>
+  <path stroke="#e98a37" stroke-width="2" fill="none" d="M123 43v-9h15v-6"/>
+  <path stroke="#102639" stroke-width="6" d="M189 14v66"/>
+  <path stroke="#e3d9b8" stroke-width="2" d="M188 14v66"/>
+  <rect x="176" y="1" width="26" height="23" rx="4" fill="#113e75" stroke="#fff4ce" stroke-width="2"/>
+  <path fill="#fff" d="M181 7q0-3 8-3t8 3v11h-2v3h-3v-3h-6v3h-3v-3h-2z"/>
+  <path fill="#164268" d="M183 8h12v5h-12z"/>
+  <g fill="#164268"><circle cx="184" cy="16" r="1.2"/><circle cx="194" cy="16" r="1.2"/></g>
+</svg>
