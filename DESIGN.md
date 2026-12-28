@@ -35,7 +35,7 @@ Keep location, radius and search together. Show starting points from the local p
 
 ## Motion & Micro-interaction
 
-Let the bus slow down at the illustrated shelter. Both vehicles should clear the frame before looping. Under reduced motion, park both in view and keep the weather readings legible.
+Align the bus’s front door with the stop sign at every width. Keep the shelter name visible above the parked bus. The doors open only after the bus stops and close before it leaves. Both vehicles should clear the frame before looping. Under reduced motion, park both in view and keep the weather readings legible.
 
 Keep direction arrows visible during refresh. Respect reduced motion during zoom and follow transitions. Retain the selected bus and map position when new data arrives.
 

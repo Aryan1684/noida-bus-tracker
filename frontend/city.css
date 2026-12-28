@@ -29,11 +29,10 @@ body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em
 }
 #noidaWeather .weather-scene .orb {left:auto;right:17%;top:8%;width:64px;height:64px}
 #noidaWeather .weather-scene .viaduct {
-  height:73px;border-top:7px solid #99b0bc;border-bottom:17px solid #101e31;
+  height:98px;border-top:7px solid #99b0bc;border-bottom:17px solid #101e31;
   background:repeating-linear-gradient(90deg,transparent 0 98px,#435b73 98px 105px,#203653 105px 110px);
 }
 #noidaWeather .weather-scene .aqua-train {width:300px;bottom:calc(100% + 6px)}
-#busMap #noidaWeather:not(.christmas-stop) .weather-bus {width:137px;height:54px;bottom:7px}
 #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene::after {
   background:linear-gradient(95deg,#102449 0%,#112c52ef 24%,#152c5400 66%);
 }
@@ -79,15 +78,14 @@ body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em
   .view-nearby main>:is(.support-link,.finder-guide,.beta-launch) {margin-inline:0}
 }
 @media(max-width:760px) {
-  #busMap #noidaWeather {min-height:0;padding:14px 15px 88px;border-radius:17px 17px 0 0}
+  #busMap #noidaWeather {min-height:0;padding:14px 15px 102px;border-radius:17px 17px 0 0}
   #busMap #noidaWeather .weather-scene .skyline {height:80%;background-size:auto 100%}
   #busMap #noidaWeather .weather-scene .orb {width:37px;height:37px;top:9%;right:7%}
-  #busMap #noidaWeather .weather-scene .viaduct {height:53px;border-top-width:4px;border-bottom-width:12px}
+  #busMap #noidaWeather .weather-scene .viaduct {height:68px;border-top-width:4px;border-bottom-width:12px}
   #busMap #noidaWeather .aqua-train {width:202px;bottom:calc(100% + 4px)}
-  #busMap #noidaWeather:not(.christmas-stop) .weather-bus {width:93px;height:37px;bottom:6px}
   #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene::after {
-    background:linear-gradient(100deg,#102449fa,#132e55e8 55%,transparent 98%);
-    mask-image:linear-gradient(black calc(100% - 86px),transparent calc(100% - 72px));
+    background:linear-gradient(104deg,#0d2148fa,#122d54de 48%,#152f5080 73%,transparent 92%);
+    mask-image:linear-gradient(black calc(100% - 100px),transparent calc(100% - 88px));
   }
   #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) #finder-title {font-size:1.65rem;margin:4px 0}
   #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-region {font-size:.78rem}
@@ -115,30 +113,42 @@ body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em
   .view-nearby .topbar .brand {gap:5px}
 }
 
-/* The road, platform and vehicles share a baseline. The weather canvas
-   remains independent of the transport animations. */
+/* Align the front door (126 / 160) and sign (189 / 240) to the same
+   boarding point. Only the bus travels. The stop stays fixed. */
 #noidaWeather .weather-scene {
   container-type:inline-size;
-  --stop:68%;
+  --stop:72%;
+  --boarding-axis:78.75%;
+  --coach-width:144px;
   --kerb:9px;
-  --ride-duration:23s;
-  --train-duration:21s;--rail-start:-.34;
+  --ride-duration:20s;
+  --train-duration:21s;
+  --rail-start:-.34;
+}
+#noidaWeather :is(.roadside-stop,.weather-bus,.waiting-rider) {
+  bottom:var(--kerb);
+  left:var(--stop);
+  right:auto;
+  transform:translateX(calc(-1 * var(--boarding-axis)));
 }
 #noidaWeather .roadside-stop {
-  bottom:var(--kerb);left:var(--stop);transform:translateX(-128%);
-  background:url(assets/roadside-stop.svg) center bottom/contain no-repeat;
-  width:105px;height:54px;
+  width:calc(1.5 * var(--coach-width));
+  aspect-ratio:240/88;
+  background:url(assets/roadside-stop.svg?v=2) center/100% 100% no-repeat;
+}
+#noidaWeather .weather-bus {
+  animation:none;
+  filter:drop-shadow(0 2px 2px #020e20aa);
 }
 #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-bus {
   background-image:url(assets/electric-city-bus.svg);
-  bottom:var(--kerb);width:140px;height:54px;
-}
-#noidaWeather .weather-bus {
-  right:auto;left:var(--stop);transform:translateX(-50%);
-  filter:drop-shadow(0 2px 2px #020e20aa);
+  width:var(--coach-width);
+  height:auto;
+  aspect-ratio:160/62;
+  bottom:var(--kerb);
 }
 #noidaWeather .weather-scene .aqua-train {
-  right:8%;filter:drop-shadow(0 2px 1px #15233c66);
+  right:8%;animation:none;filter:drop-shadow(0 2px 1px #15233c66);
 }
 #busMap #noidaWeather[data-night=true] .orb {
   background:#fff8db;box-shadow:0 0 24px #fee8b388,0 0 0 8px #fff8d515;
@@ -156,33 +166,95 @@ body.view-nearby .topbar .brand strong {font-size:1.12rem;letter-spacing:-.035em
 #busMap #noidaWeather #wxSource {color:#d3e7fa;margin-top:5px}
 #busMap #noidaWeather #wxSource a {text-underline-offset:3px}
 @media(max-width:760px) {
-  #noidaWeather .weather-scene {--stop:61%;--kerb:6px;--ride-duration:14s;--train-duration:13s;--rail-start:-.46}
-  #noidaWeather .roadside-stop {width:73px;height:38px}
-  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-bus {width:98px;height:38px}
-  #busMap #noidaWeather:not(.christmas-stop,.newyear-stop) .weather-scene::after {
-    background:linear-gradient(104deg,#0d2148fa,#122d54de 48%,#152f5080 73%,transparent 92%);
-    mask-image:linear-gradient(black calc(100% - 85px),transparent calc(100% - 74px));
+  #noidaWeather .weather-scene {
+    --stop:65%;--coach-width:100px;--kerb:6px;
+    --ride-duration:14s;--train-duration:13s;--rail-start:-.46;
   }
 }
+/* The warm interior is revealed between two sliding glass leaves. */
+#noidaWeather .boarding-door {
+  position:absolute;left:var(--boarding-axis);transform:translateX(-50%);
+  top:18%;width:11.25%;height:66%;overflow:hidden;
+  background:linear-gradient(#fff5c8,#ffd286 65%,#854720 66% 75%,#ffe0a6 76% 81%,#663f30 82% 93%,#ffe0a6 94%);
+  border:1px solid #13253a;
+}
+#noidaWeather .boarding-door::before,#noidaWeather .boarding-door::after {
+  content:"";position:absolute;top:0;bottom:0;width:51%;background:#182942;
+  background-image:linear-gradient(120deg,#c0dce1,#6396ac 65%,#456684);
+  background-size:65% 71%;background-position:center 30%;background-repeat:no-repeat;
+}
+#noidaWeather .boarding-door::before {left:0;--slide:-98%}
+#noidaWeather .boarding-door::after {right:0;--slide:98%}
+#noidaWeather .brake-light {
+  position:absolute;left:1%;bottom:28%;width:3%;height:12%;
+  border-radius:2px;background:#ffd7a3;box-shadow:0 0 5px 2px #ff4915;opacity:0;
+}
+#noidaWeather .waiting-rider {
+  width:calc(var(--coach-width) / 8);aspect-ratio:20/43;
+  transform:translateX(-286%);filter:drop-shadow(0 1px 1px #00152f75);
+}
+#noidaWeather .waiting-rider svg {display:block;width:100%;height:100%;overflow:visible}
+#noidaWeather .stride {transform-origin:10px 25px}
+#noidaWeather .stride:first-child {--step:22deg}
+#noidaWeather .stride:nth-child(2) {--step:-22deg}
+/* Holiday vehicles have their own windows and roof decorations. */
+#noidaWeather:is(.christmas-stop,.newyear-stop) :is(.boarding-door,.brake-light,.waiting-rider) {display:none}
 @supports (width:1cqw) {
   @media(prefers-reduced-motion:no-preference) {
-    #noidaWeather .weather-scene .weather-bus {
-      animation:city-pickup var(--ride-duration) linear calc(var(--ride-duration) * -.49) infinite;
+    #noidaWeather .weather-scene {
+      --trip-clock:var(--ride-duration) linear calc(var(--ride-duration) * -.48) infinite;
     }
+    #noidaWeather .weather-scene .weather-bus {animation:city-pickup var(--trip-clock)}
     #noidaWeather .weather-scene .aqua-train {
       animation:city-rail var(--train-duration) linear calc(var(--train-duration) * var(--rail-start)) infinite;
     }
+    #noidaWeather .boarding-door::before,#noidaWeather .boarding-door::after {animation:slide-door var(--trip-clock)}
+    #noidaWeather .brake-light {animation:brake-at-stop var(--trip-clock)}
+    #noidaWeather .waiting-rider {animation:board-bus var(--trip-clock)}
+    #noidaWeather .stride {animation:boarding-steps var(--trip-clock)}
   }
 }
-/* The bus begins at the shelter, then travels the full width. Include
-   extra room beyond the left edge for the beam on night runs. */
+html[data-reveal] #noidaWeather :is(.waiting-rider,.stride,.brake-light),
+html[data-reveal] #noidaWeather .boarding-door::before,
+html[data-reveal] #noidaWeather .boarding-door::after {animation-play-state:paused!important}
+
+/* The bus is stationary from 52% through 69%. All boarding events
+   are inside this window, including the last part of door closure. */
 @keyframes city-pickup {
-  0% {transform:translate3d(calc(-68cqw - 100% - 86px),0,0);animation-timing-function:cubic-bezier(.32,.4,.68,1)}
-  53% {transform:translate3d(-50%,0,0)}
-  64% {transform:translate3d(-50%,0,0);animation-timing-function:cubic-bezier(.36,0,.64,.62)}
-  100% {transform:translate3d(calc(40cqw + 12px),0,0)}
+  0% {transform:translateX(calc(-72cqw - 100% - 86px));animation-timing-function:cubic-bezier(.34,.45,.7,1)}
+  52%,69% {transform:translateX(calc(-1 * var(--boarding-axis)));animation-timing-function:cubic-bezier(.38,0,.68,.57)}
+  100% {transform:translateX(calc(36cqw + 12px))}
+}
+@keyframes slide-door {
+  0%,53%,67.5%,100% {transform:translateX(0)}
+  55.5%,65% {transform:translateX(var(--slide))}
+}
+@keyframes brake-at-stop {
+  0%,41%,68%,100% {opacity:0}
+  42%,67% {opacity:1}
+}
+@keyframes board-bus {
+  0%,55.5% {transform:translateX(-286%);opacity:1}
+  57% {transform:translate(-227%,-4%)}
+  58.5% {transform:translate(-168%,0)}
+  60% {transform:translate(-109%,-4%)}
+  61.5% {transform:translate(-50%,0);opacity:1}
+  63% {transform:translate(-50%,-17%) scale(.88);opacity:1}
+  64.5%,84% {transform:translate(-50%,-25%) scale(.76);opacity:0}
+  85% {transform:translateX(-650%);opacity:0}
+  87% {transform:translate(-589%,-4%);opacity:.65}
+  89% {transform:translateX(-529%);opacity:1}
+  91% {transform:translate(-468%,-4%)}
+  93% {transform:translateX(-407%)}
+  95% {transform:translate(-346%,-4%)}
+  97%,100% {transform:translateX(-286%);opacity:1}
+}
+@keyframes boarding-steps {
+  0%,55.5%,61.5%,85%,97%,100% {transform:rotate(0)}
+  57%,87%,95% {transform:rotate(var(--step))}
+  60%,91% {transform:rotate(calc(-1 * var(--step)))}
 }
 @keyframes city-rail {
-  from {transform:translate3d(calc(8cqw + 100% + 5px),0,0)}
-  to {transform:translate3d(calc(-92cqw - 5px),0,0)}
+  from {transform:translateX(calc(8cqw + 100% + 5px))}
+  to {transform:translateX(calc(-92cqw - 5px))}
 }
