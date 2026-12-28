@@ -214,8 +214,7 @@
                 paint(0);
             }
             if (strength && visible && !document.hidden && !reduce.matches &&
-                !root.hasAttribute("data-reveal") && !root.classList.contains("christmas-motion-off") &&
-                !document.body.classList.contains("christmas-motion-off")) frame=requestAnimationFrame(tick);
+                !root.hasAttribute("data-reveal")) frame=requestAnimationFrame(tick);
         }
         const size=new ResizeObserver(resize);
         const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
@@ -241,8 +240,7 @@
             if (strength) {
                 scene.append(canvas);
                 size.observe(scene); view.observe(scene);
-                state.observe(document.documentElement,{attributeFilter:["class","data-reveal"]});
-                state.observe(document.body,{attributeFilter:["class"]});
+                state.observe(document.documentElement,{attributeFilter:["data-reveal"]});
                 document.addEventListener("visibilitychange",sync);
                 reduce.addEventListener?.("change",sync);
             } else {
