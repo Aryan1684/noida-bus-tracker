@@ -12,10 +12,10 @@
   const choices = [...hours.querySelectorAll("button")];
   // Zenith, low sky, horizon, shadow, window reflection and haze.
   const colors = {
-    sunset:["#352564","#e45f70","#ffcf75","#191733","#ff9a60","#b3425c"],
+    sunset:["#372653","#f46964","#ffe694","#141c35","#ffb466","#9e425f"],
     dawn:  ["#264879","#b9a3d6","#ffe7b4","#282f56","#ffa69e","#76688d"],
     day:   ["#10529c","#58bded","#ffecc5","#103057","#92dfff","#5aa2bf"],
-    night: ["#080e30","#2f3692","#ee7b85","#080e28","#73a9ff","#413c86"],
+    night: ["#030c24","#145080","#8ddad8","#06152e","#59d6ef","#224374"],
     rain:  ["#162647","#477da0","#a2bfc7","#091834","#80cced","#386080"],
     storm: ["#0b102d","#413d74","#8388af","#090e23","#878fe6","#323552"],
     fog:   ["#385275","#95adc8","#ffdcbe","#1e2e4b","#b7dae1","#778ba6"]
@@ -42,11 +42,13 @@
     const moon = mode==="night", wet = mode==="storm" || mode==="rain";
     const compact = rail < 90;
     const track = h-rail;
-    const xSun = w * (compact ? (hour ? .68 : .746) : .68);
-    const offset = compact ? (hour ? 86 : Math.max(0,track-174)) : 0;
-    const height = track-offset;
-    const ySun = offset + height * (moon ? .39 : mode==="dawn" ? .58 : .49);
-    const radius = Math.min(w*.085,height*.195,62);
+    if (track < 2) return;
+    const xSun = w * (compact && !hour ? .746 : .68);
+    const offset = compact && !hour ? Math.max(0,track-174) : 0;
+    const height = Math.max(1,track-offset);
+    const shore = offset + height*.80;
+    const ySun = offset + height * (moon ? .31 : .47);
+    const radius = Math.min(w*.088,height*.204,78);
     const floor = h - (rail>75 ? 16 : 11);
     let seed=1376;
     function rand() {
@@ -88,7 +90,7 @@
       g.addColorStop(1,color.slice(0,7)+"00");
       box(x-r,y-r,2*r,2*r,g);
     }
-    box(0,0,w,h,fade(offset*.64,track,zenith,low,horizon));
+    box(0,0,w,h,fade(offset*.64,shore,zenith,low,horizon));
     if (moon) {
       for (let i=0;i<w*.32;i++) {
         const x=rand()*w,y=rand()*track*.72,r=.22+rand()**5*1.05;
@@ -100,7 +102,7 @@
         }
       }
     }
-    if (!wet) {
+    if (!wet && mode!=="fog") {
       halo(xSun,ySun,radius*4.8,moon?"#589fffaa":"#ffb068de");
       halo(xSun,ySun,radius*2.2,moon?"#86e3f9bf":"#fffab6bb");
       oval(xSun,ySun,radius,radius,moon?"#fbfaff":fade(ySun-radius,ySun+radius,"#fffff1","#ffe789"));
@@ -141,62 +143,92 @@
       const b=2+rand()*3;
       if(!dark) path([x-b,y-b*.55,x-1,y-b*.37,x,y,x+2,y-b*.7,x+b,y-b*.8,x,y+1.4],ink);
     }
+    // Riverfront silhouette. Light changes never reseed the architecture.
     seed=684;
     ctx=surface(1);
-    // The distant sectors stay pale, with open sky around the sun.
+    const u = Math.max(.25,Math.min(height/205,w/500));
+    const day = mode==="day";
+    const edge = moon ? "#abf8ff" : day ? "#fffdf1" : "#ffdf91";
+    const lit = day ? "#e1faff" : "#ffce85";
+    // Hazy residential sectors, then the glass towers on the riverbank.
     for(let row=0;row<3;row++){
-      let x=-1;
-      ctx.globalAlpha=.42+.15*row;
-      while(x<w){
-        const b=5+rand()*(11+row*6);
-        const y=offset+height*(.69+.094*row+rand()*.18);
-        box(x,y,b,h-y,row===2?ink:haze);
-        box(x+b*.22,y-4,b*.56,6,row===2?ink:haze);
-        if(rand()<.35)box(x+b*.3,y-10,1,10,haze);
-        x+=b+rand()*2;
+      ctx.globalAlpha=.28+row*.17;
+      for(let x=-1;x<w;){
+        const b=(6+rand()*18)*u;
+        const y=shore-(9+row*6+rand()*26)*u;
+        box(x,y,b,shore-y,row===2?ink:haze);
+        box(x+b*.21,y-3*u,b*.56,4*u,haze);
+        x+=b+rand()*3*u;
       }
     }
     ctx.globalAlpha=1;
-    function tower(x,top,b,spire) {
-      const side=b*.32, left=x<xSun;
-      const face=left?x+b-side:x;
-      const roof=spire?b*.47:0;
-      const fill=fade(top,floor,ink,haze,ink);
-      box(x,top,b,floor-top,ink);
-      box(x+1,top,b-2,floor-top,fill);
-      if(spire){
-        path([x,top,x+b*.64,top-roof,x+b,top-2,x+b,top+1,x,top+1],ink);
-        path([x+1,top,x+b*.64,top-roof+2,x+b*.64,top+1],glass);
-        box(x+b*.64,top-roof-9,1,11,ink);
-        oval(x+b*.64,top-roof-9,1.2,1.2,"#ff6145");
-      } else box(x+b*.17,top-4,b*.44,4,ink);
-      box(face,top,side,floor-top,glass+"6a");
-      const step=compact?4:5;
-      for(let y=top+3;y<floor;y+=step) {
-        if(spire)box(x,y,b,.75,ink);
-        for(let a=x+2;a<x+b-2;a+=step) {
-          const on=rand();
-          if(on<.28)continue;
-          box(a,y,step*.58,step*.46,mode==="day" ? (on>.78?"#d0f6ff":glass+"88") : on>.76?"#ffe5a4":on>.62?"#ffc16c":glass+"80");
+    function block(x,b,rise,crown=false) {
+      const y=shore-rise, side=x<xSun?1:-1;
+      ctx.save();
+      ctx.translate(side===1?x:x+b,y);
+      ctx.scale(side,1);
+      const slope=crown?b*.44:0;
+      path([0,0,b*.71,-slope,b,0,b,rise,0,rise],fade(-slope,rise,ink,haze,ink));
+      path([b*.71,-slope,b,0,b,rise,b*.71,rise],fade(0,rise,glass,haze,ink));
+      for(let j=3*u;j<rise;j+=4*u) {
+        box(0,j,b,.9*u,ink);
+        for(let k=2*u;k<b-2*u;k+=4*u){
+          const chance=rand();
+          if(chance>.54)box(k,j+u,2.2*u,1.45*u,chance>.84?lit:glass+"85");
         }
       }
-      box(left?x+b-1:x,top,1,floor-top,glass);
-      if(spire){
-        box(x,top+5,b,1.5,"#ffeba4");
-        box(x+b*.63,top-roof,1.5,floor-top+roof,glass);
+      box(0,0,1.5*u,rise,ink);
+      box(b-u,0,u,rise,edge);
+      if(crown){
+        path([0,0,b*.71,-slope,b*.71,-slope+2*u,0,2*u],edge);
+        box(b*.7,-slope,u,rise+slope,edge);
+        for(let i=1;i<5;i++)box(i*b*.135,-slope*i*.18,u,rise+slope*i*.18,ink);
+        box(b*.7,-slope-10*u,u,10*u,ink);
+        oval(b*.7,-slope-10*u,1.4,1.4,"#ff6356");
+      }
+      ctx.restore();
+    }
+    for(let x=-10;x<w;){
+      const b=(13+rand()*25)*u;
+      const rise=(26+rand()*54)*u;
+      if(x+b<xSun-radius*1.55 || x>xSun+radius*1.55)block(x,b,rise);
+      x+=b+rand()*19*u;
+    }
+    const cluster=xSun-radius*1.55;
+    block(cluster-82*u,29*u,89*u);
+    block(cluster-52*u,32*u,116*u,true);
+    block(cluster-19*u,21*u,71*u);
+    block(xSun+radius*1.23,25*u,85*u,true);
+    block(xSun+radius*1.23+27*u,29*u,59*u);
+    if(!dark)halo(xSun,shore-radius*.43,radius*2.3,"#ffaf5680");
+
+    // Mirror this exact skyline into the Yamuna before adding broken light.
+    const depth=track-shore;
+    box(0,shore,w,depth,fade(shore,track,haze,ink));
+    ctx.save();
+    ctx.translate(0,shore);
+    ctx.scale(1,-1);
+    ctx.globalAlpha=.57;
+    ctx.drawImage(ctx.canvas,0,(shore-depth)*scale,w*scale,depth*scale,0,-depth,w,depth);
+    ctx.restore();
+    box(0,shore-2,w,3,ink);
+    for(let i=0;i<w/3;i++){
+      const x=rand()*w;
+      box(x,shore-2,rand()*3+1,1,lit);
+      box(x,shore+1,1,rand()*depth,glass+"3d");
+    }
+    for(let i=0;i<w*1.4;i++){
+      const x=rand()*w,y=shore+rand()*depth;
+      box(x,y,rand()*14,.75,rand()>.5?ink+"60":glass+"40");
+    }
+    if(!wet && mode!=="fog"){
+      halo(xSun,shore,radius*1.8,edge+"66");
+      for(let i=0;i<135;i++){
+        const t=rand(),dx=(rand()-rand())*radius*(1.3-t*.7);
+        box(xSun+dx,shore+t*depth,rand()*12+1,.6+rand(),edge+"bf");
       }
     }
-    const unit=Math.min(height/160,w/430);
-    for(let x=-10;x<w;){
-      const b=(18+rand()*26)*unit;
-      if(Math.abs(x-xSun)>radius*1.7) tower(x,offset+height*(.52+rand()*.46),b,false);
-      x+=b+rand()*30*unit;
-    }
-    tower(xSun+radius*1.26,offset+height*.415,37*unit,true);
-    tower(xSun+radius*1.26+41*unit,offset+height*.60,24*unit,false);
-    tower(xSun-radius*2.48-26*unit,offset+height*.51,24*unit,true);
-    tower(xSun-radius*2.48-55*unit,offset+height*.60,24*unit,false);
-    if(!dark)halo(xSun,ySun+radius*.7,radius*2.4,"#ffae5173");
+    if(mode==="fog")box(0,offset,w,track-offset,fade(offset,track,horizon+"00",low+"bb"));
     box(0,track,w,rail,fade(track,floor,"#0b132bc4",ink+"50",ink));
     // Lit tree line and distant headlights below the elevated track.
     for(let x=0;x<w;x+=7+rand()*14){
@@ -272,7 +304,10 @@
     choices.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.hour===hour)));
     requestPaint();
   }
-  button.addEventListener("click",()=>choose(card.dataset.hour ? null : "sunset"));
+  button.addEventListener("click",()=>{
+    const current=choices.find(b=>b.dataset.hour===card.dataset.light);
+    choose(card.dataset.hour ? null : current?.dataset.hour || "sunset");
+  });
   choices.forEach(b=>b.addEventListener("click",()=>choose(b.dataset.hour)));
   card.addEventListener("keydown",e=>{
     if(e.key==="Escape" && card.dataset.hour) {choose(null);button.focus();}
