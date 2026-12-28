@@ -2,7 +2,7 @@
     "use strict";
     const interval = 15 * 60 * 1000;
     const endpoint = "https://api.open-meteo.com/v1/forecast?latitude=28.57&longitude=77.39" +
-        "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,visibility,is_day" +
+        "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code,visibility,is_day,cloud_cover,precipitation,wind_direction_10m" +
         "&daily=sunrise,sunset&forecast_days=1&timeformat=unixtime&timezone=Asia%2FKolkata";
     function describe(data, now) {
         const v = data?.current;
@@ -11,10 +11,22 @@
             now - v.time*1000 > 3600000 || v.time*1000 > now+300000) return null;
         const code = v.weather_code, visibility = v.visibility;
         const measured = Number.isFinite(visibility) && visibility >= 0;
-        const fog = measured ? (visibility < 300 ? "dense" : visibility <= 1000 ? "light" : "")
-            : (code === 45 || code === 48 ? "light" : "");
+        // WMO fog and horizontal visibility are independent model outputs.
+        // Keep reported fog when the visibility estimate is higher or missing.
+        const reportedFog = code === 45 || code === 48;
+        const fog = measured && visibility < 300 ? "dense" :
+            reportedFog || (measured && visibility <= 1000) ? "light" : "";
+        const distance = measured ? Math.max(0, 1 - visibility / 8000) : 0;
+        const haze = fog === "dense" ? .94 : fog ? .68 : .48 * distance ** 2;
+        const cover = Number.isFinite(v.cloud_cover) ? Math.max(0, Math.min(100,v.cloud_cover)) : 0;
+        const cloud = Math.max(cover, [0,20,50,90][code] || 0);
+        const wind = Number.isFinite(v.wind_speed_10m) ? Math.max(0,v.wind_speed_10m) : 0;
+        // A positive component comes from the east, driving rain to the left.
+        const crosswind = Number.isFinite(v.wind_direction_10m)
+            ? Math.round(wind * Math.sin(v.wind_direction_10m * Math.PI/180)) : 0;
         const storm = [95,96,99].includes(code);
-        const rain = (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || storm;
+        const amount = Number.isFinite(v.precipitation) ? Math.max(0,v.precipitation) : 0;
+        const rain = (code <= 48 && amount > 0) || (code >= 51 && code <= 67) || (code >= 80 && code <= 82) || storm;
         const frost = v.temperature_2m < 5;
         const sunrise = data.daily?.sunrise?.[0], sunset = data.daily?.sunset?.[0];
         const night = Number.isFinite(sunrise) && Number.isFinite(sunset) && sunrise < sunset
@@ -23,10 +35,10 @@
         const dusk = Number.isFinite(sunset) && Math.abs(sunset*1000-now) < 1800000;
         const phase = dawn ? "dawn" : dusk ? "sunset" : night ? "night" : "day";
         const sky = fog ? "fog" : rain ? "rain" : frost ? "cold" : dusk ? "sunset"
-            : night ? "night" : code === 3 ? "cloudy" : "day";
+            : night ? "night" : cloud >= 80 ? "cloudy" : "day";
         const conditions = [];
         if (fog) conditions.push(fog === "dense" ? "Dense fog" : "Light fog");
-        if (rain) conditions.push(storm ? "Thunderstorms" : code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain");
+        if (rain) conditions.push(storm ? "Thunderstorms" : code >= 51 && code < 60 ? "Drizzle" : code >= 80 ? "Showers" : "Rain");
         if (!conditions.length) conditions.push(([71,73,75,77,85,86].includes(code) ? "Snow" :
             ["Clear", "Mainly clear", "Partly cloudy", "Overcast"][code]) || "Cloudy");
         const condition = conditions.join(" · ");
@@ -35,9 +47,11 @@
             stats.push("Visibility " + (visibility < 1000 ? Math.round(visibility)+" m" : (visibility/1000).toFixed(1)+" km"));
         if (Number.isFinite(v.relative_humidity_2m)) stats.push("Humidity " + Math.round(v.relative_humidity_2m)+"%");
         if (Number.isFinite(v.wind_speed_10m)) stats.push("Wind " + Math.round(v.wind_speed_10m)+" km/h");
-        const intensity = !rain ? 0 : code < 60 ? .45 : [61,66,80].includes(code) ? .7 :
+        const base = code <= 48 ? .5 : code < 60 ? .45 : [61,66,80].includes(code) ? .7 :
             [63,81].includes(code) ? 1 : 1.55;
-        return {phase, sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
+        const intensity = rain ? Math.max(base, Math.min(1.9, Math.sqrt(amount))) : 0;
+        return {phase, sky, fog, rain, storm, intensity, wind, crosswind, cloud, haze, frost, night,
+            title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
     }
     if (typeof module !== "undefined") { module.exports = describe; return; }
     const card = document.getElementById("noidaWeather");
@@ -132,12 +146,12 @@
 
         function reset(d, initial) {
             const depth=Math.random()**1.6;
-            d.x=Math.random()*(width+height*.4);
+            d.x=Math.random()*(width+height*.45)-height*(wind<0 ? .4 : .05);
             d.y=initial ? Math.random()*height : -Math.random()*24;
             d.speed=(90+depth*200)*(.8+strength*.45);
             d.len=(2+depth*7)*(.6+strength*.55);
-            d.alpha=.16+depth*.46;
-            d.tilt=.04+wind*.009+Math.random()*.055;
+            d.alpha=.18+depth*.51;
+            d.tilt=wind*.012+(Math.random()-.5)*.055;
             d.depth=depth;
             d.floor=height-2-Math.random()*(width<760?8:15);
         }
@@ -147,7 +161,7 @@
             canvas.width=Math.round(width*ratio); canvas.height=Math.round(height*ratio);
             ctx.setTransform(ratio,0,0,ratio,0,0);
             const area=width*height;
-            drops=Array.from({length:Math.min(280,Math.ceil(area*strength/490))},()=>{
+            drops=Array.from({length:Math.min(280,Math.ceil(area*strength/410))},()=>{
                 const d={}; reset(d,true); return d;
             });
             beads=Array.from({length:Math.min(90,Math.ceil(area/1700))},()=>({
@@ -222,9 +236,10 @@
         const view=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync();});
         const state=new MutationObserver(sync);
         return data=>{
-            wind=Math.min(26,Math.max(0,Number(data?.wind)||0));
+            const direction=Math.max(-26,Math.min(26,data?.crosswind||0));
             const next=data?.intensity||0;
-            if (strength===next && storm===!!data?.storm) return;
+            if (strength===next && storm===!!data?.storm && (!next || direction===wind)) return;
+            wind=direction;
             storm=!!data?.storm;
             if (storm) {
                 sky.style.opacity="0";
@@ -292,6 +307,10 @@
         card.dataset.phase = data?.phase || "";
         card.dataset.sky = data?.sky || "neutral";
         card.dataset.fog = data?.fog || "";
+        card.dataset.haze = (data?.haze || 0).toFixed(2);
+        card.dataset.cloud = String(data?.cloud || 0);
+        card.dataset.covered = String(data?.cloud >= 80);
+        card.dataset.crosswind = String(data?.crosswind || 0);
         for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
         const heading = document.getElementById("finder-title");
         if (data && heading.replaceChildren) {
@@ -347,10 +366,17 @@
     // Visual QA links are limited to Netlify previews and never report simulated data as live.
     if (typeof location !== "undefined" && /^deploy-preview-\d+--(?:noidabustt|noidabus)\.netlify\.app$/.test(location.hostname)) {
         const mode = new URLSearchParams(location.search).get("weather");
-        const samples = {day:[8000,21,1,1],cloudy:[4000,18,3,1],dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
+        const samples = {
+            day:[8000,21,1,1], cloudy:[4000,18,3,1], mist:[1800,16,2,1],
+            dense:[180,8,45,0], fog:[200,10,48,1], light:[700,12,45,1], mix:[240,11,63,1],
+            drizzle:[3500,19,53,1], heavy:[2100,17,65,0], storm:[2100,17,95,0],
+            rain:[3500,15,63,0], frost:[600,3,45,0], night:[9000,18,0,0]
+        };
         if (Object.hasOwn(samples,mode)) {
             const [visibility,temperature_2m,weather_code,is_day] = samples[mode];
-            render(describe({current:{visibility,temperature_2m,weather_code,is_day,wind_speed_10m:["storm","heavy"].includes(mode)?24:8,time:Date.now()/1000}},Date.now()));
+            render(describe({current:{visibility,temperature_2m,weather_code,is_day,
+                wind_speed_10m:["storm","heavy"].includes(mode)?24:8,wind_direction_10m:110,
+                relative_humidity_2m:visibility<=1000?96:70,time:Date.now()/1000}},Date.now()));
             source.hidden=false;
             source.textContent="Weather preview · Simulated conditions";
             return;

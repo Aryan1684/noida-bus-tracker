@@ -111,3 +111,51 @@ test("Only thunderstorm observations trigger lightning, even at the same rainfal
         if (data.storm) assert.ok(data.rain && data.title.includes("Thunderstorms"));
     }
 });
+
+test("reported fog survives conflicting or absent visibility, haze alone stays unlabelled",()=>{
+    const weather=extra=>describe({current:{...input,...extra}},now);
+    for (const weather_code of [45,48]) {
+        for (const visibility of [null,1600,8000]) {
+            const data=weather({weather_code,visibility});
+            assert.equal(data.fog,"light");
+            assert.match(data.title,/Light fog/);
+        }
+        assert.equal(weather({weather_code,visibility:150}).fog,"dense");
+    }
+    const low=weather({visibility:1800});
+    assert.equal(low.fog,"");
+    assert.ok(low.haze>weather({visibility:6000}).haze);
+    assert.ok(low.haze<weather({visibility:700}).haze);
+    assert.equal(weather({visibility:null}).haze,0);
+});
+
+test("cloud, precipitation and wind can change independently of fog and hour",()=>{
+    const weather=extra=>describe({current:{...input,wind_speed_10m:20,...extra}},now);
+    const mixed=weather({weather_code:45,precipitation:.2,wind_direction_10m:90});
+    assert.ok(mixed.fog && mixed.rain);
+    assert.match(mixed.title,/Light fog · Rain/);
+    assert.equal(mixed.crosswind,20);
+    assert.equal(weather({wind_direction_10m:270}).crosswind,-20);
+    assert.equal(weather({wind_direction_10m:null}).crosswind,0);
+    assert.ok(weather({weather_code:63,precipitation:3}).intensity>weather({weather_code:63}).intensity);
+    assert.equal(weather({weather_code:75,precipitation:3}).rain,false);
+    assert.equal(weather({is_day:0,cloud_cover:95}).cloud,95);
+    assert.equal(weather({weather_code:3}).cloud,90);
+});
+
+test("simulated fog is labelled on the deploy preview and ignored on the public site",()=>{
+    function page(hostname) {
+        const card={dataset:{},querySelector:()=>({})};
+        vm.runInNewContext(read("noida-weather.js"),{
+            location:{hostname,search:"?weather=dense"},URLSearchParams,
+            window:{addEventListener(){}},
+            document:{documentElement:{dataset:{}},getElementById:()=>card,addEventListener(){}},
+            setInterval(){}
+        });
+        return card;
+    }
+    const preview=page("deploy-preview-12--noidabus.netlify.app");
+    assert.equal(preview.dataset.fog,"dense");
+    assert.match(preview.textContent,/Simulated conditions/);
+    assert.equal(page("noidabus.netlify.app").dataset.fog,undefined);
+});
