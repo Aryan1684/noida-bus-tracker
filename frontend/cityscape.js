@@ -46,11 +46,15 @@
     pending = 0;
     const w = scene.clientWidth, h = scene.clientHeight;
     if (!w || !h) return;
-    const {hour,sky,night,storm,rain,fog} = card.dataset;
-    if (waiting && !hour && (!sky || sky==="neutral")) return;
-    const wet = !hour && (storm==="true" || rain==="true");
-    const mode = hour || (sky==="sunset" ? "sunset" : night==="true" ? "night" :
-      sky && sky!=="neutral" ? "day" : "sunset");
+    const {hour,phase,sky,storm,rain,fog} = card.dataset;
+    const automatic = !hour || hour==="now";
+    if (waiting && automatic && !phase) return;
+    // Lighting can be previewed. Conditions and readings always come from the same forecast.
+    const wet = storm==="true" || rain==="true";
+    const localHour = new Date(Date.now()+19800000).getUTCHours();
+    const fallback = localHour<6 || localHour>=19 ? "night" : localHour===6 ? "dawn" :
+      localHour>=17 ? "sunset" : "day";
+    const mode = automatic ? phase || fallback : hour;
     const rail = scene.querySelector(".viaduct").offsetHeight;
     const compact = rail < 90;
     const url = "assets/noida-" + mode + (w <= 600 ? "-small" : "") + ".webp";
@@ -61,7 +65,7 @@
     // A fast second click may have restored the existing image.
     loading = null;
     const scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(1450000/(w*h)));
-    const key = [mode,!!hour,wet,fog,sky,w,h,rail,scale].join();
+    const key = [mode,!!hour,wet,storm,fog,sky,w,h,rail,scale].join();
     if (last === key) return;
     const track = h-rail;
     if (track < 2) return;
@@ -132,9 +136,13 @@
     box(0,0,w,h,ink);
     ctx.save();
     if (wet) ctx.filter="saturate(.44) brightness(.64)";
-    else if (!hour && (sky==="cloudy" || fog)) ctx.filter="saturate(.55) brightness(.94)";
+    else if (sky==="cloudy" || fog) ctx.filter="saturate(.55) brightness(.94)";
     ctx.drawImage(current,x,y,width,height);
     ctx.restore();
+    if (wet || sky==="cloudy" || fog) {
+      const grey = storm==="true" ? "#182241" : mode==="night" ? "#141e37" : "#657e97";
+      box(0,0,w,track,fade(0,track,grey+"eb",grey+"80",grey+"00"));
+    }
     if (x>0) {
       const seam=ctx.createLinearGradient(x,0,x+w*.22,0);
       seam.addColorStop(0,ink);seam.addColorStop(1,ink+"00");
@@ -190,10 +198,139 @@
       }
       ctx.restore();
     }
-    card.dataset.light=wet ? "rain" : mode;
+    card.dataset.light=mode;
     card.classList.add("painted");
     last=key;
   }
+
+  // Only the clear strip of sky needs repainting. Keep the street and the
+  // much larger panorama cached, including during a fireworks display.
+  function skyLife() {
+    const canvas = scene.querySelector(".sky-life");
+    const c = canvas.getContext("2d");
+    if (!c || !window.IntersectionObserver) return;
+    const root = document.documentElement;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    let visible=false, frame=0, lastTime=0, t=0, w=0, h=0, showBirds=false, celebrate=false;
+    const birds = [[0,0,1,0],[-38,-10,.82,2.1],[-73,5,.72,4.2],[-101,-3,.57,1.2]];
+    function flight() {
+      const small=w<600;
+      const duration=small?17:25;
+      const lead=(w+180)*((t/duration+.63)%1)-34;
+      const scale=small ? .86 : 1.1;
+      for(const [dx,dy,size,delay] of birds) {
+        const x=lead+dx*scale;
+        if(x<-24 || x>w+24) continue;
+        const time=t+delay;
+        const lift=Math.sin(time*1.04);
+        const y=h*(.65-.22*x/w)+scale*(dy+4*lift+6*Math.sin(t*.65));
+        c.save();
+        c.translate(x,y);
+        c.rotate(-.14+.13*Math.cos(time*.95));
+        c.scale(scale*size,scale*size);
+        // Broad, fingered wingtips bend behind the wrist. Short groups of
+        // downstrokes alternate with long glides and a shallow bank.
+        const beat=time%(4.6+size);
+        const power=Math.max(0,Math.min(1,beat*4,(1.45-beat)*4));
+        const a=beat*TAU*(2.7+.33/size);
+        function wing(side) {
+          const rise=-2.8+power*5.4*Math.sin(a)+side*lift*1.8;
+          const tip=rise-1+power*3.7*Math.sin(a-.86);
+          c.save(); c.scale(side,1);
+          c.beginPath(); c.moveTo(-1,1);
+          c.quadraticCurveTo(4,rise+3,9,tip+2);
+          c.lineTo(12,tip+2);c.lineTo(10,tip+.9);c.lineTo(13.5,tip);
+          c.lineTo(10,tip-.2);c.lineTo(13,tip-1);
+          c.bezierCurveTo(8,tip-1.4,5,rise-2,0,-.9);
+          c.closePath();c.fill();c.restore();
+        }
+        c.fillStyle="#344054";wing(-1);
+        c.fillStyle="#142035";wing(1);
+        c.beginPath();c.moveTo(-4,2.8);c.lineTo(-2,.6);
+        c.bezierCurveTo(-1,-2,1,-2,3,-1.5);c.lineTo(4,-.6);
+        c.lineTo(5.6,-.2);c.lineTo(3,.2);c.quadraticCurveTo(1,2,-1,1.5);
+        c.lineTo(-3,3.6);c.closePath();c.fill();c.restore();
+      }
+    }
+    const shells = [
+      [.62,.47,0,"#ffda7f",1], [.8,.58,.94,"#ff91b3",.69],
+      [.68,.41,2.66,"#99edff",.8],[.54,.44,4.34,"#ffd585",.94],
+      [.45,.44,6.4,"#b6b5ff",.64],[.78,.52,7.25,"#ffc483",.82]
+    ];
+    function display() {
+      c.save();
+      const day=card.dataset.light==="day";
+      if (!day) c.globalCompositeOperation="lighter";
+      for(const [px,py,offset,color,size] of shells) {
+        const age=(t+9.38-offset)%9;
+        if(age>2.15) continue;
+        // Leave the moon and the corner controls clear on narrow phones.
+        const x=w*px, y=h*(py+(w<600 ? .08 : 0)), r=Math.min(w*.17,h*.34)*size;
+        if(age<.33) {
+          const top=y+(h-y)*(1-age/.33)**2;
+          c.fillStyle=color;c.fillRect(x,top,1.6,14);
+          continue;
+        }
+        const life=(age-.33)/1.82;
+        const glow=c.createRadialGradient(x,y,0,x,y,r);
+        glow.addColorStop(0,color+"80");glow.addColorStop(1,color+"00");
+        c.globalAlpha=(1-life)**3;c.fillStyle=glow;c.fillRect(x-r,y-r,r*2,r*2);
+        c.strokeStyle=day ? (offset%2<1 ? "#b13965" : "#dc6a22") : color;
+        c.fillStyle="#fff3bf";c.lineWidth=1.35;
+        function distance(u) {return 1-Math.exp(-3.8*u)}
+        const d=distance(life),prev=Math.max(0,life-.145),tail=distance(prev);
+        for(let j=0;j<84;j++){
+          const a=j*2.4+offset, speed=r*(.27+.73*((j*37)%83)/83);
+          const vx=speed*Math.cos(a),vy=speed*Math.sin(a);
+          const endX=x+vx*d, endY=y+vy*d+r*.52*life*life;
+          c.globalAlpha=(1-life*life)*(.72+.28*Math.sin(j+life*19));
+          c.beginPath();c.moveTo(x+vx*tail,y+vy*tail+r*.52*prev*prev);
+          c.lineTo(endX,endY);c.stroke();
+          c.fillRect(endX-.92,endY-.92,1.85,1.85);
+        }
+      }
+      c.restore();
+    }
+    function tick(now) {
+      if(now-lastTime>=40) {
+        t+=lastTime ? Math.min((now-lastTime)/1000,.1) : 0;
+        lastTime=now;
+        c.clearRect(0,0,w,h);
+        if(showBirds) flight();
+        if(celebrate) display();
+      }
+      frame=requestAnimationFrame(tick);
+    }
+    function sync() {
+      const {light,rain,fog}=card.dataset;
+      celebrate=card.classList.contains("newyear-stop") && !root.classList.contains("christmas-motion-off");
+      showBirds=!!light && light!=="night" && rain!=="true" && !fog && !celebrate;
+      const active=visible && !document.hidden && !reduce.matches && !root.hasAttribute("data-reveal") &&
+        (showBirds || celebrate);
+      canvas.hidden=!active;
+      if(!active) {
+        cancelAnimationFrame(frame);frame=lastTime=0;
+        return;
+      }
+      w=scene.clientWidth;
+      h=Math.max(1,scene.clientHeight-scene.querySelector(".viaduct").offsetHeight-26);
+      const ratio=Math.min(devicePixelRatio||1,1.5);
+      if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)) {
+        canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+        canvas.style.height=h+"px";
+        c.setTransform(ratio,0,0,ratio,0,0);
+      }
+      if(!frame)frame=requestAnimationFrame(tick);
+    }
+    new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()}).observe(scene);
+    new ResizeObserver(sync).observe(scene);
+    const changes=new MutationObserver(sync);
+    changes.observe(root,{attributeFilter:["class","data-reveal"]});
+    changes.observe(card,{attributeFilter:["class","data-light","data-fog","data-rain","data-hour"]});
+    reduce.addEventListener?.("change",sync);
+    document.addEventListener("visibilitychange",sync);
+  }
+  skyLife();
 
   function choose(hour) {
     const open = !!hour;
@@ -207,7 +344,7 @@
     choices.forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.hour===hour)));
     requestPaint();
   }
-  button.addEventListener("click",()=>choose(card.dataset.hour ? null : "sunset"));
+  button.addEventListener("click",()=>choose(card.dataset.hour ? null : "now"));
   choices.forEach(b=>b.addEventListener("click",()=>choose(b.dataset.hour)));
   card.addEventListener("keydown",e=>{
     if(e.key==="Escape" && card.dataset.hour) {choose(null);button.focus();}
@@ -219,6 +356,6 @@
   if (choices.some(b=>b.dataset.hour===review)) choose(review);
   new ResizeObserver(requestPaint).observe(scene);
   new MutationObserver(requestPaint).observe(card,{attributes:true,
-    attributeFilter:["data-sky","data-night","data-storm","data-rain","data-fog"]});
+    attributeFilter:["data-phase","data-sky","data-night","data-storm","data-rain","data-fog"]});
   requestPaint();
 })();

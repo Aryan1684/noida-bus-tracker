@@ -35,9 +35,11 @@ Keep location, radius and search together. Show starting points from the local p
 
 ## Motion & Micro-interaction
 
-Keep city illustrations separate from weather data. City view offers dawn, day, sunset and night without changing the source readings. Escape or the close button restores the weather card. Load the selected painting at the appropriate size, keep the vector fallback until it loads and redraw only on size or lighting changes. Respect reduced motion for every scene transition.
+Keep city illustrations separate from weather data. Open City view on Now, using the Noida sunrise and sunset. Dawn, day, sunset and night change the lighting only. Keep the current estimate, source, timestamp and weather effects visible there. Label simulated conditions explicitly. Escape or the close button restores the weather card. Load the selected painting at the appropriate size, keep the vector fallback until it loads and redraw only on size or lighting changes. Respect reduced motion for every scene transition.
 
 Align the bus’s front door with the stop sign at every width. Keep the shelter name visible above the parked bus. The doors open only after the bus stops and close before it leaves. Both vehicles should clear the frame before looping. Under reduced motion, park both in view and keep the weather readings legible.
+
+Use gliding birds in fair daylight and occasional shooting stars in clear night skies. Keep the New Year lights and fireworks inside the city scene. The seasonal switch must never turn off weather. Pause sky animation offscreen and respect reduced motion.
 
 Keep direction arrows visible during refresh. Respect reduced motion during zoom and follow transitions. Retain the selected bus and map position when new data arrives.
 

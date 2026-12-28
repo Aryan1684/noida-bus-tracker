@@ -30,7 +30,7 @@
     <script src="map-provider.js?v=5" defer></script>
     <script src="site-status.js?v=5" defer></script>
     <link rel="stylesheet" href="winter-window.css?v=10">
-    <script src="noida-weather.js?v=6" defer></script>
+    <script src="noida-weather.js?v=7" defer></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
     <link rel="stylesheet" href="style.css?v=24">
     <style>
@@ -135,8 +135,8 @@
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
     <link rel="stylesheet" href="transit.css?v=1">
-    <link rel="stylesheet" href="city.css?v=6">
-    <script defer src="cityscape.js?v=3"></script>
+    <link rel="stylesheet" href="city.css?v=7">
+    <script defer src="cityscape.js?v=4"></script>
 </head>
 <body class="view-nearby">
     <header class="topbar">
@@ -162,13 +162,14 @@
                 <div class="weather-scene" aria-hidden="true">
                     <canvas class="city-sky"></canvas>
                     <div class="orb"></div><div class="skyline"></div>
-                    <i class="comet"></i>
-                    <div class="flypast"><i></i><i></i><i></i></div>
+                    <canvas class="sky-life"></canvas>
+                    <div class="meteors"><i></i><i></i><i></i></div>
                     <canvas class="city-towers"></canvas>
                     <div class="viaduct"><div class="aqua-train"></div></div>
                     <div class="chai-stall"><i></i><i></i></div>
                     <div class="roadside-stop"></div>
                     <div class="weather-bus">
+                        <span class="coach-lights"></span>
                         <span class="boarding-door"></span>
                         <span class="brake-light"></span>
                     </div>
@@ -218,8 +219,9 @@
                     <span>City view</span>
                 </button>
                 <div id="cityHours" hidden>
-                    <h2><span>Illustrated city</span>Noida</h2>
+                    <h2><span class="city-kicker">Illustrated city</span><span class="celebration-kicker">Happy New Year 2027</span>Noida</h2>
                     <div role="group" aria-label="Illustrated time of day">
+                        <button type="button" data-hour="now">Now</button>
                         <button type="button" data-hour="dawn">Dawn</button>
                         <button type="button" data-hour="day">Day</button>
                         <button type="button" data-hour="sunset">Sunset</button>

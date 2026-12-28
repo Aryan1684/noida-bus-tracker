@@ -19,7 +19,9 @@
         const sunrise = data.daily?.sunrise?.[0], sunset = data.daily?.sunset?.[0];
         const night = Number.isFinite(sunrise) && Number.isFinite(sunset) && sunrise < sunset
             ? now < sunrise*1000 || now >= sunset*1000 : !v.is_day;
+        const dawn = Number.isFinite(sunrise) && Math.abs(sunrise*1000-now) < 1800000;
         const dusk = Number.isFinite(sunset) && Math.abs(sunset*1000-now) < 1800000;
+        const phase = dawn ? "dawn" : dusk ? "sunset" : night ? "night" : "day";
         const sky = fog ? "fog" : rain ? "rain" : frost ? "cold" : dusk ? "sunset"
             : night ? "night" : code === 3 ? "cloudy" : "day";
         const conditions = [];
@@ -35,7 +37,7 @@
         if (Number.isFinite(v.wind_speed_10m)) stats.push("Wind " + Math.round(v.wind_speed_10m)+" km/h");
         const intensity = !rain ? 0 : code < 60 ? .45 : [61,66,80].includes(code) ? .7 :
             [63,81].includes(code) ? 1 : 1.55;
-        return {sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
+        return {phase, sky, fog, rain, storm, intensity, wind:v.wind_speed_10m, frost, night, title: Math.round(v.temperature_2m)+"°C · "+condition, details: stats.join(" · "), time:v.time*1000};
     }
     if (typeof module !== "undefined") { module.exports = describe; return; }
     const card = document.getElementById("noidaWeather");
@@ -288,6 +290,7 @@
         if (data?.rain && !updateRain && typeof ResizeObserver !== "undefined" &&
             typeof IntersectionObserver !== "undefined") updateRain=rainfall(card.querySelector(".weather-scene"));
         updateRain?.(data);
+        card.dataset.phase = data?.phase || "";
         card.dataset.sky = data?.sky || "neutral";
         card.dataset.fog = data?.fog || "";
         for (const key of ["rain","storm","frost","night"]) card.dataset[key] = String(!!data?.[key]);
@@ -315,6 +318,10 @@
             render(previous,delayed);
         }
         if (Date.now()<next) return;
+        if (!previous) {
+            source.hidden = false;
+            source.querySelector("span").textContent = "Checking weather…";
+        }
         pending = new AbortController();
         const timer = setTimeout(()=>pending.abort(),8000);
         try {
@@ -328,13 +335,18 @@
                 next = Date.now()+interval;
             }
         } catch {
-            if (open) { delayed = true; render(previous,true); next = Date.now()+120000; }
+            if (open) {
+                delayed = true;
+                previous = describe(snapshot,Date.now());
+                render(previous,true);
+                next = Date.now()+120000;
+            }
         } finally { clearTimeout(timer); pending=null; }
     }
     // Visual QA links are limited to Netlify previews and never report simulated data as live.
     if (typeof location !== "undefined" && /^deploy-preview-\d+--(?:noidabustt|noidabus)\.netlify\.app$/.test(location.hostname)) {
         const mode = new URLSearchParams(location.search).get("weather");
-        const samples = {dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
+        const samples = {day:[8000,21,1,1],cloudy:[4000,18,3,1],dense:[180,8,45,0],light:[700,12,45,1],drizzle:[3500,19,53,1],heavy:[2100,17,65,0],storm:[2100,17,95,0],rain:[3500,15,63,0],frost:[600,3,45,0],night:[6000,18,0,0]};
         if (Object.hasOwn(samples,mode)) {
             const [visibility,temperature_2m,weather_code,is_day] = samples[mode];
             render(describe({current:{visibility,temperature_2m,weather_code,is_day,wind_speed_10m:["storm","heavy"].includes(mode)?24:8,time:Date.now()/1000}},Date.now()));
