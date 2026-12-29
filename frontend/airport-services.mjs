@@ -43,11 +43,41 @@ function extend(source, trunk, name, trim) {
     return {paths,directions,stops:directions[0].stops,geometryStatus:"provisional_up_down"};
 }
 
+// The Phase 2 boarding reference is east of the through road. Following
+// that pin forced both directions to double back past Sector 37.
+const botanicalStop = "Botanical Garden Bus Stop";
+const sector37 = "Sector 37";
+const sharedPins = {
+    [botanicalStop]: [77.338723,28.561759],
+    [sector37]: [77.34015,28.56275]
+};
+
+function throughRoad(path, road, from, to) {
+    const prefix = split(path,from)[0];
+    const middle = split(split(road,from)[1],to)[0];
+    return prefix.concat(middle.slice(1),split(path,to)[1].slice(1));
+}
+
+function cityCentreRoad(byId) {
+    const route = byId["N-R8"];
+    const paths = [
+        throughRoad(route.paths[0],byId.R1.paths[1],[77.339455,28.562058],[77.337324,28.561059]),
+        throughRoad(route.paths[1],byId.Expressway.paths[1],[77.334012,28.55992],[77.339942,28.562771])
+    ];
+    const directions = route.directions.map((d,i)=>({...d,
+        label:i?"Airport → City Centre":"City Centre → Airport",
+        status:"Sector 37 and Botanical Garden are shared road references. Boarding positions are approximate.",
+        stops:d.stops.flatMap(s=>s==="Sector 37 (Phase 2)"
+            ? (i ? [botanicalStop,sector37] : [sector37,botanicalStop]) : [s])
+    }));
+    return {paths,directions,stops:directions[0].stops};
+}
+
 // Web map only. Leave the underlying GPS catalogue and trip planner unchanged.
 export function airportNetwork(network) {
     const byId = Object.fromEntries(network.routes.map(r=>[r.id,r]));
-    const trunk = byId["N-R8"];
-    if (!trunk || !byId.Expressway || !byId["Via Vijay Nagar"]) return network;
+    if (!byId["N-R8"] || !byId.R1 || !byId.Expressway || !byId["Via Vijay Nagar"]) return network;
+    const trunk = cityCentreRoad(byId);
     const road = extend(byId.Expressway,trunk,garden);
     const north = extend(byId["Via Vijay Nagar"],trunk,"Vijay Nagar",
         [[77.411126,28.638935],[77.41129403,28.63896513]]);
@@ -73,11 +103,19 @@ export function airportNetwork(network) {
                 note:variant ? "Shares G-R17 to the airport. The 19:30 return lists City Centre, the 22:00 return lists Botanical Garden."
                     : "Shares the N-R9 outbound corridor. Uses the direct Expressway to Pari Chowk, then the airport road."};
         }
-        return {...service,name:city+" ↔ "+airport+via,
-            directions:r.directions.map((d,i)=>({...d,label:i?"Airport → City Centre":"City Centre → Airport"})),
+        return {...service,...trunk,name:city+" ↔ "+airport+via,
             note:"N-R8 and Y-R26 share this road. Use the service code to check departure times."};
     });
-    return {...network,routes};
+    const references = {...network.routeReferenceStops};
+    for (const id of ["N-R8","Y-R26"]) {
+        const refs = {...references[id]};
+        delete refs["Sector 37 (Phase 2)"];
+        for (const [name,coordinates] of Object.entries(sharedPins)) {
+            refs[name] = {coordinates,method:"midpoint_of_directional_road_references"};
+        }
+        references[id] = refs;
+    }
+    return {...network,routes,stops:{...network.stops,...sharedPins},routeReferenceStops:references};
 }
 
 export function serviceRoutes(network) {
