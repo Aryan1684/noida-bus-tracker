@@ -1,5 +1,6 @@
 import { lines, direct, arrivals, fresh, distanceMetres } from "./direct-trips.mjs";
 
+const embedded = window.self !== window.top;
 const nearbyKm = 5;
 const $ = selector => document.querySelector(selector);
 const form = $("form"), from = $("#from"), to = $("#to"), locate = $("#locate");
@@ -353,6 +354,10 @@ form.onsubmit = event => {
     if (from.value===to.value) return;
     routes = direct(catalogue,from.value,to.value);
     if (!routes.length) return message("No direct route mapped","Try another start or destination.");
+    if (embedded && !map) {
+        $("#map").hidden = false;
+        initMap();
+    }
     routeChoices(routes);
     summary();
     query = "/api/buses";
@@ -362,7 +367,7 @@ form.onsubmit = event => {
 
 async function mode() {
     reset();
-    trip = location.hash==="#trip";
+    trip = embedded || location.hash==="#trip";
     for (const link of document.querySelectorAll("nav a")) {
         if (link.hash===(trip?"#trip":"#nearby")) link.setAttribute("aria-current","page");
         else link.removeAttribute("aria-current");
@@ -397,7 +402,8 @@ async function mode() {
 }
 
 if (await trackerReady) {
-    initMap();
+    if (embedded) $("#map").hidden = true;
+    else initMap();
     window.addEventListener("hashchange",mode);
     document.addEventListener("visibilitychange",()=>{
         clearTimeout(timer);

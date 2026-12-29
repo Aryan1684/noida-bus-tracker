@@ -2,6 +2,11 @@
 <html lang="en" data-analytics-path="/simple.html">
 <head>
 <meta charset="utf-8">
+<script>
+if (window.self !== window.top) {
+    document.documentElement.dataset.analyticsPath = "/embedded.html";
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f7f4">
 <link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
@@ -13,15 +18,39 @@
 <script defer src="site-status.js?v=5"></script>
 <script defer src="traffic-polling.js?v=7"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
-<script type="module" src="simple.mjs?v=2"></script>
+<script type="module" src="simple.mjs?v=3"></script>
 <script defer src="analytics.js?v=12"></script>
 <link rel="stylesheet" href="mode-switch.css?v=8">
 <script src="mode-switch.js?v=9"></script>
+<style>
+[data-analytics-path="/embedded.html"] header {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+    background: #f5f7f4;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+</style>
 </head>
 <body>
 <header><strong><img class="brand" src="assets/noida-bus-tracker-mark.svg" width="32" height="32" alt="">Noida Bus Tracker</strong><a href="./" class="normal-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Normal tracker</a></header>
 <main>
 <nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
+<script>
+if (window.self !== window.top) {
+    const full = document.querySelector("header a");
+    full.textContent = "Full tracker ↗";
+    full.target = "_blank";
+    full.rel = "noopener noreferrer";
+    // Cross-origin frames may lack geolocation permission.
+    const nearby = document.querySelector("nav a");
+    nearby.href = "./";
+    nearby.target = "_blank";
+    nearby.rel = "noopener noreferrer";
+    nearby.textContent = "Nearby ↗";
+}
+</script>
 <button id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>Use current location</button>
 <form hidden>
 <label>A · From<select id="from" required></select></label>
