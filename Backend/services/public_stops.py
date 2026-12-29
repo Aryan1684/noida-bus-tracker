@@ -1,14 +1,16 @@
 """Expose completed stop estimates to existing website and Android clients."""
 import json
 
-from services.early_routes import with_early_route
+from services.early_routes import with_early_route, with_route_only
 from services.gps_timestamp import parse_gps_timestamp
 
 
 def public_stop(bus, now):
     # The cached collector row is shared with other requests and ML consumers.
     # Only the response may expose an older label alongside the current GPS fix.
-    hinted = with_early_route(bus, now)
+    hinted = with_route_only(bus, now)
+    if hinted is bus:
+        hinted = with_early_route(bus, now)
     if hinted is not bus:
         return hinted
     prior = bus.get("previous_route_estimate")

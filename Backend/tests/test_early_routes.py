@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import main
 from services.backend_role import _forward
+from services.public_stops import public_stop
 from services.direction_service import ROUTES, calculate_bearing
 from services.early_routes import CANDIDATES, with_early_route
 
@@ -83,6 +84,56 @@ class EarlyRoutes(unittest.TestCase):
         ]:
             row = dict(self.row, **changes)
             self.assertIs(with_early_route(row, now), row, changes)
+
+    def test_stopped_and_stale_keep_route_without_live_claims(self):
+        now = time.time()
+        for changes, source in [
+            (dict(speed=0), "stationary_gps"),
+            (dict(vehicle_status="stationary", speed=None), "stationary_gps"),
+            (dict(movement_status="stationary"), "stationary_gps"),
+            (dict(gps_fix_time=now-3599), "last_known_gps"),
+            (dict(snapshot_stale=True), "last_known_gps"),
+            (dict(gps_age_seconds=100, snapshot_age_seconds=25), "last_known_gps"),
+            (dict(vehicle_status="no_signal", is_stale=True), "last_known_gps"),
+        ]:
+            row = dict(self.row, gps_heading=None, previous_route_estimate={
+                "next_stop": "Old stop", "origin_fix_time": now-30}, **changes)
+            result = public_stop(row, now)
+            self.assertEqual(result["route_id"], "R3")
+            self.assertEqual(result["route_source"], source)
+            self.assertEqual(result["route_origin_fix_time"], row["gps_fix_time"])
+            self.assertEqual(result["route_confidence"], "Low")
+            for field in ("likely_next_stop", "likely_towards", "likely_destination", "eta_minutes"):
+                self.assertIsNone(result[field])
+            self.assertNotIn("route_id", row)
+
+    def test_stopped_hint_expires_and_yields_to_live_predictions(self):
+        now = time.time()
+        row = dict(self.row, speed=0)
+        for changes in [dict(gps_fix_time=now-3600), dict(gps_fix_time=now+10),
+                        dict(route_id="R4"), dict(route_path_id="OTHER"), dict(bus_id="UP80KT3703"),
+                        dict(route_match_status="off_route"), dict(latitude=0),
+                        dict(longitude=float("nan")), dict(gps_route_anomaly=True)]:
+            candidate = dict(row, **changes)
+            self.assertIs(public_stop(candidate, now), candidate)
+        for candidate in [packet("UP21FT7963", "N-R8-OUT", 4),
+                          packet("UP80LT4113", "VIJAY-NAGAR-OUT", 7),
+                          packet("UP21GT2036", "R4-OUT", 4)]:
+            candidate.update(vehicle_status="stationary", speed=0)
+            self.assertIs(public_stop(candidate, time.time()), candidate)
+        self.assertEqual(public_stop(row, now)["route_id"], "R3")
+        self.assertEqual(public_stop(self.row, now)["likely_next_stop"], "Kulesara")
+        self.assertEqual(public_stop(dict(self.row, route_id="R1"), now)["route_id"], "R1")
+
+    def test_version_two_worker_can_supply_stopped_route(self):
+        with patch("services.backend_role.requests.Session.request") as request:
+            upstream = request.return_value.__enter__.return_value
+            upstream.status_code = 200
+            upstream.headers = {"content-type": "application/json", "x-tracker-stop-format": "2"}
+            row = dict(self.row, speed=0, gps_heading=None)
+            upstream.iter_content.return_value = [json.dumps({"buses": [row]}).encode()]
+            response = _forward("GET", "/api/buses/nearby", [], {}, "https://worker.example", "test")
+            self.assertEqual(json.loads(response.body)["buses"][0]["route_id"], "R3")
 
     def test_nearby_and_fleet_fallback_leave_snapshot_intact(self):
         with patch("main.get_processed_buses", return_value=[self.row]), \

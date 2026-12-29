@@ -6,7 +6,7 @@ from functools import lru_cache
 from services.direction_service import (
     ROUTES, calculate_bearing, calculate_bearing_difference, display_route_stop, nearest_segment,
 )
-from services.gps_timestamp import parse_gps_timestamp
+from services.gps_timestamp import PUBLIC_BUS_MAX_AGE_SECONDS, parse_gps_timestamp
 from services.route_observations import catalogue, distances
 from utils.distance import calculate_distance
 
@@ -186,3 +186,65 @@ def with_early_route(bus, now):
                 likely_destination=None, destination_confidence="Unknown",
                 eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",
                 eta_label="ETA unavailable while estimates refresh")
+
+
+@lru_cache(maxsize=512)
+def _stationary_family(families, lat, lon, recent):
+    index = catalogue()[1]
+    roads = distances(lat, lon, index)
+    best = min((d for d, _ in roads.values()), default=300)
+    options = {key for key, (d, _) in roads.items() if d <= min(80, best + 35)}
+    if families == ("Expressway",):
+        options -= {"N-R8", "Y-R26"}
+    if len(options) != 1 or not options.intersection(families):
+        return None
+    family = options.pop()
+    # A West observation alone cannot distinguish R1, R2 and Vijay Nagar.
+    if len(families) > 1 and len(recent) < 2:
+        return None
+    for point in recent:
+        row = distances(*point, index)
+        if row.get(family, (999,))[0] > 100:
+            return None
+        if any(row.get(other, (999,))[0] <= 120 for other in families if other != family):
+            return None
+    return family
+
+
+def with_route_only(bus, now):
+    """Keep the corridor on a stopped or last-known marker without implying motion."""
+    families = CANDIDATES.get(str(bus.get("bus_id") or "").strip().upper())
+    if (not families or families == _AIRPORT or bus.get("route_id") or bus.get("route_path_id")
+            or bus.get("gps_route_anomaly") or bus.get("route_match_status") == "off_route"
+            or str(bus.get("route_confidence")).lower() in ("medium", "high")):
+        return bus
+    fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp")
+                              or bus.get("timestamp"), now)
+    if fix is None or not 0 <= now - fix < PUBLIC_BUS_MAX_AGE_SECONDS:
+        return bus
+    try:
+        stale = (now - fix > 120 or bus.get("is_stale") or bus.get("data_stale")
+                 or bus.get("snapshot_stale") or bus.get("vehicle_status") == "no_signal")
+        if not stale and bus.get("gps_age_seconds") is not None:
+            stale = _number(bus["gps_age_seconds"]) + _number(bus.get("snapshot_age_seconds") or 0) > 120
+        if not stale and (bus.get("eta_minutes") is not None or bus.get("stop_source") == "corridor_history"):
+            return bus
+        if not stale and not (bus.get("vehicle_status") == "stationary"
+                              or bus.get("movement_status") == "stationary"
+                              or (bus.get("vehicle_status") == "live" and bus.get("speed_valid") is not False
+                                  and 0 <= _number(bus.get("speed")) < 3)):
+            return bus
+        lat, lon = _number(bus.get("latitude")), _number(bus.get("longitude"))
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return bus
+        family = _stationary_family(families, lat, lon, _recent(bus, fix, lat, lon))
+        if not family:
+            return bus
+    except (ValueError, TypeError, OverflowError):
+        return bus
+    return dict(bus, route_id=family, route=family, route_confidence="Low",
+                route_source="last_known_gps" if stale else "stationary_gps",
+                route_origin_fix_time=fix, likely_destination=None, destination_confidence="Unknown",
+                likely_next_stop=None, likely_towards=None, stop_source=None,
+                eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",
+                eta_label="ETA unavailable")

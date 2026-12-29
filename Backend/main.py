@@ -1515,7 +1515,7 @@ def _fleet_endpoint(build):
         if not isinstance(payload, dict):
             return payload
         try:
-            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "2"})
+            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "3"})
         except TypeError:
             # Preserve FastAPI's normal conversion of datetime and other rich values.
             return payload
