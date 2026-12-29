@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const src=readFileSync(new URL('../frontend/app.js', import.meta.url),'utf8');
+const catalogue=readFileSync(new URL('../frontend/fleet-routes.js',import.meta.url),'utf8');
 const statusCode=src.slice(src.indexOf('function getBusFreshness('),src.indexOf('function getBusMovementState('));
 const message=vm.runInNewContext(statusCode+'\nnearbyGpsMessage');
 test('a single stale GPS fix cannot mark the whole area offline',()=>{
@@ -22,12 +23,14 @@ test('only confirmed current positions contribute to the live count',()=>{
 function render(bus,expanded=false){
     const card={dataset:{},style:{},addEventListener(){},querySelector(){return null}};
     const ctx={
-        document:{createElement:()=>card,getElementById:()=>({appendChild(){}})},
+        document:{createElement:tag=>tag==="span" ? {
+            classList:{add(){}},get outerHTML(){return "<span>"+this.textContent+"</span>"}
+        } : card,getElementById:()=>({appendChild(){}})},
         currentBusPlace:b=>b.place,reportedRoute:b=>b.route,isFavoriteBus:()=>false,
         bus,expanded
     };
     const part=(from,to)=>src.slice(src.indexOf('function '+from+'('),src.indexOf('function '+to+'('));
-    vm.runInNewContext(part('recentEstimate','isBusMoving')+part('createBusCard','selectBus')+
+    vm.runInNewContext(catalogue+'\n'+part('recentEstimate','isBusMoving')+part('createBusCard','selectBus')+
         part('escapeHtml','showAddress').split('async function')[0].replace(/async\s*$/,'')+
         '\ncreateBusCard(bus,0,expanded)',ctx);
     return card;
@@ -57,4 +60,15 @@ test("missing values, stationary speed and escaping",()=>{
     assert.match(card.innerHTML,/0 km\/h/);
     assert.doesNotMatch(card.innerHTML,/<script>|<img>|>0 m</);
     assert.match(card.innerHTML,/&lt;img&gt;/);
+});
+
+test("registration determines deck type even when parked or stale",()=>{
+    const lookup=vm.runInNewContext(catalogue+'\nbusType');
+    assert.deepEqual(vm.runInNewContext(catalogue+'\n[doubleDeckers.size,normalBuses.size,new Set([...doubleDeckers,...normalBuses]).size]').join(','),'11,96,107');
+    for (const id of ['UP16ST7204','up 16 st-7210','UP21GT2143','UP21GT2145','UP70PT6855']) {
+        assert.equal(lookup(id),'Double-decker');
+        assert.match(render({...sample,bus_id:id,gps_age_seconds:150,speed:0}).innerHTML,/Double-decker/);
+    }
+    assert.match(render(sample).innerHTML,/Normal/);
+    for(const id of ['UP16ST7211','UP21GT2146','UP70PT68550',null]) assert.equal(lookup(id),'Type unknown');
 });

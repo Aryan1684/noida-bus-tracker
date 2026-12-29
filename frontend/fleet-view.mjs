@@ -1,4 +1,4 @@
-import { drawCoach } from "./coach-model.mjs?v=2";
+import { drawCoach } from "./coach-model.mjs?v=3";
 import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "";

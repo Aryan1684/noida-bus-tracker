@@ -16,7 +16,7 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { fleetResponse } from "./fleet-start.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=18";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=19";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -134,7 +134,7 @@ function styleVehicle(entry) {
     entry.el.classList.toggle("stationary", status === "Stationary");
     entry.el.classList.toggle("stale", status === "Last known");
     entry.el.classList.toggle("selected", selected);
-    entry.el.setAttribute("aria-label", entry.fix.id + " · " + status);
+    entry.el.setAttribute("aria-label", entry.fix.id + " · " + busType(entry.fix.id) + " · " + status);
     entry.el.title = entry.el.getAttribute("aria-label");
     entry.el.hidden = !toggles.buses || !included(entry);
     entry.marker?.redraw();
@@ -147,6 +147,12 @@ function attach(entry) {
     coach.classList.add("coach");
     coach.setAttribute("aria-hidden","true");
     el.append(coach);
+    if (busType(entry.fix.id) === "Double-decker") {
+        el.classList.add("double-decker");
+        const pin = node("span", "deck-pin", "DD");
+        pin.setAttribute("aria-hidden", "true");
+        el.append(pin);
+    }
     el.addEventListener("click", (e) => {
         e.stopPropagation();
         select("bus", entry.fix.id);
@@ -303,7 +309,7 @@ function renderResults() {
             Number(visualState(a) === "Last known") - Number(visualState(b) === "Last known") ||
             a.fix.id.localeCompare(b.fix.id),
     );
-    const buses = all.filter((e) => included(e) && match(e.fix.id, routeFor(e.fix), visualState(e)));
+    const buses = all.filter((e) => included(e) && match(e.fix.id, busType(e.fix.id), busType(e.fix.id).replace("-", " "), routeFor(e.fix), visualState(e)));
     const routes = (network ? [...serviceRoutes(network), ...network.routes.filter(r=>r.timetableOnly)] : []).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
     const stops = visibleStopEntries(network).map(([name])=>name)
         .filter((n) => match(n))
@@ -322,6 +328,7 @@ function renderResults() {
             let button = busRows.get(id);
             if (!button) {
                 button = row("bus",id,id,description,status);
+                button.querySelector("strong").append(busTypeBadge(id));
                 busRows.set(id,button);
             } else {
                 const sub = button.querySelector("small");
@@ -449,7 +456,7 @@ function renderDetail() {
             status = visualState(e);
         const panel = node("div", "bus-panel");
         const info = node("div", "bus-info");
-        info.append(node("strong", "", route || "Electric bus"), node("small", "", "GPS · " + ageText(e.fix.time)));
+        info.append(node("strong", "", busType(id)), node("small", "", "GPS · " + ageText(e.fix.time)));
         panel.append(info);
         if (status !== "Last known" && e.fix.speed != null) {
             const speed = node("strong", "speed", Math.round(e.fix.speed));

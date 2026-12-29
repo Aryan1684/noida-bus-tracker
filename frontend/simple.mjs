@@ -119,13 +119,15 @@ function draw(fit) {
     }
     for (const bus of results) {
         const point = [bus.latitude,bus.longitude];
-        const label = bus.bus_id+" · "+bus.badge;
-        if (trip && !bus.passed) {
-            const icon = L.divIcon({className:"bus-pin "+busState(bus),html:busIcon,
+        const type = busType(bus.bus_id);
+        const double = type === "Double-decker";
+        const label = bus.bus_id+" · "+type+" · "+bus.badge;
+        if ((trip && !bus.passed) || double) {
+            const icon = L.divIcon({className:"bus-pin "+busState(bus)+(double?" double-pin"+(!fresh(bus)?" delayed":""):""),html:double?"DD":busIcon,
                 iconSize:[26,26],iconAnchor:bus.arrived?[13,36]:[13,13]});
             bus.pin = L.marker(point,{icon,title:label,zIndexOffset:bus.arrived?1200:500})
                 .bindPopup(text("strong",label)).addTo(layer);
-            bounds.extend(point);
+            if (!bus.passed) bounds.extend(point);
         } else {
             bus.pin = marker(point,label,bus.passed || !fresh(bus)?"#67717c":"#00675b");
             if (bus.passed) bus.pin.setRadius(5);
@@ -183,6 +185,7 @@ function list() {
         const card = document.createElement(map?"button":"div");
         card.className = trip ? "card ride "+state : "card";
         const info = text("span",bus.bus_id);
+        info.append(busTypeBadge(bus.bus_id));
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
         info.append(text("small",bus.uncertain ? "Check destination" : bus.shared ? "Shared corridor to "+to.value : bus.line ? routeName(bus.line) : bus.nearby_place || "GPS location"));

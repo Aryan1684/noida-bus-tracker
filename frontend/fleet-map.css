@@ -943,3 +943,19 @@ body.view-fleet {
     .view-fleet .explorer.open ~ .map-area .tool-group button {height:39px}
     .view-fleet .explorer.open ~ .map-area button.support-egg {display:none}
 }
+
+.deck-label {
+    display:block; width:fit-content; margin-top:3px; padding:2px 6px;
+    font:650 11px/1.25 system-ui; letter-spacing:0; white-space:nowrap;
+    border-radius:6px; background:#e5edf2; color:#344b59;
+}
+.deck-label.double {background:#e9e2ff;color:#4c2596}
+
+.deck-pin {
+    position:absolute; right:-7px; top:-8px; z-index:2; pointer-events:none;
+    padding:2px 4px; background:#5731ab; color:white; border:1px solid white;
+    border-radius:7px; font:800 10px/1.1 system-ui; box-shadow:0 1px 4px #221b4840;
+}
+
+.row .deck-label {display:inline-block;vertical-align:middle;margin:0 0 0 6px}
+.vehicle.selected .deck-pin {top:42px;right:3px}

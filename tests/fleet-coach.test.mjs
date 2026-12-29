@@ -39,3 +39,14 @@ test("city buses share painted frames and only redraw on visible changes",t=>{
     assert.equal(a.width,96);
     assert.equal(allocations,4);
 });
+
+test("a second window row is drawn independently of movement status",()=>{
+    const normal=canvas(), double=canvas();
+    double.classes.add("double-decker");
+    for (const el of [normal,double]) {
+        el.classes.add("stationary");
+        drawCoach(el,45,55,19);
+    }
+    assert.notEqual(normal.dataset.frame,double.dataset.frame);
+    assert.ok(double.calls.length>normal.calls.length);
+});

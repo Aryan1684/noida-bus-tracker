@@ -1056,7 +1056,8 @@ function createBusMarker(bus) {
     const icon = L.divIcon({
         className: "",
         html: `
-            <div class="bus-marker confidence-${escapeHtml(confidenceClass)}" id="marker-${bus.bus_id}" aria-label="Bus ${bus.bus_id}">
+            <div class="bus-marker confidence-${escapeHtml(confidenceClass)}" id="marker-${bus.bus_id}" aria-label="Bus ${escapeHtml(bus.bus_id)} · ${busType(bus.bus_id)}">
+                ${busType(bus.bus_id) === "Double-decker" ? '<span class="deck-pin" aria-hidden="true">DD</span>' : ""}
                 <span class="bus-body">
                     <i class="bus-window"></i>
                     <b class="bus-wheel wheel-left"></b>
@@ -1160,12 +1161,12 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     const showEta = !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
     card.innerHTML = `
         <div class="ride-head">
-            <button type="button" class="bus-select-title" aria-label="Select bus ${id}">
+            <button type="button" class="bus-select-title" aria-label="Select bus ${id} · ${busType(bus.bus_id)}">
                 <svg class="ride-icon" viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="5" y="3" width="14" height="16" rx="3"/>
                     <path d="M5 7h14M5 13h14M8 19v2m8-2v2M9 16h.5m5 0h.5"/>
                 </svg>
-                <span>${id}</span>
+                <span>${id}${busTypeBadge(bus.bus_id).outerHTML}</span>
             </button>
             <span class="ride-state">${status}</span>
             <button type="button" class="favorite-button${saved ? " is-favorite" : ""}" aria-pressed="${saved}"
@@ -1398,7 +1399,7 @@ function createPopupContent(bus) {
         : "Movement status unavailable";
 
     return `
-        <strong>${escapeHtml(bus.bus_id || "Unknown Bus")}</strong>
+        <strong>${escapeHtml(bus.bus_id || "Unknown Bus")}</strong> · ${busType(bus.bus_id)}
         <br><br>
         <span class="bus-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 5.5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-1v1.5a1.5 1.5 0 0 1-3 0V18H9v1.5a1.5 1.5 0 0 1-3 0V18H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z"></path><path d="M6 8h12v4H6z"></path><circle cx="7" cy="15.5" r="1.2"></circle><circle cx="17" cy="15.5" r="1.2"></circle></svg></span> ${movementText}
         <br>
@@ -2148,7 +2149,7 @@ function updateSelectedBusPanel(bus) {
         ? ""
         : cardinalDirection;
 
-    if (idNode) idNode.textContent = bus.bus_id || "Unknown Bus";
+    if (idNode) idNode.textContent = (bus.bus_id || "Unknown Bus") + " · " + busType(bus.bus_id);
 
     if (routeNode) {
         const route = reportedRoute(bus) || "";
