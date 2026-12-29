@@ -28,17 +28,74 @@ function updateStreetScale(map, tilePixels, zoom = map.getZoom()) {
     map.getContainer().classList.toggle("city-scale", level < 13.5);
 }
 
-// One camera subscription per map. Zoom, pitch and bearing can all change
-// during one gesture. Sample them once instead of repainting on every event.
-function vehicleLayer(map, gl) {
+// Keep a single camera listener for the whole fleet. Native MapLibre
+// markers round each GPS step and schedule an opacity check per marker.
+function projectedPins(map) {
+    const pins = new Set();
+    function camera() {
+        const zoom = map.getZoom()+1;
+        const tilt = Math.max(map.getPitch(),45+Math.min(18,Math.max(0,zoom-13)*3));
+        return {zoom, tilt, bearing:map.getBearing()};
+    }
+    const pane = map.getCanvasContainer();
+    let width, height;
+    function resize() {
+        width = map.getContainer().clientWidth;
+        height = map.getContainer().clientHeight;
+    }
+    resize();
+    function update() {
+        const state = camera();
+        for (const pin of pins) pin.project(state);
+    }
+    map.on("resize", () => { resize(); update(); });
+    map.on("move", update);
+    map.on("remove", () => pins.clear());
+    return (el, point, heading) => {
+        const coach = el.querySelector(".coach");
+        el.classList.add("projected-pin");
+        pane.append(el);
+        let lastX, lastY, outside = false;
+        const pin = {
+            project({zoom, tilt, bearing}) {
+                if (el.hidden) return;
+                const {x,y} = map.project(point);
+                const pad = coach ? (zoom>16 ? 175 : 40) : 12;
+                const clipped = x < -pad || x > width+pad || y < -pad || y > height+pad;
+                if (outside !== clipped) {
+                    outside = clipped;
+                    el.style.visibility = outside ? "hidden" : "";
+                }
+                if (outside) return;
+                if (x !== lastX || y !== lastY) {
+                    lastX = x;
+                    lastY = y;
+                    el.style.transform = "translate("+x.toFixed(2)+"px,"+y.toFixed(2)+"px) translate(-50%,-50%)";
+                }
+                if (coach) drawCoach(coach,heading-bearing,tilt,zoom);
+            },
+            redraw() { pin.project(camera()); },
+            move(next,angle) {
+                point = next;
+                heading = angle;
+                pin.redraw();
+            },
+            remove() { pins.delete(pin); el.remove(); }
+        };
+        pins.add(pin);
+        pin.redraw();
+        return pin;
+    };
+}
+
+// Leaflet handles its own layer translations during drag and animated zoom.
+function vehicleLayer(map) {
     const vehicles = new Set();
     let pending = 0;
     function camera() {
-        const zoom = map.getZoom() + (gl ? 1 : 0);
-        const tilt = 45 + Math.min(18, Math.max(0,zoom-13)*3);
-        const pitch = gl ? map.getPitch() : map.getContainer().classList.contains("model-view") ? 70 : 0;
-        const bounds = zoom >= 16 ? map.getBounds() : null;
-        return {zoom, bounds, tilt:Math.max(pitch,tilt), bearing:gl ? map.getBearing() : 0};
+        const zoom = map.getZoom();
+        const tilt = map.getContainer().classList.contains("model-view") ? 70 : 45+Math.min(18,Math.max(0,zoom-13)*3);
+        return {zoom, tilt, bounds:zoom>=16 ? map.getBounds() : null};
     }
     function schedule() {
         if (pending) return;
@@ -48,18 +105,14 @@ function vehicleLayer(map, gl) {
             for (const vehicle of vehicles) vehicle.redraw(state);
         });
     }
-    // Keep distant buses at city resolution, even during street-level follow.
-    map.on("move",()=>{ if (map.getZoom() >= 15) schedule(); });
-    for (const event of gl ? ["rotate","pitch","zoom"] : ["zoomend","coachpitch"]) map.on(event,schedule);
-    map.on(gl ? "remove" : "unload",()=>{ cancelAnimationFrame(pending); vehicles.clear(); });
+    map.on("moveend zoomend coachpitch",schedule);
+    map.on("unload",()=>{ cancelAnimationFrame(pending); vehicles.clear(); });
     return (el, point, heading, move, remove) => {
         const coach = el.querySelector(".coach");
         const vehicle = {
             redraw(state = camera()) {
-                if (el.hidden) return;
-                const distant = state.bounds && !state.bounds.contains(gl ? point : toLatLng(point));
-                if (distant && coach.width === 96 && coach.dataset.frame) return;
-                drawCoach(coach,heading-state.bearing,state.tilt,distant ? 15 : state.zoom);
+                if (el.hidden || (state.bounds && !state.bounds.contains(toLatLng(point)))) return;
+                drawCoach(coach,heading,state.tilt,state.zoom);
             },
             move(next,angle) {
                 point = next;
@@ -104,7 +157,7 @@ function stopButton(name, select) {
 }
 function glView(map, network, select, onDrag) {
     const markers = [];
-    const vehicleMarker = vehicleLayer(map,true);
+    const projectPin = projectedPins(map);
     const syncCamera = () => updateStreetScale(map, 512);
     map.on("zoom",syncCamera);
     syncCamera();
@@ -180,8 +233,7 @@ function glView(map, network, select, onDrag) {
         for (const [name, point] of visibleStopEntries(data)) {
             const el = stopButton(name, select);
             el.hidden = !visible.stops;
-            new maplibregl.Marker({ element: el }).setLngLat(point).addTo(map);
-            markers.push(el);
+            markers.push({el, pin:projectPin(el,point)});
         }
     }
     mountStops(network);
@@ -194,15 +246,7 @@ function glView(map, network, select, onDrag) {
             mountStops(data);
         },
         marker(el, point, vehicle = false, heading = -55) {
-            const marker = new maplibregl.Marker({
-                element: el,
-                rotationAlignment: "viewport",
-                pitchAlignment: "viewport",
-            })
-                .setLngLat(point)
-                .addTo(map);
-            if (vehicle) return vehicleMarker(el,point,heading,p=>marker.setLngLat(p),()=>marker.remove());
-            return { move: (p) => marker.setLngLat(p), remove: () => marker.remove() };
+            return projectPin(el,point,heading);
         },
         onStreetViewChange(refresh) {
             let changed = true;
@@ -234,7 +278,11 @@ function glView(map, network, select, onDrag) {
             document.getElementById("pitch").setAttribute("aria-pressed", String(target >= 18 || map.getPitch() > 0));
         },
         track(point) {
-            map.jumpTo({ center: point });
+            // Avoid cancelling the focus flight or resetting the camera on
+            // every animation tick for a bus barely moving on screen.
+            if (map.isMoving()) return;
+            const here = map.project(map.getCenter());
+            if (here.dist(map.project(point)) > 0.75) map.jumpTo({ center: point });
         },
         fit(points, instant = false) {
             const bounds = new maplibregl.LngLatBounds();
@@ -259,8 +307,9 @@ function glView(map, network, select, onDrag) {
             selectedRoute = route;
             selectedDirection=direction;
             if (roadsChanged) { styleRoads(); syncDirection(); }
-            if (stopsChanged) markers.forEach((el) => {
+            if (stopsChanged) markers.forEach(({el,pin}) => {
                 el.hidden = !visible.stops;
+                if (visible.stops) pin.redraw();
             });
         },
     };
@@ -282,7 +331,7 @@ async function flatView(network, select, onDrag) {
         script.crossOrigin = "anonymous";
         document.head.append(script);
     });
-    const map = L.map("map", { zoomControl: false, minZoom: 2, zoomSnap: 0.25, wheelPxPerZoomLevel: 100 }).fitBounds(
+    const map = L.map("map", { preferCanvas: true, zoomControl: false, minZoom: 2, zoomSnap: 0.25, wheelPxPerZoomLevel: 100 }).fitBounds(
         region.map(toLatLng),
     );
     const tileUrl = "https://api.maptiler.com/maps/streets/{z}/{x}/{y}.png?key=" + mapKey;
@@ -314,14 +363,24 @@ async function flatView(network, select, onDrag) {
         line.on("click", () => select("route", f.properties.id)).addTo(roads);
         return [f.properties.id, line];
     });
-    const vehicleMarker = vehicleLayer(map,false);
+    const vehicleMarker = vehicleLayer(map);
     function marker(el, point, group = map, vehicle = false, heading = -55) {
         const size = vehicle ? [32, 38] : [14, 14];
         const pin = L.marker(toLatLng(point), {
             icon: L.divIcon({ html: el, className: "", iconSize: size }),
             keyboard: false,
         }).addTo(group);
-        if (vehicle) return vehicleMarker(el,point,heading,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
+        if (vehicle) {
+            // Leaflet rounds the parent icon position. Apply just the missing
+            // fraction on the inner button without altering the map transform.
+            function smoothMove(next) {
+                const target = toLatLng(next);
+                pin.setLatLng(target);
+                const pixel = map.project(target);
+                el.style.translate = (pixel.x-Math.round(pixel.x))+"px "+(pixel.y-Math.round(pixel.y))+"px";
+            }
+            return vehicleMarker(el,point,heading,smoothMove,()=>pin.remove());
+        }
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
     let lines;
@@ -330,7 +389,10 @@ async function flatView(network, select, onDrag) {
         for (const [name, point] of visibleStopEntries(data)) marker(stopButton(name, select), point, stops);
     }
     setNetwork(network);
-    document.getElementById("pitch").title = "Tilt electric bus models";
+    const pitchButton = document.getElementById("pitch");
+    pitchButton.title = "Tilt electric bus models";
+    pitchButton.textContent = "Tilt";
+    pitchButton.setAttribute("aria-label", pitchButton.title);
     let directionalLayer=null,directionalKey=null;
     return {
         setNetwork,
@@ -340,7 +402,11 @@ async function flatView(network, select, onDrag) {
             if (matchMedia("(prefers-reduced-motion: reduce)").matches) map.setView(toLatLng(p), z ?? map.getZoom(), {animate:false});
             else map.flyTo(toLatLng(p), z ?? map.getZoom(), {duration:0.75});
         },
-        track: (p) => map.panTo(toLatLng(p), { animate: false }),
+        track: (p) => {
+            const point = toLatLng(p);
+            if (map.project(point).distanceTo(map.project(map.getCenter())) >= 1)
+                map.panTo(point, {animate:false});
+        },
         fit: (points) =>
             map.fitBounds((points || region).map(toLatLng), {
                 padding: [28, 28],
@@ -363,7 +429,7 @@ async function flatView(network, select, onDrag) {
 }
 
 export async function createView(network, select, onDrag) {
-    if (globalThis.maplibregl) {
+    if (globalThis.maplibregl && new URLSearchParams(location.search).get("map") !== "lite") {
         let map;
         try {
             const styleUrl = "https://api.maptiler.com/maps/streets-v2/style.json?key=" + mapKey;
@@ -376,7 +442,7 @@ export async function createView(network, select, onDrag) {
                 zoom: 11,
                 minZoom: 2,
                 maxZoom: 21,
-                pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+                pixelRatio: Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.25 : 2),
                 attributionControl: { compact: Boolean(chosen) },
             });
             if (chosen?.key) provider.vector(map, styleUrl, chosen);

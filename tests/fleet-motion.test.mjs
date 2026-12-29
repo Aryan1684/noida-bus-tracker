@@ -512,3 +512,15 @@ test("misspelled places return close matches without guessing sector or route nu
     assert.equal(localSearch(network,"zzzzq").length,0);
     assert.ok(localSearch(network,"R1").every(r=>r.kind!=="route"));
 });
+
+test("road matching keeps segments crossing block boundaries in either direction", () => {
+    const line = Array.from({length:100},(_,i)=>[77.4+i*.0002,28.55]);
+    for (const index of [0,31,32,63,64,95,98]) {
+        const start = [line[index][0]+.0001,28.55];
+        const hit = matchRoad([start[0],28.5501],[line],90);
+        assert.ok(Math.abs(hit.index-index-.5)<1e-6);
+        assert.ok(movementPath(start,line[index+1],{paths:[line]}));
+        assert.ok(movementPath(line[index+1],start,{paths:[line]}));
+        assert.equal(matchRoad([start[0],28.55025],[line],90),null);
+    }
+});

@@ -16,7 +16,7 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { fleetResponse } from "./fleet-start.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=19";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=20";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -166,6 +166,9 @@ function animate(now) {
     let more = false;
     for (const entry of fleet.values()) {
         if (!entry.leg) continue;
+        // The fleet response may take multiple frames to process. Start all
+        // new legs on the first rendered frame, without skipping the start.
+        if (!entry.start) entry.start = entry.lastFrame = now;
         const t = Math.max(0, now - entry.start) / entry.duration;
         if (t >= 1 || reduced.matches || document.hidden || visualState(entry) === "Last known") {
             settle(entry);
@@ -228,7 +231,7 @@ function accept(fix,history) {
         e.progress = 0;
         e.leg = leg;
         e.continuing = continuing;
-        e.start = e.lastFrame = performance.now();
+        e.start = e.lastFrame = 0;
         e.duration = leg.duration;
     } else {
         // A discontinuity is a position correction. Do not invent a road or
@@ -823,7 +826,15 @@ async function init() {
         if (lastRead !== previousRead && feedState === "online") notice("Fleet GPS refreshed · " + fleet.size + " buses.");
         else if (feedState === "offline") notice("Refresh failed. Showing available last known positions.");
     };
+    const lite = query.get("map") === "lite";
+    $("mapMode").textContent = lite ? "Switch to 3D map" : "Switch to Lite map";
     $("layersButton").onclick = () => {
+        const url = new URL(location.href);
+        if (lite) url.searchParams.delete("map");
+        else url.searchParams.set("map", "lite");
+        if (selection?.kind === "bus") url.searchParams.set("bus",selection.id);
+        else url.searchParams.delete("bus");
+        $("mapMode").href = url.href;
         const hidden = !$("layers").hidden;
         $("layers").hidden = hidden;
         $("layersButton").setAttribute("aria-expanded", String(!hidden));

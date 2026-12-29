@@ -123,20 +123,41 @@ export function shortestTurn(a, b) {
     return ((((b - a + 180) % 360) + 360) % 360) - 180;
 }
 
+// All callers reject matches beyond 22 m. Cache bounding boxes for blocks
+// of immutable road segments so distant stretches cost a single comparison.
+const pathBlocks = new WeakMap();
 function nearest(path, point) {
-    let best = { distance: Infinity };
-    for (let i = 1; i < path.length; i++) {
-        const a = path[i - 1],
-            b = path[i];
-        const dx = (b[0] - a[0]) * east,
-            dy = (b[1] - a[1]) * north;
-        const projection =
-            ((point[0] - a[0]) * east * dx + (point[1] - a[1]) * north * dy) / (dx * dx + dy * dy || 1);
-        const t = Math.max(0, Math.min(1, projection));
-        const x=(point[0]-a[0])*east-t*dx, y=(point[1]-a[1])*north-t*dy;
-        const squared=x*x+y*y;
-        if (squared < best.distance*best.distance) {
-            best = {distance: Math.sqrt(squared),index:i-1+t,point:mix(a,b,t),bearing:bearing(a,b)};
+    let blocks = pathBlocks.get(path);
+    if (!blocks) {
+        blocks = [];
+        for (let start=1; start<path.length; start+=32) {
+            const end = Math.min(start+32,path.length);
+            let left=Infinity, right=-Infinity, bottom=Infinity, top=-Infinity;
+            for (let i=start-1; i<end; i++) {
+                const [x,y] = path[i];
+                left=Math.min(left,x); right=Math.max(right,x);
+                bottom=Math.min(bottom,y); top=Math.max(top,y);
+            }
+            blocks.push({start,end,left:left-23/east,right:right+23/east,bottom:bottom-23/north,top:top+23/north});
+        }
+        pathBlocks.set(path,blocks);
+    }
+    let best = {distance:Infinity};
+    for (const block of blocks) {
+        if (point[0]<block.left || point[0]>block.right || point[1]<block.bottom || point[1]>block.top) continue;
+        for (let i=block.start; i<block.end; i++) {
+            const a = path[i - 1],
+                b = path[i];
+            const dx = (b[0] - a[0]) * east,
+                dy = (b[1] - a[1]) * north;
+            const projection =
+                ((point[0] - a[0]) * east * dx + (point[1] - a[1]) * north * dy) / (dx * dx + dy * dy || 1);
+            const t = Math.max(0, Math.min(1, projection));
+            const x=(point[0]-a[0])*east-t*dx, y=(point[1]-a[1])*north-t*dy;
+            const squared=x*x+y*y;
+            if (squared < best.distance*best.distance) {
+                best = {distance: Math.sqrt(squared),index:i-1+t,point:mix(a,b,t),bearing:bearing(a,b)};
+            }
         }
     }
     return best;

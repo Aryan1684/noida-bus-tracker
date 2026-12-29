@@ -959,3 +959,13 @@ body.view-fleet {
 
 .row .deck-label {display:inline-block;vertical-align:middle;margin:0 0 0 6px}
 .vehicle.selected .deck-pin {top:42px;right:3px}
+
+#map .projected-pin {position:absolute;left:0;top:0;cursor:pointer}
+#map .projected-pin.vehicle {z-index:1}
+#map .projected-pin.selected, #map .projected-pin:focus-visible {z-index:2}
+
+#mapMode {
+    display:flex; align-items:center; justify-content:center; min-height:44px;
+    background:var(--tint); color:var(--green); font-size:13px;
+    font-weight:700; border-radius:10px; text-decoration:none;
+}
