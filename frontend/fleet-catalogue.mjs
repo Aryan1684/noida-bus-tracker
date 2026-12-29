@@ -1,3 +1,4 @@
+export { serviceRoutes } from "./airport-services.mjs";
 // Shared route geometry, route selection and stop visibility for all web maps.
 export function mappedRoutes(network) {
     const routes = (network?.routes || []).filter(r=>r.paths?.some(p=>p.length>1));

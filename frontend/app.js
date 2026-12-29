@@ -1436,7 +1436,7 @@ function initializeRouteCatalog() {
             selectedRouteColor = palette.selectedRouteColor;
             const select = document.getElementById("nearbyRouteSelect");
             if (select) {
-                const options = [["auto","Selected bus (automatic)"],["all","All mapped routes"],["none","Hide route lines"],...helpers.mappedRoutes(routeNetwork).map(r=>[r.id,r.name])];
+                const options = [["auto","Selected bus (automatic)"],["all","All mapped routes"],["none","Hide route lines"],...helpers.serviceRoutes(routeNetwork).map(r=>[r.id,r.id+" · "+r.name])];
                 select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
                 select.value = routeMode;
                 select.disabled = false;
@@ -1532,13 +1532,13 @@ function highlightSelectedRoute(bus) {
     const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
     const select=document.getElementById("nearbyRouteDirection"),status=document.getElementById("nearbyRoutesStatus");
     const manual=routeMode!=="auto" && routes.length===1 && routeMode!=="all";
-    const route=routes[0];
+    const route=manual ? routeNetwork.routes.find(r=>r.id===id) : routes[0];
     let direction=null;
     if(select){
         const choiceKey=manual?route.id:"none";
         if(select.dataset.route!==choiceKey){
             select.dataset.route=choiceKey;
-            select.replaceChildren(new Option("Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
+            select.replaceChildren(new Option(route?.id==="N-R9"?"Main corridor":"Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
         }
         select.disabled=!manual;
         if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));
@@ -1547,7 +1547,7 @@ function highlightSelectedRoute(bus) {
         const fresh=getBusFreshness(bus);
         direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
     }
-    const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
+    const message=manual && !direction && route?.trips ? route.note : direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
     if(status&&status.textContent!==message)status.textContent=message;
     const key=routes.map(r=>r.id).join("|")+"/"+(direction?.key||"both");
     if(key===routeLayerKey)return;

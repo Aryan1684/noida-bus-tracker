@@ -1,4 +1,5 @@
 // Positions use [longitude, latitude] throughout. Distances are local metres.
+import { airportNetwork } from "./airport-services.mjs";
 let networkPromise;
 export function loadNetwork() {
     if (!networkPromise) {
@@ -11,6 +12,15 @@ export function loadNetwork() {
                 const response = await fetch(new URL("./assets/noida-network.json?bundled=1", import.meta.url));
                 if (!response.ok) throw new Error("Service area unavailable");
                 return response.json();
+            })
+            .then(network => {
+                // An older offline catalogue may lack one of the road junctions.
+                // Keep existing corridors usable when the airport overlay cannot join.
+                try { return airportNetwork(network); }
+                catch (error) {
+                    console.warn("Airport overlay unavailable", error);
+                    return network;
+                }
             })
             .catch((error) => {
                 networkPromise = null;

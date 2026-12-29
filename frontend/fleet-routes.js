@@ -25,5 +25,5 @@ function reportedRoute(bus) {
     if (path.startsWith("VIJAY-NAGAR")) return "Via Vijay Nagar";
     if (path.startsWith("GR01-AIRPORT")) return null;
     const id = bus.route_id || getBusRoute(bus.bus_id);
-    return id === "R01" || id === "Ek Murti" ? "R1" : id === "Y-R26" ? "N-R8" : id;
+    return id === "R01" || id === "Ek Murti" ? "R1" : id;
 }
