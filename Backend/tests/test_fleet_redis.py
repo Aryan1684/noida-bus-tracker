@@ -82,7 +82,8 @@ class FleetRedisTests(unittest.TestCase):
         stamp = 1798377200
         with patch("services.fleet_redis.time", return_value=stamp), patch(
                 "services.backend_role.time.time", return_value=stamp):
-            for bus in ({"snapshot_age_seconds": 295}, {"gps_fix_time": stamp - 3595},
+            for bus in ({"stop_source":"previous_estimate","previous_route_estimate":{"origin_fix_time":stamp-115}},
+                        {"snapshot_age_seconds": 295}, {"gps_fix_time": stamp - 3595},
                         {"gps_age_seconds": 3590, "snapshot_age_seconds": 6}):
                 self.forward.return_value = JSONResponse({"feed_state":"available","count":1,"buses":[bus]})
                 self.assertNotIn("x-tracker-fleet-cache", self.replica().get("/api/buses").headers)

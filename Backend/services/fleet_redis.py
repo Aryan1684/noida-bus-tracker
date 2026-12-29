@@ -97,6 +97,11 @@ class FleetCache:
         # Do not extend visibility past the public fix cutoff or the minimum
         # collector expiry window, even if a refresh arrives near the boundary.
         for bus in data["buses"]:
+            if bus.get("stop_source") == "previous_estimate":
+                prior = bus.get("previous_route_estimate")
+                origin = prior.get("origin_fix_time") if isinstance(prior, dict) else None
+                if not isinstance(origin, (int, float)) or not 0 <= stamp - origin < 120 - TTL:
+                    return
             age = bus.get("snapshot_age_seconds")
             if age is not None and (not isinstance(age, (int, float)) or not 0 <= age < 300 - TTL):
                 return

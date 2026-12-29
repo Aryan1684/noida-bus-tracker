@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from services import fleet_redis
+from services.public_stops import upgrade_worker_payload
 from services.analytics_service import verify_admin_token
 
 TOKEN_HEADER = "x-tracker-worker-token"
@@ -165,7 +166,13 @@ def _forward(method, path, query, headers, origin, token):
             for key in ("content-type", "retry-after", "x-tracker-poll-after"):
                 if key in upstream.headers:
                     result_headers[key] = upstream.headers[key]
-            response = Response(bytes(chunks), status_code=upstream.status_code, headers=result_headers)
+            body = bytes(chunks)
+            if (upstream.status_code == 200 and path in ("/api/buses", "/api/buses/nearby")
+                    and upstream.headers.get("x-tracker-stop-format") != "1"):
+                upgraded = upgrade_worker_payload(body, time.time())
+                if len(upgraded) <= limit:
+                    body = upgraded
+            response = Response(body, status_code=upstream.status_code, headers=result_headers)
             if upstream.status_code == 503 and upstream.headers.get("x-tracker-passive") == "1":
                 response.processing_failure = True
             return response

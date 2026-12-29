@@ -39,6 +39,7 @@ from services.database_health import database_health, start_database_health, sto
 from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffic_gate
 from services.traffic_history import traffic_history
 from services import fleet_redis
+from services.public_stops import public_stop
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import CollectorElection, start_collector_guard
 
@@ -1514,7 +1515,7 @@ def _fleet_endpoint(build):
         if not isinstance(payload, dict):
             return payload
         try:
-            return JSONResponse(payload)
+            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "1"})
         except TypeError:
             # Preserve FastAPI's normal conversion of datetime and other rich values.
             return payload
@@ -1532,7 +1533,7 @@ def get_buses():
             "expires_at": sleep.get("expires_at"),
         }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
     now = time.time()
-    buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    buses = [public_stop(bus, now) for bus in get_processed_buses() if public_bus_visible(bus, now)]
 
     return {
         "count": len(buses),
@@ -1902,7 +1903,7 @@ def get_nearby_buses(
             continue
 
         if distance <= radius:
-            bus = dict(source_bus)
+            bus = dict(public_stop(source_bus, now))
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)
