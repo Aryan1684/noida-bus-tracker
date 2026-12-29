@@ -16,7 +16,7 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { fleetResponse } from "./fleet-start.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=17";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=18";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -32,7 +32,9 @@ const fleet = new Map();
 const toggles = { routes: true, stops: true, buses: true };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const query = new URLSearchParams(location.search);
-let network,
+let filter = "All";
+let networkFailed = false;
+let network = { routes: [], stops: {} },
     view,
     selection,
     routeDirectionIndex = null,
@@ -81,6 +83,28 @@ function routeFor(fix) {
 function visualState(entry) {
     return feedState !== "online" || entry.cached ? "Last known" : stateOf(entry.fix);
 }
+const filters = document.querySelectorAll(".fleet-counts [data-state]");
+function included(entry) {
+    return filter === "All" || visualState(entry) === filter;
+}
+function updateCounts() {
+    const counts = { All: fleet.size, Moving: 0, Stationary: 0, "Last known": 0, "Fresh GPS": 0 };
+    for (const entry of fleet.values()) counts[visualState(entry)]++;
+    for (const button of filters) {
+        const state = button.dataset.state;
+        const value = !fleet.size && feedState === "connecting" ? "–" : String(counts[state]);
+        const label = button.querySelector("strong");
+        if (label.textContent !== value) label.textContent = value;
+        button.setAttribute("aria-pressed", String(filter === state));
+    }
+    const selected = selection?.kind === "bus" && fleet.get(selection.id);
+    document.querySelector(".area").textContent = selected
+        ? (following ? "Following · " : "") + visualState(selected)
+        : feedState === "offline" ? "GPS interrupted" : feedState === "connecting" ?
+            (fleet.size ? "Last known · checking GPS" : "Connecting to GPS…") : "Noida & Greater Noida";
+    document.querySelector("h1").textContent = selected ? selection.id : "Electric fleet";
+    document.querySelector(".explorer").classList.toggle("bus-selected", Boolean(selected));
+}
 function place(entry, point, heading) {
     entry.point = point;
     if (Number.isFinite(heading)) entry.angle += shortestTurn(entry.angle, heading);
@@ -102,16 +126,17 @@ function styleVehicle(entry) {
     const status = visualState(entry);
     const directional = status==="Moving" && Number.isFinite(entry.direction);
     const selected = selection?.kind === "bus" && selection.id === entry.fix.id;
-    const key = [status,directional,selected,toggles.buses].join("/");
+    const key = [status,directional,selected,toggles.buses,filter].join("/");
     if (entry.styleKey === key) return;
     entry.styleKey = key;
+    entry.lastState = status;
     entry.el.classList.toggle("has-direction",directional);
     entry.el.classList.toggle("stationary", status === "Stationary");
     entry.el.classList.toggle("stale", status === "Last known");
     entry.el.classList.toggle("selected", selected);
     entry.el.setAttribute("aria-label", entry.fix.id + " · " + status);
     entry.el.title = entry.el.getAttribute("aria-label");
-    entry.el.hidden = !toggles.buses;
+    entry.el.hidden = !toggles.buses || !included(entry);
     entry.marker?.redraw();
 }
 function attach(entry) {
@@ -153,6 +178,7 @@ function animate(now) {
     if (more) frame = requestAnimationFrame(animate);
 }
 function accept(fix,history) {
+    fix.history = Array.isArray(history) ? history : [];
     let e = fleet.get(fix.id);
     if (!e) {
         const road=roadPosition(fix,fix.heading);
@@ -277,12 +303,15 @@ function renderResults() {
             Number(visualState(a) === "Last known") - Number(visualState(b) === "Last known") ||
             a.fix.id.localeCompare(b.fix.id),
     );
-    const buses = all.filter((e) => match(e.fix.id, routeFor(e.fix), visualState(e)));
+    const buses = all.filter((e) => included(e) && match(e.fix.id, routeFor(e.fix), visualState(e)));
     const routes = (network ? [...serviceRoutes(network), ...network.routes.filter(r=>r.timetableOnly)] : []).filter((r) => match(r.name, r.id, r.note, ...r.stops, ...(r.landmarks || [])));
     const stops = visibleStopEntries(network).map(([name])=>name)
         .filter((n) => match(n))
         .sort();
     const nodes = [];
+    if (!network.routes.length && (tab !== "Buses" || q)) {
+        nodes.push(node("p", "hint", networkFailed ? "Routes and stops unavailable. Reload to retry." : "Loading routes and stops…"));
+    }
     if (q || tab === "Buses") {
         nodes.push(heading("Electric buses", buses.length));
         for (const e of buses) {
@@ -299,10 +328,13 @@ function renderResults() {
                 if (sub.textContent !== description) sub.textContent = description;
                 button.querySelector(".bus-badge").classList.toggle("old",status==="Last known");
             }
+            button.querySelector(".bus-badge").classList.toggle("parked-badge", status === "Stationary");
             nodes.push(button);
         }
         if (!q && !buses.length) {
-            if (feedState === "offline")
+            if (filter !== "All" && fleet.size)
+                nodes.push(empty("No matches", "Tap All on the map to see the entire fleet."));
+            else if (feedState === "offline")
                 nodes.push(
                     empty(
                         "Live tracking unavailable",
@@ -339,7 +371,7 @@ function renderResults() {
             ),
         );
     }
-    if (q && !buses.length && !routes.length && !stops.length)
+    if (q && network.routes.length && !buses.length && !routes.length && !stops.length)
         nodes.splice(0, nodes.length, empty("No matches", "Try a bus number, route code or stop name."));
     // Preserve touch targets and scroll position while GPS ages update.
     for (let i=0; i<nodes.length; i++) {
@@ -358,6 +390,10 @@ function selectedDirection() {
     return busDirection(network,routeFor(e.fix),{pathId:e.fix.routePath,confidence:e.fix.routeConfidence,fresh:visualState(e)!=="Last known",moving:visualState(e)==="Moving",ambiguous:String(e.fix.destinationConfidence).toLowerCase()==="unknown",pending:e.fix.enrichmentStatus==="pending"});
 }
 function layers() {
+    // Keep a selected bus visible if it stops or loses GPS during follow.
+    const selected = selection?.kind === "bus" && fleet.get(selection.id);
+    if (selected && !included(selected)) filter = "All";
+    updateCounts();
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
     const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix))?.id : null;
     view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null, selectedDirection());
@@ -371,6 +407,28 @@ function clearSelection() {
     $("results").hidden = false;
     layers();
     renderResults();
+}
+function speedChart(fix) {
+    const end = fix.time / 1000;
+    const samples = fix.history.filter(p => Number.isFinite(p?.time) && p.time <= end &&
+        p.time >= end - 900 && Number.isFinite(p.speed) && p.speed >= 0).sort((a,b) => a.time-b.time);
+    if (samples.length < 3 || samples.at(-1).time === samples[0].time) return null;
+    const peak = Math.max(...samples.map(p => p.speed));
+    const line = samples.map(({speed, time}, i) => {
+        const command = !i || time - samples[i-1].time > 120 ? "M" : "L";
+        return command + (300 + (time-end)/5) + " " + (36 - speed*32/Math.max(20,peak));
+    }).join(" ");
+    if (!line.includes("L")) return null;
+    const chart = node("div", "speed-chart");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 300 40");
+    svg.setAttribute("preserveAspectRatio", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(svg.namespaceURI, "path");
+    path.setAttribute("d", line);
+    svg.append(path);
+    chart.append(svg, node("small", "", "15 min before fix"), node("small", "", "Peak " + Math.round(peak) + " km/h"));
+    return chart;
 }
 function renderDetail() {
     if (!selection) return;
@@ -389,22 +447,18 @@ function renderDetail() {
         }
         const route = routeFor(e.fix),
             status = visualState(e);
-        nodes.push(
-            node("p", "kicker", "Electric bus"),
-            node("h2", "detail-title", id),
-            node(
-                "p",
-                "detail-body gps",
-                [
-                    status,
-                    ageText(e.fix.time),
-                    status !== "Last known" && e.fix.speed != null ? Math.round(e.fix.speed) + " km/h" : "",
-                ]
-                    .filter(Boolean)
-                    .join(" · "),
-            ),
-            node("p", "detail-body", "Depot · " + e.fix.depot),
-        );
+        const panel = node("div", "bus-panel");
+        const info = node("div", "bus-info");
+        info.append(node("strong", "", route || "Electric bus"), node("small", "", "GPS · " + ageText(e.fix.time)));
+        panel.append(info);
+        if (status !== "Last known" && e.fix.speed != null) {
+            const speed = node("strong", "speed", Math.round(e.fix.speed));
+            speed.append(node("small", "", " km/h"));
+            panel.append(speed);
+            const chart = speedChart(e.fix);
+            if (chart) panel.append(chart);
+        }
+        nodes.push(panel, node("p", "detail-body", "Depot · " + e.fix.depot));
         const direction=selectedDirection();
         if(route)nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
@@ -420,11 +474,11 @@ function renderDetail() {
                 if (following) view.focus(e.point, view.streetZoom);
                 renderDetail();
             };
-            nodes.push(follow);
+            nodes.splice(1, 0, follow);
         } else following = false;
         if (route) {
             const r = network.routes.find((r) => r.id === route);
-            if (r) nodes.push(heading("Assigned route"), routeRow(r));
+            if (r) nodes.push(heading("Reported route"), routeRow(r));
         }
     } else if (kind === "route") {
         const r = network.routes.find((r) => r.id === id);
@@ -483,6 +537,7 @@ function renderDetail() {
             ...network.routes.filter((r) => r.paths.length && (r.stops.includes(id) || r.directions?.some(d=>d.stops.includes(id)))).map(routeRow),
         );
     }
+    updateCounts();
     const focus = document.activeElement?.dataset.item;
     detail.replaceChildren(...nodes);
     detail.hidden = false;
@@ -497,6 +552,7 @@ function select(kind, id) {
     routeDirectionIndex=null;
     following = false;
     expand(true);
+    document.querySelector(".list-scroll").scrollTop = 0;
     layers();
     renderDetail();
     if (kind === "bus") {
@@ -571,8 +627,6 @@ async function refresh(enrichmentOnly = false) {
     if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
     try {
-        try { network = await loadNetwork(); }
-        catch (_) { throw NoidaTrafficPolling.trackerError("network_map"); }
         const body = await readFleet();
         if (body?.maintenance === true) {
             location.replace("./maintenance.html");
@@ -625,16 +679,16 @@ async function refresh(enrichmentOnly = false) {
         scheduleFleetPoll();
     }
 }
-function fitFleet() {
-    const points = [...fleet.values()].map(entry => entry.point);
-    view?.fit(points.length ? points : undefined);
+function fitFleet(instant = false) {
+    const points = [...fleet.values()].filter(included).map(entry => entry.point);
+    view?.fit(points.length ? points : undefined, instant);
 }
 
 let initialFitPending = true;
 function fitOnFirstLoad() {
     if (!initialFitPending || !view || !fleet.size) return;
     initialFitPending = false;
-    if (!selection && !sharedBus && !query.has("lat")) fitFleet();
+    if (!selection && !sharedBus && !query.has("lat")) fitFleet(true);
 }
 let locating = false;
 function locate() {
@@ -687,8 +741,10 @@ function pruneExpiredFleet() {
             changed = true;
         }
     }
+    if (!changed && [...fleet.values()].some(entry => entry.el && visualState(entry) !== entry.lastState)) changed = true;
     if (changed) {
         sourceStatus();
+        layers();
         if (selection) renderDetail(); else renderResults();
     }
 }
@@ -721,6 +777,33 @@ async function init() {
                 clearSelection();
             }),
     );
+    for (const button of filters) button.onclick = () => {
+        filter = filter === button.dataset.state ? "All" : button.dataset.state;
+        toggles.buses = true;
+        document.querySelector('#layers input[value="buses"]').checked = true;
+        document.querySelector('[data-tab="Buses"]').click();
+        document.querySelector(".list-scroll").scrollTop = 0;
+    };
+    $("quickRoutes").onclick = () => {
+        document.querySelector('[data-tab="Routes"]').click();
+        expand(true);
+    };
+    $("quickSearch").onclick = () => {
+        clearSelection();
+        expand(true);
+        $("query").focus();
+    };
+    const head = document.querySelector(".explorer-head");
+    let startY;
+    head.onpointerdown = event => {
+        if (event.target.closest("button")) return;
+        startY = event.clientY;
+        head.setPointerCapture(event.pointerId);
+    };
+    head.onpointerup = event => {
+        if (head.hasPointerCapture(event.pointerId) && Math.abs(event.clientY-startY)>24)
+            expand(event.clientY < startY);
+    };
     $("query").oninput = () => {
         clearSelection();
     };
@@ -739,6 +822,7 @@ async function init() {
         $("layersButton").setAttribute("aria-expanded", String(!hidden));
     };
     $("layers").onchange = (e) => {
+        if (!Object.hasOwn(toggles, e.target.value)) return;
         toggles[e.target.value] = e.target.checked;
         layers();
     };
@@ -766,46 +850,56 @@ async function init() {
     };
     document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tab===tab)));
     if(tab==="Routes") expand(true);
+    restoreFleet();
+    updateCounts();
     renderResults();
     refresh();
-    try {
-        network = await loadNetwork();
-        if (!lastRead && !fleet.size) restoreFleet();
-        renderResults();
-        createView(network, select, () => {
-            if (following) {
-                following = false;
-                renderDetail();
+    // Either GPS or corridors may arrive first. Install corridors once, even
+    // when the fallback map library is still loading.
+    const initialNetwork = network;
+    loadNetwork().then(data => {
+        network = data;
+        view?.setNetwork(data);
+        layers();
+        if (selection) renderDetail(); else renderResults();
+    }).catch(() => {
+        networkFailed = true;
+        if (!selection) renderResults();
+        notice("Routes and stops unavailable. Reload to retry.");
+    });
+    createView(initialNetwork, select, () => {
+        if (following) {
+            following = false;
+            renderDetail();
+        }
+    })
+        .then((v) => {
+            view = v;
+            if (network !== initialNetwork) view.setNetwork(network);
+            if (selection) renderDetail();
+            fitOnFirstLoad();
+            for (const e of fleet.values()) attach(e);
+            view.onStreetViewChange?.(() => {
+                for (const entry of fleet.values()) {
+                    if (entry.leg) continue;
+                    entry.road = roadPosition(entry.fix, entry.direction);
+                    const point = entry.road?.point ?? entry.fix.point;
+                    entry.point = point;
+                    entry.angle = entry.road?.heading ?? entry.direction ?? entry.angle;
+                    entry.marker?.move(point, entry.angle);
+                }
+            });
+            layers();
+            if (selection?.kind === "bus" && fleet.has(selection.id))
+                view.focus(fleet.get(selection.id).point, view.streetZoom);
+            if (query.has("lat") && query.has("lon")) {
+                const p = [Number(query.get("lon")), Number(query.get("lat"))];
+                if (validPosition(p)) view.focus(p, 15);
             }
         })
-            .then((v) => {
-                view = v;
-                fitOnFirstLoad();
-                for (const e of fleet.values()) attach(e);
-                view.onStreetViewChange?.(() => {
-                    for (const entry of fleet.values()) {
-                        if (entry.leg) continue;
-                        entry.road = roadPosition(entry.fix, entry.direction);
-                        const point = entry.road?.point ?? entry.fix.point;
-                        entry.point = point;
-                        entry.angle = entry.road?.heading ?? entry.direction ?? entry.angle;
-                        entry.marker?.move(point, entry.angle);
-                    }
-                });
-                layers();
-                if (selection?.kind === "bus" && fleet.has(selection.id))
-                    view.focus(fleet.get(selection.id).point, view.streetZoom);
-                if (query.has("lat") && query.has("lon")) {
-                    const p = [Number(query.get("lon")), Number(query.get("lat"))];
-                    if (validPosition(p)) view.focus(p, 15);
-                }
-            })
-            .catch(() => {
-                notice("Map could not load. Use the fleet, route and stop lists.");
-            });
-    } catch (_) {
-        notice("Service area could not load. Reload to restore the map.");
-    }
+        .catch(() => {
+            notice("Map could not load. Use the fleet, route and stop lists.");
+        });
     let lastDirectionKey=null;
     setInterval(() => { if (!document.hidden) {pruneExpiredFleet();if(selection?.kind==="bus"){const key=selectedDirection()?.key||null;if(key!==lastDirectionKey){lastDirectionKey=key;layers();renderDetail();}}} }, 1000);
     document.addEventListener("visibilitychange", () => {

@@ -21,8 +21,10 @@ export function streetScale(zoom, tilePixels, latitude) {
 function updateStreetScale(map, tilePixels, zoom = map.getZoom()) {
     const scale = streetScale(zoom, tilePixels, map.getCenter().lat);
     const style = map.getContainer().style;
-    style.setProperty("--coach-scale", scale.toFixed(3));
     const level = zoom + Math.log2(tilePixels / 256);
+    // Shrink the drawing continuously at overview zooms, keeping the tap target.
+    const overview = Math.min(1, Math.max(.52, .52 + (level - 11) * .16));
+    style.setProperty("--coach-scale", (scale * overview).toFixed(3));
     map.getContainer().classList.toggle("city-scale", level < 13.5);
 }
 
@@ -106,7 +108,7 @@ function glView(map, network, select, onDrag) {
     const syncCamera = () => updateStreetScale(map, 512);
     map.on("zoom",syncCamera);
     syncCamera();
-    const roads = roadFeatures(network);
+    let roads = roadFeatures(network);
     const visible = { routes: true, stops: true };
     let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null, animateNextArrows=false;
     function renderArrows(animate=false){
@@ -174,14 +176,23 @@ function glView(map, network, select, onDrag) {
     map.on("dragstart", (event) => {
         if (event.originalEvent) onDrag();
     });
-    for (const [name, point] of visibleStopEntries(network)) {
-        const el = stopButton(name, select);
-        new maplibregl.Marker({ element: el }).setLngLat(point).addTo(map);
-        markers.push(el);
+    function mountStops(data) {
+        for (const [name, point] of visibleStopEntries(data)) {
+            const el = stopButton(name, select);
+            el.hidden = !visible.stops;
+            new maplibregl.Marker({ element: el }).setLngLat(point).addTo(map);
+            markers.push(el);
+        }
     }
+    mountStops(network);
     map.fitBounds(region, { padding: 36, duration: 0 });
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
     return {
+        setNetwork(data) {
+            roads = roadFeatures(data);
+            map.getSource("fleet-roads")?.setData({ type: "FeatureCollection", features: roads });
+            mountStops(data);
+        },
         marker(el, point, vehicle = false, heading = -55) {
             const marker = new maplibregl.Marker({
                 element: el,
@@ -225,10 +236,10 @@ function glView(map, network, select, onDrag) {
         track(point) {
             map.jumpTo({ center: point });
         },
-        fit(points) {
+        fit(points, instant = false) {
             const bounds = new maplibregl.LngLatBounds();
             (points || region).forEach((p) => bounds.extend(p));
-            map.fitBounds(bounds, { padding: 45, maxZoom: 15, duration: reduced() ? 0 : 420 });
+            map.fitBounds(bounds, { padding: 45, maxZoom: 15, duration: instant || reduced() ? 0 : 420 });
         },
         zoom(delta) {
             map.easeTo({ zoom: map.getZoom() + delta, duration: reduced() ? 0 : 170 });
@@ -294,7 +305,7 @@ async function flatView(network, select, onDrag) {
     }
     const stops = L.layerGroup().addTo(map),
         roads = L.layerGroup().addTo(map);
-    const lines = roadFeatures(network).map((f) => {
+    const makeLines = data => roadFeatures(data).map((f) => {
         const line = L.polyline(f.geometry.coordinates.map(toLatLng), {
             weight: f.properties.width,
             opacity: .95,
@@ -313,10 +324,16 @@ async function flatView(network, select, onDrag) {
         if (vehicle) return vehicleMarker(el,point,heading,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
-    for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
+    let lines;
+    function setNetwork(data) {
+        lines = makeLines(data);
+        for (const [name, point] of visibleStopEntries(data)) marker(stopButton(name, select), point, stops);
+    }
+    setNetwork(network);
     document.getElementById("pitch").title = "Tilt electric bus models";
     let directionalLayer=null,directionalKey=null;
     return {
+        setNetwork,
         marker: (el, p, v, angle) => marker(el, p, map, v, angle),
         streetZoom: 19.75,
         focus: (p, z) => {
