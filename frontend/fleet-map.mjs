@@ -12,7 +12,7 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=16";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=17";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -96,21 +96,26 @@ function settle(entry) {
 function styleVehicle(entry) {
     if (!entry.el) return;
     const status = visualState(entry);
-    entry.el.classList.toggle("has-direction",status==="Moving" && Number.isFinite(entry.direction));
+    const directional = status==="Moving" && Number.isFinite(entry.direction);
+    const selected = selection?.kind === "bus" && selection.id === entry.fix.id;
+    const key = [status,directional,selected,toggles.buses].join("/");
+    if (entry.styleKey === key) return;
+    entry.styleKey = key;
+    entry.el.classList.toggle("has-direction",directional);
     entry.el.classList.toggle("stationary", status === "Stationary");
     entry.el.classList.toggle("stale", status === "Last known");
-    entry.el.classList.toggle("selected", selection?.kind === "bus" && selection.id === entry.fix.id);
+    entry.el.classList.toggle("selected", selected);
     entry.el.setAttribute("aria-label", entry.fix.id + " · " + status);
     entry.el.title = entry.el.getAttribute("aria-label");
     entry.el.hidden = !toggles.buses;
+    entry.marker?.redraw();
 }
 function attach(entry) {
     if (!view || entry.marker) return;
     const el = node("button", "vehicle");
     el.type = "button";
-    const coach = document.createElementNS("http://www.w3.org/2000/svg","svg");
+    const coach = document.createElement("canvas");
     coach.classList.add("coach");
-    coach.setAttribute("viewBox","0 0 128 128");
     coach.setAttribute("aria-hidden","true");
     el.append(coach);
     el.addEventListener("click", (e) => {
@@ -118,16 +123,15 @@ function attach(entry) {
         select("bus", entry.fix.id);
     });
     entry.el = el;
-    entry.marker = view.marker(el, entry.point, true);
     styleVehicle(entry);
-    place(entry, entry.point, entry.angle);
+    entry.marker = view.marker(el, entry.point, true, entry.angle);
 }
 function animate(now) {
     frame = 0;
     let more = false;
     for (const entry of fleet.values()) {
         if (!entry.leg) continue;
-        const t = (now - entry.start) / entry.duration;
+        const t = Math.max(0, now - entry.start) / entry.duration;
         if (t >= 1 || reduced.matches || document.hidden || visualState(entry) === "Last known") {
             settle(entry);
             continue;
@@ -158,19 +162,16 @@ function accept(fix) {
     const duplicate = previous.time !== null && fix.time === previous.time;
     if (duplicate) {
         e.fix = { ...fix, point: previous.point, heading: fix.heading ?? previous.heading };
-        if (fix.heading != null && fix.heading !== e.direction) {
-            e.direction = fix.heading;
+        if ((fix.heading != null && fix.heading !== e.direction) || routeFor(previous) !== routeFor(e.fix)) {
+            e.direction = e.fix.heading ?? e.direction;
             e.road = roadPosition(e.fix, e.direction);
             if (!e.leg) settle(e);
         }
-        if (stateOf(e.fix) === "Last known" || fix.parked) settle(e);
+        if (e.leg && (stateOf(e.fix) === "Last known" || fix.parked)) settle(e);
         styleVehicle(e);
         return;
     }
     e.fix = fix;
-    if (previous.time != null && fix.time != null && fix.time > previous.time && visualState(e) !== "Last known" && e.el && !reduced.matches && !document.hidden) {
-        e.el.animate?.([{filter:"brightness(1)"},{filter:"brightness(1.5)"},{filter:"brightness(1)"}],{duration:450});
-    }
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
@@ -237,6 +238,7 @@ function empty(title, desc) {
     box.append(node("strong", "", title), node("p", "hint", desc));
     return box;
 }
+const busRows = new Map();
 function renderResults() {
     const results = $("results"),
         q = $("query").value.trim().toLowerCase();
@@ -262,15 +264,18 @@ function renderResults() {
         for (const e of buses) {
             const status = visualState(e),
                 route = routeFor(e.fix);
-            nodes.push(
-                row(
-                    "bus",
-                    e.fix.id,
-                    e.fix.id,
-                    [route, status, ageText(e.fix.time)].filter(Boolean).join(" · "),
-                    status,
-                ),
-            );
+            const id = e.fix.id;
+            const description = [route, status, ageText(e.fix.time)].filter(Boolean).join(" · ");
+            let button = busRows.get(id);
+            if (!button) {
+                button = row("bus",id,id,description,status);
+                busRows.set(id,button);
+            } else {
+                const sub = button.querySelector("small");
+                if (sub.textContent !== description) sub.textContent = description;
+                button.querySelector(".bus-badge").classList.toggle("old",status==="Last known");
+            }
+            nodes.push(button);
         }
         if (!q && !buses.length) {
             if (feedState === "offline")
@@ -312,7 +317,14 @@ function renderResults() {
     }
     if (q && !buses.length && !routes.length && !stops.length)
         nodes.splice(0, nodes.length, empty("No matches", "Try a bus number, route code or stop name."));
-    results.replaceChildren(...nodes);
+    // Preserve touch targets and scroll position while GPS ages update.
+    for (let i=0; i<nodes.length; i++) {
+        const current = results.children[i];
+        if (current === nodes[i]) continue;
+        if (current && !nodes[i].isConnected) current.replaceWith(nodes[i]);
+        else results.insertBefore(nodes[i],current || null);
+    }
+    while (results.children.length > nodes.length) results.lastElementChild.remove();
 }
 function selectedDirection() {
     if (!network || !selection) return null;
@@ -527,6 +539,7 @@ async function refresh(enrichmentOnly = false) {
             if (!seen.has(id)) {
                 e.marker?.remove();
                 fleet.delete(id);
+                busRows.delete(id);
             }
         // Regular synchronized cycles also fetch enrichment; avoid extra requests.
         fitOnFirstLoad();
@@ -550,8 +563,10 @@ async function refresh(enrichmentOnly = false) {
         $("refreshBtn").disabled = false;
         sourceStatus();
         layers();
-        if (selection) renderDetail();
-        else renderResults();
+        // Static stop/route panels have no GPS-dependent rows. Leave their
+        // focus and scroll position intact while a user reads the timetable.
+        if (selection?.kind === "bus") renderDetail();
+        else if (!selection && (tab === "Buses" || $("query").value.trim())) renderResults();
         scheduleFleetPoll();
     }
 }
@@ -613,6 +628,7 @@ function pruneExpiredFleet() {
         if (Date.now() >= (entry.fix.visibleUntil ?? Infinity)) {
             entry.marker?.remove();
             fleet.delete(id);
+            busRows.delete(id);
             changed = true;
         }
     }

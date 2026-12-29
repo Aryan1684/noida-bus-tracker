@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {airportNetwork,serviceRoutes,timetable} from "../frontend/airport-services.mjs";
+import {airportNetwork,serviceRoutes,timetable} from "../frontend/fleet-airport-services.mjs";
 import {mappedRoutes,visibleStopEntries} from "../frontend/fleet-catalogue.mjs";
 import {directionOption} from "../frontend/fleet-direction.mjs";
 

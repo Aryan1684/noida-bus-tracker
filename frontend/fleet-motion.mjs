@@ -1,5 +1,5 @@
 // Positions use [longitude, latitude] throughout. Distances are local metres.
-import { airportNetwork } from "./airport-services.mjs";
+import { airportNetwork } from "./fleet-airport-services.mjs";
 let networkPromise;
 export function loadNetwork() {
     if (!networkPromise) {

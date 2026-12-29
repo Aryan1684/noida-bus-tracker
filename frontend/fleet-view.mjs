@@ -1,4 +1,4 @@
-import { drawCoach } from "./coach-model.mjs";
+import { drawCoach } from "./coach-model.mjs?v=2";
 import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "";
@@ -21,29 +21,57 @@ export function streetScale(zoom, tilePixels, latitude) {
 function updateStreetScale(map, tilePixels, zoom = map.getZoom()) {
     const scale = streetScale(zoom, tilePixels, map.getCenter().lat);
     const style = map.getContainer().style;
-    style.setProperty("--coach-scale", scale);
+    style.setProperty("--coach-scale", scale.toFixed(3));
     const level = zoom + Math.log2(tilePixels / 256);
-    const tilt = 26 + Math.min(22, Math.max(0, level - 13) * 3.5);
-    style.setProperty("--zoom-tilt", tilt + "deg");
     map.getContainer().classList.toggle("city-scale", level < 13.5);
 }
 
-function vehicleMarker(el, map, gl, move, remove) {
-    const coach = el.querySelector(".coach");
-    let heading = -55;
-    const events = gl ? ["rotate","pitch","zoom"] : ["zoomend","coachpitch"];
-    function redraw() {
-        const z = map.getZoom() + (gl ? 1 : 0);
-        const tilt = 45 + Math.min(18,Math.max(0,z-13)*3);
-        const camera = gl ? map.getPitch() : map.getContainer().classList.contains("model-view") ? 70 : 0;
-        const relative = heading - (gl ? map.getBearing() : 0);
-        drawCoach(coach,relative,Math.max(camera,tilt));
+// One camera subscription per map. Zoom, pitch and bearing can all change
+// during one gesture. Sample them once instead of repainting on every event.
+function vehicleLayer(map, gl) {
+    const vehicles = new Set();
+    let pending = 0;
+    function camera() {
+        const zoom = map.getZoom() + (gl ? 1 : 0);
+        const tilt = 45 + Math.min(18, Math.max(0,zoom-13)*3);
+        const pitch = gl ? map.getPitch() : map.getContainer().classList.contains("model-view") ? 70 : 0;
+        const bounds = zoom >= 16 ? map.getBounds() : null;
+        return {zoom, bounds, tilt:Math.max(pitch,tilt), bearing:gl ? map.getBearing() : 0};
     }
-    events.forEach(event => map.on(event,redraw));
-    redraw();
-    return {
-        move(point,angle) { heading=angle; move(point); redraw(); },
-        remove() { events.forEach(event => map.off(event,redraw)); remove(); }
+    function schedule() {
+        if (pending) return;
+        pending = requestAnimationFrame(()=>{
+            pending = 0;
+            const state = camera();
+            for (const vehicle of vehicles) vehicle.redraw(state);
+        });
+    }
+    // Keep distant buses at city resolution, even during street-level follow.
+    map.on("move",()=>{ if (map.getZoom() >= 15) schedule(); });
+    for (const event of gl ? ["rotate","pitch","zoom"] : ["zoomend","coachpitch"]) map.on(event,schedule);
+    map.on(gl ? "remove" : "unload",()=>{ cancelAnimationFrame(pending); vehicles.clear(); });
+    return (el, point, heading, move, remove) => {
+        const coach = el.querySelector(".coach");
+        const vehicle = {
+            redraw(state = camera()) {
+                if (el.hidden) return;
+                const distant = state.bounds && !state.bounds.contains(gl ? point : toLatLng(point));
+                if (distant && coach.width === 96 && coach.dataset.frame) return;
+                drawCoach(coach,heading-state.bearing,state.tilt,distant ? 15 : state.zoom);
+            },
+            move(next,angle) {
+                point = next;
+                move(point);
+                if (heading !== angle) {
+                    heading = angle;
+                    vehicle.redraw();
+                }
+            },
+            remove() { vehicles.delete(vehicle); remove(); }
+        };
+        vehicles.add(vehicle);
+        vehicle.redraw();
+        return vehicle;
     };
 }
 
@@ -74,13 +102,9 @@ function stopButton(name, select) {
 }
 function glView(map, network, select, onDrag) {
     const markers = [];
-    const container = map.getContainer();
-    const syncCamera = () => {
-        updateStreetScale(map, 512);
-        container.style.setProperty("--camera-bearing", map.getBearing() + "deg");
-        container.style.setProperty("--camera-tilt", map.getPitch() + "deg");
-    };
-    for (const event of ["zoom","rotate","pitch"]) map.on(event,syncCamera);
+    const vehicleMarker = vehicleLayer(map,true);
+    const syncCamera = () => updateStreetScale(map, 512);
+    map.on("zoom",syncCamera);
     syncCamera();
     const roads = roadFeatures(network);
     const visible = { routes: true, stops: true };
@@ -112,7 +136,9 @@ function glView(map, network, select, onDrag) {
             map.setLayoutProperty(layer, "visibility", visible.routes ? "visible" : "none");
         }
     }
+    let streetLayers = [];
     function addRoads() {
+        streetLayers = map.getStyle().layers.filter(l=>l.type==="line" && l["source-layer"]==="transportation").map(l=>l.id);
         if (map.getSource("fleet-roads")) return;
         map.addSource("fleet-roads", {
             type: "geojson",
@@ -156,7 +182,7 @@ function glView(map, network, select, onDrag) {
     map.fitBounds(region, { padding: 36, duration: 0 });
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
     return {
-        marker(el, point, vehicle = false) {
+        marker(el, point, vehicle = false, heading = -55) {
             const marker = new maplibregl.Marker({
                 element: el,
                 rotationAlignment: "viewport",
@@ -164,14 +190,14 @@ function glView(map, network, select, onDrag) {
             })
                 .setLngLat(point)
                 .addTo(map);
-            if (vehicle) return vehicleMarker(el,map,true,p=>marker.setLngLat(p),()=>marker.remove());
+            if (vehicle) return vehicleMarker(el,point,heading,p=>marker.setLngLat(p),()=>marker.remove());
             return { move: (p) => marker.setLngLat(p), remove: () => marker.remove() };
         },
         onStreetViewChange(refresh) {
             let changed = true;
             map.on("moveend", () => { changed = true; });
             map.on("idle", () => {
-                if (changed) {
+                if (changed && streetLayers.length) {
                     changed = false;
                     refresh();
                 }
@@ -179,7 +205,7 @@ function glView(map, network, select, onDrag) {
         },
         nearbyRoads(point) {
             if (map.getZoom()<14 || !map.isStyleLoaded() || !map.getBounds().contains(point)) return [];
-            const layers = map.getStyle().layers.filter(l=>l.type==="line" && l["source-layer"]==="transportation").map(l=>l.id);
+            const layers = streetLayers;
             if (!layers.length) return [];
             const center=map.project(point);
             const radius=24*512*2**map.getZoom()/(40075017*Math.cos(point[1]*Math.PI/180));
@@ -215,12 +241,14 @@ function glView(map, network, select, onDrag) {
             });
         },
         layers(toggles, route, direction=null) {
+            const roadsChanged = visible.routes !== toggles.routes || route !== selectedRoute
+                || direction?.key !== selectedDirection?.key;
+            const stopsChanged = visible.stops !== toggles.stops;
             Object.assign(visible, toggles);
             selectedRoute = route;
             selectedDirection=direction;
-            styleRoads();
-            syncDirection();
-            markers.forEach((el) => {
+            if (roadsChanged) { styleRoads(); syncDirection(); }
+            if (stopsChanged) markers.forEach((el) => {
                 el.hidden = !visible.stops;
             });
         },
@@ -259,6 +287,11 @@ async function flatView(network, select, onDrag) {
     map.on("zoomanim", event => updateStreetScale(map, 256, event.zoom));
     updateStreetScale(map, 256);
     map.on("dragstart", onDrag);
+    if (globalThis.ResizeObserver) {
+        const resize = new ResizeObserver(()=>map.invalidateSize({pan:false}));
+        resize.observe(map.getContainer());
+        map.on("unload",()=>resize.disconnect());
+    }
     const stops = L.layerGroup().addTo(map),
         roads = L.layerGroup().addTo(map);
     const lines = roadFeatures(network).map((f) => {
@@ -270,20 +303,21 @@ async function flatView(network, select, onDrag) {
         line.on("click", () => select("route", f.properties.id)).addTo(roads);
         return [f.properties.id, line];
     });
-    function marker(el, point, group = map, vehicle = false) {
+    const vehicleMarker = vehicleLayer(map,false);
+    function marker(el, point, group = map, vehicle = false, heading = -55) {
         const size = vehicle ? [32, 38] : [14, 14];
         const pin = L.marker(toLatLng(point), {
             icon: L.divIcon({ html: el, className: "", iconSize: size }),
             keyboard: false,
         }).addTo(group);
-        if (vehicle) return vehicleMarker(el,map,false,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
+        if (vehicle) return vehicleMarker(el,point,heading,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
     for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
     document.getElementById("pitch").title = "Tilt electric bus models";
     let directionalLayer=null,directionalKey=null;
     return {
-        marker: (el, p, v) => marker(el, p, map, v),
+        marker: (el, p, v, angle) => marker(el, p, map, v, angle),
         streetZoom: 19.75,
         focus: (p, z) => {
             if (matchMedia("(prefers-reduced-motion: reduce)").matches) map.setView(toLatLng(p), z ?? map.getZoom(), {animate:false});
@@ -325,6 +359,7 @@ export async function createView(network, select, onDrag) {
                 zoom: 11,
                 minZoom: 2,
                 maxZoom: 21,
+                pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
                 attributionControl: { compact: Boolean(chosen) },
             });
             if (chosen?.key) provider.vector(map, styleUrl, chosen);
