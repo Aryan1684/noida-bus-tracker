@@ -2,12 +2,7 @@
 <html lang="en" data-analytics-path="/nearby.html">
 <head>
     <meta charset="UTF-8">
-    <script>
-        // Partners can embed the public homepage even with no referrer.
-        if (window.self !== window.top && ["/", "/index.html", "/index"].includes(location.pathname)) {
-            location.replace("/simple.html#trip");
-        }
-    </script>
+    <script src="/embed.js?v=1"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#f5f6f8">
     <meta name="description" content="Track Noida electric buses with live GPS locations, nearby bus discovery, route context and movement information.">
