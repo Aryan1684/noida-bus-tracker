@@ -2,11 +2,7 @@
 <html lang="en" data-analytics-path="/simple.html">
 <head>
 <meta charset="utf-8">
-<script>
-if (window.self !== window.top) {
-    document.documentElement.dataset.analyticsPath = "/embedded.html";
-}
-</script>
+<script src="/embed.js?v=1"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f5f7f4">
 <link rel="icon" href="assets/noida-bus-tracker-mark.svg" type="image/svg+xml">
@@ -64,20 +60,6 @@ if (window.self !== window.top) {
 <button type="button" id="previewSearch" hidden>Find buses between these stops →</button>
 </aside>
 <nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
-<script>
-if (window.self !== window.top) {
-    const full = document.querySelector("header a");
-    full.textContent = "Full tracker ↗";
-    full.target = "_blank";
-    full.rel = "noopener noreferrer";
-    // Cross-origin frames may lack geolocation permission.
-    const nearby = document.querySelector("nav a");
-    nearby.href = "./";
-    nearby.target = "_blank";
-    nearby.rel = "noopener noreferrer";
-    nearby.textContent = "Nearby ↗";
-}
-</script>
 <button id="locate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>Use current location</button>
 <form hidden>
 <label>A · From<select id="from" required></select></label>
