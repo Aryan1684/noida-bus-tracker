@@ -9,15 +9,17 @@
   <link rel="canonical" href="https://noidabus.netlify.app/fleet.html">
   <link rel="icon" href="assets/noida-bus-tracker-mark.svg">
   <link rel="manifest" href="manifest.json">
-  <script src="api-config.js?v=2"></script>
+  <link rel="modulepreload" href="fleet-motion.mjs">
+  <script src="api-config.js?v=3"></script>
   <script src="map-provider.js?v=5"></script>
     <script src="site-status.js?v=4"></script>
+  <script type="module" async src="fleet-start.mjs"></script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" integrity="sha384-MinO0mNliZ3vwppuPOUnGa+iq619pfMhLVUXfC4LHwSCvF9H+6P/KO4Q7qBOYV5V" crossorigin="anonymous">
   <link rel="stylesheet" href="fleet-map.css?v=7">
   <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" integrity="sha384-SYKAG6cglRMN0RVvhNeBY0r3FYKNOJtznwA0v7B5Vp9tr31xAHsZC0DqkQ/pZDmj" crossorigin="anonymous"></script>
   <script defer src="fleet-routes.js?v=2"></script>
   <script defer src="analytics.js?v=12"></script>
-  <script type="module" src="fleet-map.mjs?v=37"></script>
+  <script type="module" src="fleet-map.mjs?v=38"></script>
 <link rel="stylesheet" href="departure.css?v=2">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=10" defer></script>
 <link rel="stylesheet" href="support-prompt.css?v=4">
@@ -44,7 +46,7 @@
   </header>
   <dialog id="routeWarning" aria-labelledby="routeWarningTitle" aria-describedby="routeWarningText">
     <h2 id="routeWarningTitle">About the fleet map</h2>
-    <p id="routeWarningText">Routes and stop locations are approximate and may differ from the service in operation. Bus positions reflect the latest available GPS update. Please confirm your route and boarding point before travelling.</p>
+    <p id="routeWarningText">Routes and stop locations are approximate and may differ from the service in operation. Moving markers show travel between received GPS positions. Last known positions may be out of date. Please confirm your route and boarding point before travelling.</p>
     <label class="route-warning-pref" style="display:flex;align-items:center;gap:8px;margin:10px 0 14px;font-size:13px"><input id="fleetWarningDontShow" type="checkbox"><span>Don’t show this notice again</span></label><form method="dialog"><button id="fleetWarningAccept" class="follow" autofocus>Continue to fleet map</button></form>
   </dialog>
   <main class="workspace">

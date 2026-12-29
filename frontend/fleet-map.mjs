@@ -4,14 +4,18 @@ import {
     validPosition,
     observation,
     stateOf,
-    movementPath,
+    nearbyPaths,
+    transitionLeg,
+    continueLeg,
+    travelProgress,
+    distance,
     matchRoad,
     bearing,
-    makeLeg,
     poseAt,
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
+import { fleetResponse } from "./fleet-start.mjs";
 import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=17";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
@@ -75,7 +79,7 @@ function routeFor(fix) {
     return reportedRoute({ bus_id: fix.id, route_id: fix.route, route_path_id: fix.routePath });
 }
 function visualState(entry) {
-    return feedState === "offline" ? "Last known" : stateOf(entry.fix);
+    return feedState !== "online" || entry.cached ? "Last known" : stateOf(entry.fix);
 }
 function place(entry, point, heading) {
     entry.point = point;
@@ -136,8 +140,8 @@ function animate(now) {
             settle(entry);
             continue;
         }
-        // Ease into and out of each observed leg without overshooting its last GPS fix.
-        const eased = t * t * (3 - 2 * t);
+        const eased = travelProgress(t,entry.continuing);
+        entry.progress = eased;
         const pose = poseAt(entry.leg, eased);
         // Give the coach a short steering transition around bends and across north.
         const turn = shortestTurn(entry.angle, pose.heading);
@@ -148,7 +152,7 @@ function animate(now) {
     }
     if (more) frame = requestAnimationFrame(animate);
 }
-function accept(fix) {
+function accept(fix,history) {
     let e = fleet.get(fix.id);
     if (!e) {
         const road=roadPosition(fix,fix.heading);
@@ -159,29 +163,49 @@ function accept(fix) {
     }
     const previous = e.fix;
     if (previous.time && (!fix.time || fix.time < previous.time)) return;
+    e.cached = false;
     const duplicate = previous.time !== null && fix.time === previous.time;
     if (duplicate) {
         e.fix = { ...fix, point: previous.point, heading: fix.heading ?? previous.heading };
         if ((fix.heading != null && fix.heading !== e.direction) || routeFor(previous) !== routeFor(e.fix)) {
             e.direction = e.fix.heading ?? e.direction;
-            e.road = roadPosition(e.fix, e.direction);
-            if (!e.leg) settle(e);
+            // A route label arriving for the same GPS packet must not move
+            // the marker a second time. Use the new route on the next fix.
+            if (!e.leg && !e.road && Number.isFinite(e.direction)) place(e,e.point,e.direction);
         }
         if (e.leg && (stateOf(e.fix) === "Last known" || fix.parked)) settle(e);
         styleVehicle(e);
         return;
     }
+    const previousRoad = e.road;
     e.fix = fix;
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
-    const path = view && !reduced.matches && !document.hidden && movingFixes && e.road
-        ? movementPath(e.point,e.road.point,{paths:[e.road.path]}) : null;
-    if (path) {
-        e.leg = makeLeg(path);
+    const end = e.road?.point ?? fix.point;
+    const continuing = !!e.leg;
+    let leg = null;
+    if (view && !reduced.matches && !document.hidden && movingFixes) {
+        const paths = new Set([e.road?.path, previousRoad?.path].filter(Boolean));
+        for (const path of nearbyPaths(network,end)) paths.add(path);
+        const start = e.leg?.points.at(-1) ?? e.point;
+        const next = transitionLeg(previous,fix,start,end,[...paths],history);
+        leg = continueLeg(e.leg,e.progress,e.point,next);
+    }
+    if (leg) {
+        e.progress = 0;
+        e.leg = leg;
+        e.continuing = continuing;
         e.start = e.lastFrame = performance.now();
-        e.duration = Math.min(30000, Math.max(1200, fix.time - previous.time));
-    } else settle(e);
+        e.duration = leg.duration;
+    } else {
+        // A discontinuity is a position correction. Do not invent a road or
+        // drive across buildings to fill an implausible GPS gap.
+        if (e.el && !reduced.matches && !document.hidden && distance(e.point,end)>5) {
+            e.el.animate?.([{opacity:0},{opacity:1}],{duration:320});
+        }
+        settle(e);
+    }
     styleVehicle(e);
 }
 function ageText(time) {
@@ -487,22 +511,52 @@ function select(kind, id) {
     } else view?.focus(network.stops[id], 16);
     $("detail").querySelector(".back")?.focus({ preventScroll: true });
 }
-async function readFleet(path) {
-    const response = await (window.NoidaApiConfig?.fetchFleet || fetch)(TRACKER_API + path, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(19000),
-    });
+async function readFleet() {
+    const response = await fleetResponse();
     if (!response.ok) {
         const body = await response.json().catch(() => null);
         if (body?.maintenance === true) return body;
         fleetPolling.observe(response);
         throw NoidaTrafficPolling.responseError(response.status, body);
     }
-    const body = await response.json();
+    const body = await (window.NoidaApiConfig?.fleetBody?.(response) ?? response.json());
     if (body?.maintenance === true) return body;
     if (!Array.isArray(body?.buses)) throw NoidaTrafficPolling.trackerError("invalid_response");
     fleetPolling.observe(response);
     return body;
+}
+
+// Short-lived tab cache, limited to public observations. Never cache a user's
+// location, ETA, model output or the 45-minute speed history.
+const snapshotKey = "fleet:last-fixes:v1";
+function rememberFleet() {
+    try {
+        const now = Date.now();
+        const rows = [];
+        for (const {fix,cached} of fleet.values()) {
+            if (cached || !fix.time || fix.time>now || stateOf(fix,now)==="Last known") continue;
+            rows.push({bus_id:fix.id,depot_name:fix.depot,longitude:fix.point[0],latitude:fix.point[1],
+                gps_fix_time:fix.time,heading:fix.heading,speed:fix.speed,route_id:fix.route,
+                vehicle_status:fix.parked?"stationary":"live",expires:fix.freshUntil});
+        }
+        sessionStorage.setItem(snapshotKey,JSON.stringify(rows));
+    } catch { /* Private browsing may disable storage. */ }
+}
+function restoreFleet() {
+    try {
+        const now=Date.now();
+        const rows=JSON.parse(sessionStorage.getItem(snapshotKey)||"[]");
+        if (!Array.isArray(rows)) return;
+        for (const row of rows) {
+            if (!eligibleBus(row) || !Number.isFinite(row.expires) || row.expires<=now) continue;
+            const fix=observation(row,now);
+            if (!fix.time || fix.time>now || now-fix.time>=120000) continue;
+            fix.visibleUntil=Math.min(row.expires,fix.time+120000);
+            accept(fix);
+            fleet.get(fix.id).cached=true;
+        }
+        if (fleet.size) $("feed").textContent="Last known positions · checking live GPS…";
+    } catch { /* Live fetch remains authoritative. */ }
 }
 
 let enrichmentTimer = null;
@@ -519,7 +573,7 @@ async function refresh(enrichmentOnly = false) {
     try {
         try { network = await loadNetwork(); }
         catch (_) { throw NoidaTrafficPolling.trackerError("network_map"); }
-        const body = await readFleet("/api/buses");
+        const body = await readFleet();
         if (body?.maintenance === true) {
             location.replace("./maintenance.html");
             return;
@@ -533,7 +587,7 @@ async function refresh(enrichmentOnly = false) {
             const fix = observation(raw);
             fix.visibleUntil = NoidaTrafficPolling.busVisibilityDeadline(raw);
             seen.add(fix.id);
-            accept(fix);
+            accept(fix,raw.speed_history);
         }
         for (const [id, e] of fleet)
             if (!seen.has(id)) {
@@ -541,6 +595,7 @@ async function refresh(enrichmentOnly = false) {
                 fleet.delete(id);
                 busRows.delete(id);
             }
+        rememberFleet();
         // Regular synchronized cycles also fetch enrichment; avoid extra requests.
         fitOnFirstLoad();
         if (!frame) frame = requestAnimationFrame(animate);
@@ -712,8 +767,10 @@ async function init() {
     document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tab===tab)));
     if(tab==="Routes") expand(true);
     renderResults();
+    refresh();
     try {
         network = await loadNetwork();
+        if (!lastRead && !fleet.size) restoreFleet();
         renderResults();
         createView(network, select, () => {
             if (following) {
@@ -749,7 +806,6 @@ async function init() {
     } catch (_) {
         notice("Service area could not load. Reload to restore the map.");
     }
-    refresh();
     let lastDirectionKey=null;
     setInterval(() => { if (!document.hidden) {pruneExpiredFleet();if(selection?.kind==="bus"){const key=selectedDirection()?.key||null;if(key!==lastDirectionKey){lastDirectionKey=key;layers();renderDetail();}}} }, 1000);
     document.addEventListener("visibilitychange", () => {
