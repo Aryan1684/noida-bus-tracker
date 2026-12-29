@@ -18,9 +18,12 @@ const pairs = {
     "Y-R26-OUT":["N-R8",0], "Y-R26-RETURN":["N-R8",1],
 };
 export function directionOption(network, routeId, index) {
-    const route = mappedRoute(network,routeId);
+    const service = network?.routes?.find(r=>r.id===routeId);
+    const variant = service?.directions?.[index];
+    const route = mappedRoute(network,variant?.viaRoute || routeId);
+    if (variant?.viaRoute) index = variant.viaIndex;
     if (!route || !Number.isInteger(index) || index<0 || route.paths.length!==route.directions?.length || !route.directions[index] || route.paths[index]?.length<2) return null;
-    return {routeId:route.id,index,path:route.paths[index],label:route.directions[index].label,status:route.directions[index].status || "",color:route.color || "#087c79",key:route.id+":"+index};
+    return {routeId:route.id,index,path:route.paths[index],label:variant?.label || route.directions[index].label,status:variant?.status || route.directions[index].status || "",color:route.color || "#087c79",key:route.id+":"+index};
 }
 // The visibility deadline is one hour after the fix; direction evidence expires
 // after two minutes. This remains stable across UI re-renders and API backoff.

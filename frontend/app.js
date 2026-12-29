@@ -1056,7 +1056,8 @@ function createBusMarker(bus) {
     const icon = L.divIcon({
         className: "",
         html: `
-            <div class="bus-marker confidence-${escapeHtml(confidenceClass)}" id="marker-${bus.bus_id}" aria-label="Bus ${bus.bus_id}">
+            <div class="bus-marker confidence-${escapeHtml(confidenceClass)}" id="marker-${bus.bus_id}" aria-label="Bus ${escapeHtml(bus.bus_id)} · ${busType(bus.bus_id)}">
+                ${busType(bus.bus_id) === "Double-decker" ? '<span class="deck-pin" aria-hidden="true">DD</span>' : ""}
                 <span class="bus-body">
                     <i class="bus-window"></i>
                     <b class="bus-wheel wheel-left"></b>
@@ -1160,12 +1161,12 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     const showEta = !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
     card.innerHTML = `
         <div class="ride-head">
-            <button type="button" class="bus-select-title" aria-label="Select bus ${id}">
+            <button type="button" class="bus-select-title" aria-label="Select bus ${id} · ${busType(bus.bus_id)}">
                 <svg class="ride-icon" viewBox="0 0 24 24" aria-hidden="true">
                     <rect x="5" y="3" width="14" height="16" rx="3"/>
                     <path d="M5 7h14M5 13h14M8 19v2m8-2v2M9 16h.5m5 0h.5"/>
                 </svg>
-                <span>${id}</span>
+                <span>${id}${busTypeBadge(bus.bus_id).outerHTML}</span>
             </button>
             <span class="ride-state">${status}</span>
             <button type="button" class="favorite-button${saved ? " is-favorite" : ""}" aria-pressed="${saved}"
@@ -1398,7 +1399,7 @@ function createPopupContent(bus) {
         : "Movement status unavailable";
 
     return `
-        <strong>${escapeHtml(bus.bus_id || "Unknown Bus")}</strong>
+        <strong>${escapeHtml(bus.bus_id || "Unknown Bus")}</strong> · ${busType(bus.bus_id)}
         <br><br>
         <span class="bus-inline-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 5.5h14a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2h-1v1.5a1.5 1.5 0 0 1-3 0V18H9v1.5a1.5 1.5 0 0 1-3 0V18H5a2 2 0 0 1-2-2V7.5a2 2 0 0 1 2-2Z"></path><path d="M6 8h12v4H6z"></path><circle cx="7" cy="15.5" r="1.2"></circle><circle cx="17" cy="15.5" r="1.2"></circle></svg></span> ${movementText}
         <br>
@@ -1436,7 +1437,7 @@ function initializeRouteCatalog() {
             selectedRouteColor = palette.selectedRouteColor;
             const select = document.getElementById("nearbyRouteSelect");
             if (select) {
-                const options = [["auto","Selected bus (automatic)"],["all","All mapped routes"],["none","Hide route lines"],...helpers.mappedRoutes(routeNetwork).map(r=>[r.id,r.name])];
+                const options = [["auto","Selected bus (automatic)"],["all","All mapped routes"],["none","Hide route lines"],...helpers.serviceRoutes(routeNetwork).map(r=>[r.id,r.id+" · "+r.name])];
                 select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
                 select.value = routeMode;
                 select.disabled = false;
@@ -1532,13 +1533,13 @@ function highlightSelectedRoute(bus) {
     const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
     const select=document.getElementById("nearbyRouteDirection"),status=document.getElementById("nearbyRoutesStatus");
     const manual=routeMode!=="auto" && routes.length===1 && routeMode!=="all";
-    const route=routes[0];
+    const route=manual ? routeNetwork.routes.find(r=>r.id===id) : routes[0];
     let direction=null;
     if(select){
         const choiceKey=manual?route.id:"none";
         if(select.dataset.route!==choiceKey){
             select.dataset.route=choiceKey;
-            select.replaceChildren(new Option("Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
+            select.replaceChildren(new Option(route?.id==="N-R9"?"Main corridor":"Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
         }
         select.disabled=!manual;
         if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));
@@ -1547,7 +1548,7 @@ function highlightSelectedRoute(bus) {
         const fresh=getBusFreshness(bus);
         direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
     }
-    const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
+    const message=manual && !direction && route?.trips ? route.note : direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
     if(status&&status.textContent!==message)status.textContent=message;
     const key=routes.map(r=>r.id).join("|")+"/"+(direction?.key||"both");
     if(key===routeLayerKey)return;
@@ -2148,7 +2149,7 @@ function updateSelectedBusPanel(bus) {
         ? ""
         : cardinalDirection;
 
-    if (idNode) idNode.textContent = bus.bus_id || "Unknown Bus";
+    if (idNode) idNode.textContent = (bus.bus_id || "Unknown Bus") + " · " + busType(bus.bus_id);
 
     if (routeNode) {
         const route = reportedRoute(bus) || "";

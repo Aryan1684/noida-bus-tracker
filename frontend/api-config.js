@@ -90,6 +90,14 @@
         }
     }
 
+    // The main feed has already been parsed to validate the primary response.
+    // Let the fleet map consume that result once without parsing GPS history twice.
+    const checkedBodies = new WeakMap();
+    function fleetBody(response) {
+        const body = checkedBodies.get(response);
+        checkedBodies.delete(response);
+        return body || response.json();
+    }
     async function fetchFleet(resource, options = {}) {
         const path = resource.startsWith(baseUrl + "/") ? resource.slice(baseUrl.length) : "";
         if (!/^\/api\/buses(?:\/nearby)?(?:\?|$)/.test(path) ||
@@ -105,6 +113,7 @@
                 if (!res.ok || !Array.isArray(body?.buses) ||
                     (body.feed_state && !["available","empty"].includes(body.feed_state)) ||
                     (body.buses.length && body.buses.every(bus=>bus?.snapshot_stale))) return null;
+                if (path === "/api/buses") checkedBodies.set(res,body);
                 return res;
             });
             if (primary) { showBackup(false); return primary; }
@@ -115,5 +124,5 @@
         try { return await timed(11000, options.signal, signal=>backup(path,signal)); }
         catch (error) { showBackup(false); throw error; }
     }
-    window.NoidaApiConfig = Object.freeze({baseUrl, fetchFleet});
+    window.NoidaApiConfig = Object.freeze({baseUrl, fetchFleet, fleetBody});
 })();

@@ -93,3 +93,13 @@ button:active { filter:brightness(.94) }
   #swap { min-height:44px }
 }
 #summary { color:#095847; font-size:14px; overflow-wrap:anywhere }
+
+.card .deck-label {
+    display:block; width:fit-content; margin-top:3px; padding:2px 6px;
+    font:650 11px/1.25 system-ui; letter-spacing:0; white-space:nowrap;
+    border-radius:6px; background:#e5edf2; color:#344b59;
+}
+.card .deck-label.double {background:#e9e2ff;color:#4c2596}
+
+.leaflet-marker-icon.bus-pin.double-pin {display:grid;place-items:center;background:#5731ab;color:white;font:800 10px/1 system-ui}
+.leaflet-marker-icon.bus-pin.double-pin.passed, .leaflet-marker-icon.bus-pin.double-pin.delayed {background:#67717c}
