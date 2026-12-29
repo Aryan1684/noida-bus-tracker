@@ -1,12 +1,16 @@
 """Expose completed stop estimates to existing website and Android clients."""
 import json
 
+from services.early_routes import with_early_route
 from services.gps_timestamp import parse_gps_timestamp
 
 
 def public_stop(bus, now):
     # The cached collector row is shared with other requests and ML consumers.
     # Only the response may expose an older label alongside the current GPS fix.
+    hinted = with_early_route(bus, now)
+    if hinted is not bus:
+        return hinted
     prior = bus.get("previous_route_estimate")
     if not isinstance(prior, dict):
         return bus
@@ -29,8 +33,6 @@ def public_stop(bus, now):
 
 def upgrade_worker_payload(body, now):
     """Support staggered deploys where an API receives the old collector format."""
-    if b'"previous_route_estimate"' not in body:
-        return body
     try:
         data = json.loads(body)
         if not isinstance(data, dict) or not isinstance(data.get("buses"), list):

@@ -86,8 +86,10 @@ class RoleTests(unittest.TestCase):
             self.assertFalse(request.call_args.kwargs["allow_redirects"])
             self.assertNotIn("cookie", request.call_args.kwargs["headers"])
             self.assertEqual(request.call_args.kwargs["headers"]["x-admin-token"], "admin")
-            upstream.status_code = 302
+        with patch("services.backend_role.requests.Session.request") as fleet_request:
+            fleet_request.return_value.__enter__.return_value.status_code = 302
             self.assertEqual(_forward("GET", "/api/buses", [], {}, ORIGIN, TOKEN).status_code, 503)
+            self.assertFalse(fleet_request.call_args.kwargs["allow_redirects"])
 
     def test_admin_report_offload_is_opt_in_and_authenticated(self):
         with patch.dict("os.environ", {"OFFLOAD_ADMIN_REPORTS": "0", "ADMIN_TOKEN": "admin"}):
