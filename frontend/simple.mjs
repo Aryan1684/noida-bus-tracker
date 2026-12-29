@@ -354,6 +354,7 @@ form.onsubmit = event => {
     if (from.value===to.value) return;
     routes = direct(catalogue,from.value,to.value);
     if (!routes.length) return message("No direct route mapped","Try another start or destination.");
+    if (embedded) $("#routePreview").hidden = true;
     if (embedded && !map) {
         $("#map").hidden = false;
         initMap();
@@ -393,6 +394,16 @@ async function mode() {
         const names = [...new Set(catalogue.flatMap(line=>line.stops.map(s=>s.name)))].sort();
         for (const select of [from,to]) {
             select.replaceChildren(new Option("Choose stop",""),...names.map(name=>new Option(name,name)));
+        }
+        if (embedded) {
+            const start = "Botanical Garden", end = "Pari Chowk Gol Chakkar";
+            const quick = $("#previewSearch");
+            quick.hidden = !names.includes(start) || !names.includes(end);
+            quick.onclick = () => {
+                from.value = start;
+                to.value = end;
+                form.requestSubmit();
+            };
         }
         form.hidden = false;
         edit();

@@ -18,7 +18,7 @@ if (window.self !== window.top) {
 <script defer src="site-status.js?v=5"></script>
 <script defer src="traffic-polling.js?v=7"></script>
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
-<script type="module" src="simple.mjs?v=3"></script>
+<script type="module" src="simple.mjs?v=4"></script>
 <script defer src="analytics.js?v=12"></script>
 <link rel="stylesheet" href="mode-switch.css?v=8">
 <script src="mode-switch.js?v=9"></script>
@@ -31,11 +31,38 @@ if (window.self !== window.top) {
     gap: 8px;
     flex-wrap: wrap;
 }
+#routePreview { display:none }
+[data-analytics-path="/embedded.html"] #routePreview {
+    display:block; margin:0 0 10px; padding:12px;
+    border-radius:18px; background:#103e3d; color:#fff;
+}
+#routePreview small { color:#c6f3dd; font-weight:600 }
+#routePreview svg { display:block; width:100%; max-height:136px }
+#routePreview button { color:#103e3d; background:#bcf59e; min-height:44px }
 </style>
 </head>
 <body>
 <header><strong><img class="brand" src="assets/noida-bus-tracker-mark.svg" width="32" height="32" alt="">Noida Bus Tracker</strong><a href="./" class="normal-link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>Normal tracker</a></header>
 <main>
+<aside id="routePreview" aria-label="Electric bus route preview">
+<small>Route preview · Noida–Greater Noida</small>
+<svg viewBox="0 0 300 116" role="img" aria-label="Botanical Garden to Pari Chowk via the Expressway and Advant Sector 142. Schematic route.">
+  <g fill="none" stroke="#32605b" stroke-width="2">
+    <path d="M0 61H87L130 104H300M72 0L144 72H300M15 110L120 5M174 115L284 5M236 115L300 51"/>
+  </g>
+  <path d="M14 40H94Q104 40 111 47L139 75Q146 82 156 82H286" fill="none" stroke="#bcf59e" stroke-width="6" stroke-linecap="round"/>
+  <g fill="white" stroke="#167766" stroke-width="3">
+    <circle cx="14" cy="40" r="8"/><circle cx="165" cy="82" r="6"/><circle cx="286" cy="82" r="8"/>
+  </g>
+  <g fill="white" font-family="system-ui,sans-serif" font-weight="650" font-size="15">
+    <text x="4" y="23">Botanical Garden</text>
+    <text x="296" y="65" text-anchor="end">Pari Chowk</text>
+    <text x="165" y="106" text-anchor="middle" font-size="13">Advant Sector 142</text>
+    <text x="4" y="82" fill="#bcf59e" font-size="13">Expressway</text>
+  </g>
+</svg>
+<button type="button" id="previewSearch" hidden>Find buses between these stops →</button>
+</aside>
 <nav aria-label="Simple mode"><a href="#nearby">Nearby</a><a href="#trip">Plan trip</a></nav>
 <script>
 if (window.self !== window.top) {
