@@ -2,6 +2,7 @@
 // Small markers share a bounded raster cache. Street-level buses keep the full
 // projection and wheel detail without adding hundreds of SVG nodes per frame.
 const cache = new Map();
+let cachedPixels = 0;
 const palettes = {
     moving: ["#059b78","#006856","#c6ff79"],
     stationary: ["#d89827","#916216","#fff2ac"],
@@ -95,32 +96,27 @@ function paint(ctx,heading,tilt,size,state,arrow,double) {
     for(const axle of [-3.65,3.55])wheel(x,axle);
 }
 
-export function drawCoach(el, heading, tilt, zoom) {
+export function coachSprite(classes, heading, tilt, zoom) {
     const angle = ((Math.round(heading/5)*5)%360+360)%360;
     const pitch = Math.round(Math.min(75,Math.max(20,tilt))/5)*5;
-    const classes = el.parentElement.classList;
     const state = classes.contains("stale") ? "stale" : classes.contains("stationary") ? "stationary" : "moving";
     const arrow = classes.contains("has-direction");
     const size = zoom >= 19 ? 384 : zoom >= 17 ? 192 : 96;
     const double = classes.contains("double-decker");
     const key = [angle,pitch,state,+arrow,size].join("/") + (double ? "/dd" : "");
-    if (el.dataset.frame === key) return;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    if (el.width !== size) el.width = el.height = size;
-    if (size > 128) {
-        paint(ctx,angle,pitch,size,state,arrow,double);
-    } else {
-        let sprite = cache.get(key);
-        if (!sprite) {
-            sprite = document.createElement("canvas");
-            sprite.width = sprite.height = size;
-            paint(sprite.getContext("2d"),angle,pitch,size,state,arrow,double);
-            if (cache.size >= 192) cache.delete(cache.keys().next().value);
-            cache.set(key,sprite);
+    let sprite = cache.get(key);
+    if (!sprite) {
+        sprite = document.createElement("canvas");
+        sprite.width = sprite.height = size;
+        paint(sprite.getContext("2d"),angle,pitch,size,state,arrow,double);
+        // Limit retained pixel memory to 8 MiB even after repeated street zooms.
+        while (cachedPixels + size*size > 2097152) {
+            const oldest = cache.keys().next().value;
+            cachedPixels -= cache.get(oldest).width ** 2;
+            cache.delete(oldest);
         }
-        ctx.clearRect(0,0,size,size);
-        ctx.drawImage(sprite,0,0);
+        cache.set(key,sprite);
+        cachedPixels += size*size;
     }
-    el.dataset.frame = key;
+    return sprite;
 }

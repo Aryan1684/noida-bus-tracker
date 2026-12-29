@@ -16,7 +16,7 @@ import {
     canAnimate,
 } from "./fleet-motion.mjs";
 import { fleetResponse } from "./fleet-start.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=20";
+import { createView, preferLite, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=21";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
 import { serviceRoutes, mappedRoute } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
@@ -76,6 +76,7 @@ function expand(open) {
     document.querySelector(".explorer").classList.toggle("open", open);
     $("sheetToggle").setAttribute("aria-expanded", String(open));
     $("sheetToggle").textContent = open ? "Collapse ▾" : "Explore ▴";
+    if (open && !selection) renderResults();
 }
 function routeFor(fix) {
     return reportedRoute({ bus_id: fix.id, route_id: fix.route, route_path_id: fix.routePath });
@@ -143,16 +144,7 @@ function attach(entry) {
     if (!view || entry.marker) return;
     const el = node("button", "vehicle");
     el.type = "button";
-    const coach = document.createElement("canvas");
-    coach.classList.add("coach");
-    coach.setAttribute("aria-hidden","true");
-    el.append(coach);
-    if (busType(entry.fix.id) === "Double-decker") {
-        el.classList.add("double-decker");
-        const pin = node("span", "deck-pin", "DD");
-        pin.setAttribute("aria-hidden", "true");
-        el.append(pin);
-    }
+    el.classList.toggle("double-decker", busType(entry.fix.id) === "Double-decker");
     el.addEventListener("click", (e) => {
         e.stopPropagation();
         select("bus", entry.fix.id);
@@ -236,9 +228,7 @@ function accept(fix,history) {
     } else {
         // A discontinuity is a position correction. Do not invent a road or
         // drive across buildings to fill an implausible GPS gap.
-        if (e.el && !reduced.matches && !document.hidden && distance(e.point,end)>5) {
-            e.el.animate?.([{opacity:0},{opacity:1}],{duration:320});
-        }
+        if (!reduced.matches && !document.hidden && distance(e.point,end)>5) e.marker?.fadeIn();
         settle(e);
     }
     styleVehicle(e);
@@ -299,6 +289,7 @@ function empty(title, desc) {
 }
 const busRows = new Map();
 function renderResults() {
+    if (!$("sheetToggle").matches('[aria-expanded="true"]')) return;
     const results = $("results"),
         q = $("query").value.trim().toLowerCase();
     const match = (...parts) =>
@@ -826,11 +817,11 @@ async function init() {
         if (lastRead !== previousRead && feedState === "online") notice("Fleet GPS refreshed · " + fleet.size + " buses.");
         else if (feedState === "offline") notice("Refresh failed. Showing available last known positions.");
     };
-    const lite = query.get("map") === "lite";
+    const lite = preferLite();
     $("mapMode").textContent = lite ? "Switch to 3D map" : "Switch to Lite map";
     $("layersButton").onclick = () => {
         const url = new URL(location.href);
-        if (lite) url.searchParams.delete("map");
+        if (lite) url.searchParams.set("map","3d");
         else url.searchParams.set("map", "lite");
         if (selection?.kind === "bus") url.searchParams.set("bus",selection.id);
         else url.searchParams.delete("bus");
