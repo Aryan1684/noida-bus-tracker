@@ -67,9 +67,6 @@ export function observation(bus, now = Date.now()) {
         .filter(value => typeof value === "number" || (typeof value === "string" && value.trim()))
         .map(Number)
         .find(value => value >= 0 && value <= 360);
-    const prior = bus.previous_route_estimate;
-    const origin = prior?.origin_fix_time * 1000;
-    const updating = !!prior?.next_stop && origin <= time && origin <= now && now - origin <= 120000;
     return {
         id: String(bus.bus_id).trim().toUpperCase(),
         point: [Number(bus.longitude), Number(bus.latitude)],
@@ -87,9 +84,7 @@ export function observation(bus, now = Date.now()) {
         enrichmentStatus: bus.enrichment_status || null,
         forecast: bus.forecast_3m_available === true ? bus.forecast_3m : null,
         eta: bus.eta_label || null,
-        nextStop: updating ? prior.next_stop : bus.likely_next_stop || null,
-        stopExpires: updating ? origin + 120000 : null,
-        stopUncertain: updating || bus.route_confidence === "Low" || !bus.route_path_id,
+        nextStop: bus.likely_next_stop || null,
     };
 }
 

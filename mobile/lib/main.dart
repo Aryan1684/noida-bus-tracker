@@ -1542,21 +1542,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    map.move(_playPoints.first,16);
    if(!MediaQuery.of(context).disableAnimations)_resumePlayback();
  }
- String? _nextStopLabel(dynamic b) {
-  if (b['data_stale']==true || b['snapshot_stale']==true || b['is_stale']==true ||
-      b['vehicle_status']=='no_signal') return null;
-  final prior=b['previous_route_estimate'];
-  final fix=b['gps_fix_time'];
-  if (prior is Map && fix is num) {
-    final origin=prior['origin_fix_time'];
-    final now=DateTime.now().millisecondsSinceEpoch/1000;
-    if (origin is num && origin<=fix && origin<=now && now-origin<=120 && prior['next_stop']!=null) {
-      return "${prior['next_stop']} · previous estimate";
-    }
-  }
-  return (b['likely_next_stop']??b['likely_towards'])?.toString();
- }
- void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=_nextStopLabel(b)??'unavailable';final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
+ void _eta(dynamic b){unawaited(_analytics('eta_requested', {'bus_id':b['bus_id'].toString()}));final minutes=int.tryParse(b['eta_minutes']?.toString()??'');final status=(b['eta_status']??'').toString();final next=(b['likely_next_stop']??b['likely_towards']??'next stop').toString();final last=(b['last_passed_stop']??b['last_stop']??'unavailable').toString();if(status=='not_ahead'){_info('This bus is not currently heading toward the selected location.');return;}if(minutes==null){_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nETA unavailable. '+(b['eta_label']??'Recent movement data is not sufficient for a reliable estimate.').toString());return;}_info('Last passed stop: '+last+'\\nNext stop: '+next+'\\nEstimated arrival: '+minutes.toString()+' min\\n'+(b['eta_label']??'Based on recent GPS movement.').toString());}
  Future<void> _share(dynamic b) async {
    final id=b['bus_id'].toString();
    final url=Uri.https('noidabus.netlify.app','/fleet.html',{'bus':id}).toString();
@@ -2503,7 +2489,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final dist=double.tryParse(b['distance_km'].toString());
   final dir=b['likely_towards'];
   final lastStop=(b['last_passed_stop']??b['last_stop'])?.toString();
-  final nextStop=_nextStopLabel(b);
+  final nextStop=(b['likely_next_stop']??b['likely_towards'])?.toString();
   final destination=(b['likely_destination']??'').toString();
   final etaLabel=b['enrichment_status']=='pending'?'Route and ML estimates updating…':(b['eta_label']??'').toString();
   final forecast=b['forecast_3m'];
