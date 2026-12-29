@@ -396,7 +396,7 @@
             return;
         }
         var busId = escapeHtml(String(bus.bus_id || "Unknown bus"));
-        var targetStop = String(bus.likely_next_stop || bus.likely_towards || "").trim();
+        var targetStop = String(recentEstimate(bus, bus.previous_route_estimate)?.next_stop || bus.likely_next_stop || bus.likely_towards || "").trim();
         var stopText = targetStop && !/unknown/i.test(targetStop) ? " to <strong>" + escapeHtml(targetStop) + "</strong>" : "";
         var status = String(bus.eta_status || "").toLowerCase();
         if (status === "arriving") {
@@ -842,7 +842,7 @@
         var last = Number(localStorage.getItem("lastNoidaBusAlert") || 0);
         if (Date.now() - last < 5 * 60 * 1000) return;
         localStorage.setItem("lastNoidaBusAlert", String(Date.now()));
-        var nextStop = String(bus.likely_next_stop || bus.likely_towards || "").trim();
+        var nextStop = String(recentEstimate(bus, bus.previous_route_estimate)?.next_stop || bus.likely_next_stop || bus.likely_towards || "").trim();
         showFeaturePopup(
             "Nearby electric bus",
             "<strong>" + escapeHtml(String(bus.bus_id)) + "</strong> is <strong>" + Number(bus.distance_km).toFixed(2) + " km</strong> away and currently moving.<br><small>" +

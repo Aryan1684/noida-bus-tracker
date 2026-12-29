@@ -1124,10 +1124,10 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
         ? "<span class='bus-meta'>Movement " + movement.toFixed(2) + " km / " + history.toFixed(1) + " min</span>"
         : "";
 
-    const nextStop = String(bus && (bus.likely_next_stop || bus.likely_towards) || "").trim();
+    const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
+    const nextStop = String(previousRoute?.next_stop || bus.likely_next_stop || bus.likely_towards || "").trim();
     const routeMatched = Boolean(bus && (bus.route_path_id || bus.route_id) && nextStop && bus.route_confidence);
-    const showNext = !old && nextStop && !/unknownroute|^unknown$|unavailable/i.test(nextStop) &&
-        nextStop.toLowerCase() !== place.replace(/^near /i,"").toLowerCase();
+    const showNext = !old && nextStop && !/unknownroute|^unknown$|unavailable/i.test(nextStop);
     const lastPassedStop = String(bus && (bus.last_passed_stop || bus.last_stop) || "").trim();
     const lastStopHtml = lastPassedStop && !/not enough route history|unknownroute|^unknown$/i.test(lastPassedStop)
         ? "<div class='bus-terminal-stop'><small>PREVIOUS ROUTE LOCATION</small><strong>" + escapeHtml(lastPassedStop) + "</strong></div>"
@@ -1145,7 +1145,6 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     const historyHtml = Number.isFinite(historyCount) && historyCount > 0
         ? "<span class='bus-meta'>History " + Math.round(historyCount) + " recent points</span>"
         : "";
-    const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
     const previousForecast = recentEstimate(bus, bus.previous_forecast_3m);
     const pendingLabel = previousRoute ? "Previous route estimate: " + previousRoute.next_stop + " · " + estimateTime(previousRoute) + " · updating" : "Route estimates updating…";
     const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>";
@@ -1154,10 +1153,10 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     const id = escapeHtml(bus.bus_id || "Unknown bus");
     const saved = isFavoriteBus(bus.bus_id);
     const age = freshness.hasAge ? freshness.ageLabel : "GPS time unknown";
-    const nextLabel = routeMatched ? (/^(high|medium)$/i.test(String(bus.route_confidence)) ? "Likely next stop" : "Possible next stop") : "Likely towards";
+    const nextLabel = previousRoute ? "Possible next stop · updating" : bus.stop_source === "corridor_history" ? "Possible next stop" : routeMatched ? (/^(high|medium)$/i.test(String(bus.route_confidence)) ? "Likely next stop" : "Possible next stop") : "Likely towards";
     const locationLabel = old ? "Last known location" : "Current location";
     const sector = escapeHtml(place || "Location unavailable");
-    const showEta = !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
+    const showEta = !old && !previousRoute && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
     card.innerHTML = `
         <div class="ride-head">
             <button type="button" class="bus-select-title" aria-label="Select bus ${id}">
@@ -1332,9 +1331,10 @@ function createPopupContent(bus) {
         ? Number(rawHistory)
         : NaN;
 
-    const nextStop = String(bus.likely_next_stop || bus.likely_towards || "").trim();
+    const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
+    const nextStop = String(previousRoute?.next_stop || bus.likely_next_stop || bus.likely_towards || "").trim();
     const lastPassedStop = String(bus.last_passed_stop || bus.last_stop || "").trim();
-    const routeMatched = Boolean(nextStop && (bus.route_path_id || bus.route_id) && bus.route_confidence);
+    const routeMatched = Boolean(!previousRoute && nextStop && (bus.route_path_id || bus.route_id) && bus.route_confidence);
 
     let movementText = "Direction unavailable";
     if (movementState === "moving") {
@@ -1376,7 +1376,7 @@ function createPopupContent(bus) {
     const lastStopLine = lastPassedStop && !/not enough route history|unknownroute|^unknown$/i.test(lastPassedStop)
         ? "<br>Previous route location: " + escapeHtml(lastPassedStop)
         : "";
-    const nextStopLine = nextStop && !/unknownroute|^unknown$/i.test(nextStop)
+    const nextStopLine = !freshness.stale && movementState !== "no_signal" && nextStop && !/unknownroute|^unknown$/i.test(nextStop)
         ? "<br>Upcoming route location: " + escapeHtml(nextStop) + (routeMatched ? "" : " · unconfirmed")
         : "<br>Upcoming route location: Not route-matched yet";
     const etaLine = "<br>ETA: " + escapeHtml(String(bus.eta_label || "Unavailable").replace(/^ETA:\s*/i, ""));
@@ -2134,9 +2134,10 @@ function updateSelectedBusPanel(bus) {
     const movementState = getBusMovementState(bus);
     const freshness = getBusFreshness(bus);
     const moving = movementState === "moving";
-    const nextStop = String(bus.likely_next_stop || bus.likely_towards || "").trim();
+    const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
+    const nextStop = String(previousRoute?.next_stop || bus.likely_next_stop || bus.likely_towards || "").trim();
     const hasRouteStop = Boolean(
-        nextStop &&
+        !previousRoute && nextStop &&
         (bus.route_path_id || bus.route_id) &&
         bus.route_confidence &&
         !/unknownroute|^unknown$/i.test(nextStop)
@@ -2203,12 +2204,16 @@ function updateSelectedBusPanel(bus) {
     }
 
     if (nextStopNode) {
-        nextStopNode.textContent = matchedNextStop
+        nextStopNode.textContent = freshness.stale || movementState === "no_signal" || bus.is_stale || bus.snapshot_stale ? "GPS delayed"
+            : matchedNextStop
             ? nextStop
             : hasRouteStop
             ? nextStop + " · low-confidence estimate"
-            : recentEstimate(bus, bus.previous_route_estimate)
-            ? "Previous estimate: " + bus.previous_route_estimate.next_stop + " · " + estimateTime(bus.previous_route_estimate) + " · updating"
+            : previousRoute
+            ? nextStop + " · previous estimate · updating"
+            : bus.stop_source === "corridor_history" ? nextStop + " · possible next stop"
+            : nextStop && !/unknownroute|^unknown$|unavailable/i.test(nextStop)
+            ? nextStop + " · possible direction"
             : "No route-matched stop yet";
     }
 

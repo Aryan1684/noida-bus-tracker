@@ -2,7 +2,7 @@ import math
 import json
 from pathlib import Path
 from utils.distance import calculate_distance
-from services.history_config import ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES
+from services.history_config import ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES, LIVE_HISTORY_SECONDS
 
 MIN_MOVEMENT_KM = 0.08
 
@@ -455,7 +455,7 @@ def _route_context(history):
             continue
         _, family, provisional = ranked[0]
         weights[family] = weights.get(family, 0.0) + weight * (0.65 if provisional else 1.0)
-        if age <= 1800:
+        if age <= LIVE_HISTORY_SECONDS and not provisional:
             recent[family] = recent.get(family, 0) + 1
     return ({family: value / total for family, value in weights.items()} if total else {}), recent
 
@@ -642,6 +642,52 @@ def get_route_prediction(bus_id, latitude, longitude, bearing, previous_bearing=
         "route_context_support": round(context.get(best_route["catalog_id"], 0.0), 3),
         "route_context_recent_matches": recent_support.get(best_route["catalog_id"], 0),
     }
+
+
+def _corridor_stop(history, bearing):
+    """Match recent moving fixes to roads, even without a bus assignment.
+
+    A shared road can establish a stop without establishing the destination.
+    Only the current heading selects the direction, never an earlier trip.
+    """
+    from services.route_observations import catalogue, distances
+    last = history[-1]
+    _, index, _ = catalogue()
+    nearby = distances(last["latitude"], last["longitude"], index)
+    support = {family: 0 for family, (meters, _) in nearby.items() if meters <= 100}
+    if not support:
+        return None
+    # Across GPS gaps only vote for road families, never infer travel direction.
+    sampled = last
+    for point in reversed(history[:-1]):
+        if last["time"] - point["time"] > LIVE_HISTORY_SECONDS:
+            break
+        if sampled["time"] - point["time"] < 60 or _safe_speed(point.get("speed")) < 3:
+            continue
+        if calculate_distance(point["latitude"], point["longitude"],
+                              sampled["latitude"], sampled["longitude"]) < 0.05:
+            continue
+        sampled = point
+        for family, (meters, _) in distances(point["latitude"], point["longitude"], index).items():
+            if family in support and meters <= 100:
+                support[family] += 1
+
+    best = max(support.values())
+    if best < 2:
+        return None
+    stops = []
+    for route in ROUTES:
+        if not route.get("road_legs") or support.get(route["catalog_id"], 0) < max(2, best - 1):
+            continue
+        segment = nearest_segment(last["latitude"], last["longitude"], route)
+        if (segment and segment["distance"] <= 0.1
+                and calculate_bearing_difference(bearing, segment["bearing"]) <= 35):
+            stops.append(segment["to"])
+    if not stops or any(calculate_distance(*LANDMARKS[stops[0]], *LANDMARKS[name]) > 0.05
+                        for name in stops[1:]):
+        return None
+    # Several routes use distinct suffixes for the same physical stop.
+    return display_route_stop(min(stops, key=len))
 
 
 def _infer_nearest_destination(latitude, longitude, bearing, history_points=None):
@@ -886,6 +932,17 @@ def update_bus_history(bus, history_points=None):
         history
     )
 
+    # A noisy packet at a bend can miss the road. Retry with recent travel,
+    # never with the end-to-end bearing of an earlier trip.
+    if packet_heading is not None and (not prediction or prediction["route_confidence"] == "Low"):
+        travel = _history_movement_bearing(motion_history)
+        if travel is not None and 10 < calculate_bearing_difference(travel, bearing) < 90:
+            alternative = get_route_prediction(bus_id, last["latitude"], last["longitude"],
+                                               travel, previous_bearing, history)
+            if alternative and alternative["route_confidence"] in ("High", "Medium"):
+                prediction = alternative
+                bearing, packet_heading = travel, None
+
     result = {
         "direction": get_direction_name(bearing),
         "heading": round(bearing, 1) % 360,
@@ -900,7 +957,15 @@ def update_bus_history(bus, history_points=None):
         "movement_status": "moving"
     }
 
-    if prediction:
+    if (not prediction or prediction["route_confidence"] == "Low") and len(history) >= 3:
+        stop = _corridor_stop(history, bearing)
+        if stop:
+            result.update(likely_next_stop=stop, likely_towards=stop, route_confidence="Low",
+                          stop_source="corridor_history", likely_destination=None,
+                          destination_confidence="Unknown", route_id=None, route_path_id=None,
+                          route="Shared corridor", last_stop=None, last_passed_stop=None)
+
+    if prediction and not result.get("stop_source"):
         result.update(prediction)
 
     if len(history) >= 2 and not result.get("likely_towards"):

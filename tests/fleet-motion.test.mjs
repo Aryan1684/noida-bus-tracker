@@ -512,3 +512,13 @@ test("misspelled places return close matches without guessing sector or route nu
     assert.equal(localSearch(network,"zzzzq").length,0);
     assert.ok(localSearch(network,"R1").every(r=>r.kind!=="route"));
 });
+test("a pending GPS update keeps the previous stop separate from the new position",()=>{
+    const now=Date.now();
+    const bus={...raw,timestamp:new Date(now).toISOString(),enrichment_status:"pending",
+      previous_route_estimate:{next_stop:"Advant",origin_fix_time:now/1000-20}};
+    const fix=observation(bus,now);
+    assert.equal(fix.nextStop,"Advant");
+    assert.equal(fix.stopUncertain,true);
+    assert.equal(fix.time,now);
+    assert.equal(observation(bus,now+101000).nextStop,null);
+});

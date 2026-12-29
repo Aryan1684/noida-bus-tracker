@@ -825,6 +825,56 @@ def get_ingestion_stats():
 
 
 
+def _published_row(bus, previous, now):
+    # Duplicate packets do not start a new estimate or extend its lifetime.
+    # Keep the original calculation only for the exact same fresh observation.
+    if (previous and bus.get("fix_unchanged") and previous.get("enrichment_status") == "complete"
+            and not previous.get("data_stale") and not previous.get("is_stale")
+            and bus.get("vehicle_status") not in ("no_signal", "offline", "unavailable")
+            and all(bus.get(k) == previous.get(k) for k in
+                    ("bus_id", "timestamp", "latitude", "longitude", "vehicle_status", "speed"))):
+        origin = parse_gps_timestamp(previous.get("timestamp"), now)
+        if origin is not None and 0 <= now - origin <= 120:
+            return dict(previous)
+    retain_route_estimate(bus, previous, now)
+    return dict(bus)
+
+
+def retain_route_estimate(bus, previous, now):
+    """Carry only the last stop label across refreshes, never position or ETA."""
+    if not previous or previous.get("bus_id") != bus.get("bus_id"):
+        return
+    for row in (bus, previous):
+        if (row.get("data_stale") or row.get("is_stale") or row.get("snapshot_stale")
+                or row.get("vehicle_status") in ("no_signal", "offline", "unavailable")):
+            return
+    if (bus.get("enrichment_status") == "complete" and bus.get("likely_next_stop")
+            and previous.get("enrichment_status") == "complete"
+            and bus["likely_next_stop"] == previous.get("likely_next_stop")
+            and bus.get("timestamp") != previous.get("timestamp")):
+        return
+    if (bus.get("enrichment_status") == "complete" and bus.get("likely_next_stop")
+            and (bus.get("stop_source") == "corridor_history"
+                 or (bus.get("route_path_id") and bus.get("route_confidence") in ("High", "Medium")))):
+        return
+
+    def fix(row):
+        return parse_gps_timestamp(row.get("gps_fix_time") or row.get("source_timestamp")
+                                   or row.get("timestamp"), now)
+
+    prior = previous.get("previous_route_estimate")
+    if prior:
+        stop, origin = prior["next_stop"], prior["origin_fix_time"]
+    elif previous.get("enrichment_status") == "complete":
+        stop, origin = previous.get("likely_next_stop"), fix(previous)
+    else:
+        return
+    old, current = fix(previous), fix(bus)
+    if (stop and str(stop).strip().lower() not in ("", "unknown", "unknownroute", "unavailable")
+            and None not in (origin, old, current) and now - 120 <= origin <= old <= current <= now + 120):
+        bus["previous_route_estimate"] = {"next_stop": str(stop), "origin_fix_time": origin}
+
+
 def refresh_noida_electric_buses(enrich=None, captured=None):
     global _last_good_buses, _last_good_at
     global _latest_processed_buses, _latest_processed_at
@@ -866,7 +916,10 @@ def refresh_noida_electric_buses(enrich=None, captured=None):
             now = time.time()
 
             with _cache_lock:
-                _latest_processed_buses = [dict(bus) for bus in buses]
+                previous = {row["bus_id"]: row for row in _latest_processed_buses}
+                _latest_processed_buses = [
+                    _published_row(bus, previous.get(bus["bus_id"]), now) for bus in buses
+                ]
                 _latest_processed_at = now
                 _last_good_buses = [dict(bus) for bus in buses]
                 _last_good_at = now

@@ -58,3 +58,13 @@ test("missing values, stationary speed and escaping",()=>{
     assert.doesNotMatch(card.innerHTML,/<script>|<img>|>0 m</);
     assert.match(card.innerHTML,/&lt;img&gt;/);
 });
+test("pending fix keeps the last stop visible until replacement or expiry",()=>{
+    const now=Date.now()/1000;
+    const bus={...sample,gps_fix_time:now,enrichment_status:"pending",likely_towards:null,
+        previous_route_estimate:{next_stop:"Advant",origin_fix_time:now-20}};
+    assert.match(render(bus).innerHTML,/Possible next stop · updating<\/small><strong>Advant/);
+    assert.doesNotMatch(render({...bus,vehicle_status:"no_signal"}).innerHTML,/Advant/);
+    assert.doesNotMatch(render({...bus,previous_route_estimate:{next_stop:"Advant",origin_fix_time:now-121}}).innerHTML,/Advant/);
+    const ready={...bus,previous_route_estimate:null,enrichment_status:"complete",likely_next_stop:"Pari Chowk",route_id:"R1",route_confidence:"High"};
+    assert.match(render(ready).innerHTML,/Likely next stop<\/small><strong>Pari Chowk/);
+});

@@ -372,7 +372,10 @@ function renderDetail() {
         const direction=selectedDirection();
         if(route)nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
-        if (e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
+        if (status !== "Last known" && e.fix.nextStop && (!e.fix.stopExpires || Date.now() < e.fix.stopExpires)) {
+            const label = e.fix.stopUncertain ? "Possible next stop" : "Likely next stop";
+            nodes.push(node("p", "detail-body", label + " · " + e.fix.nextStop));
+        }
         if (e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
         if (status !== "Last known" && e.fix.forecast && Number.isFinite(e.fix.forecast.latitude) && Number.isFinite(e.fix.forecast.longitude)) nodes.push(node("p", "detail-body", "Estimated 3-min position · " + e.fix.forecast.latitude.toFixed(5) + ", " + e.fix.forecast.longitude.toFixed(5)));
         if (view && status !== "Last known") {

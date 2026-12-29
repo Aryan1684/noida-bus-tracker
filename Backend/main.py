@@ -32,7 +32,7 @@ from services.prediction_collector import collector_running, start_collector, st
 from utils.distance import calculate_distance
 from services.direction_service import ROUTES, LANDMARKS, update_bus_history
 from services.analytics_service import dashboard as get_analytics_dashboard, mobile_dashboard as get_mobile_analytics_dashboard, record_consented_location, record_location_demand, record_search_area, record_event, verify_admin_token, _connect as analytics_connect, _init_db as init_analytics_db, DATABASE_URL as ANALYTICS_DATABASE_URL
-from services.gps_service import get_ingestion_stats, get_direct_snapshot_status
+from services.gps_service import get_ingestion_stats, get_direct_snapshot_status, retain_route_estimate
 from services.database_config import CONFIG as DATABASE_CONFIG
 from services.ml_database_migration import migration_status
 from services.database_health import database_health, start_database_health, stop_database_health
@@ -1441,17 +1441,7 @@ def _assemble_processed_buses():
                 result.append(bus)
             else:
                 bus = {**raw, "enrichment_status": "unavailable" if raw.get("snapshot_stale") else "pending"}
-                if not (raw.get("snapshot_stale") or raw.get("data_stale") or raw.get("is_stale")):
-                    if processed and processed.get("enrichment_status") == "complete":
-                        from services.gps_timestamp import parse_gps_timestamp
-                        now = time.time()
-                        old_fix = parse_gps_timestamp(processed.get("gps_fix_time") or processed.get("source_timestamp") or processed.get("timestamp"), now)
-                        new_fix = parse_gps_timestamp(raw.get("gps_fix_time") or raw.get("source_timestamp") or raw.get("timestamp"), now)
-                        if (old_fix is not None and new_fix is not None and 0 <= now-old_fix <= 120
-                                and old_fix <= new_fix and not processed.get("data_stale") and not processed.get("is_stale")):
-                            next_stop = processed.get("likely_next_stop") or processed.get("likely_towards")
-                            if next_stop and str(next_stop).strip().lower() not in ("unknown", "unknownroute"):
-                                bus["previous_route_estimate"] = {"next_stop": str(next_stop), "origin_fix_time": old_fix}
+                retain_route_estimate(bus, processed, time.time())
                 result.append(bus)
         histories = get_direct_bus_histories([bus["bus_id"] for bus in result])
         now = time.time()
@@ -1691,6 +1681,13 @@ def _enrich_nearby_buses_with_history(buses):
         from services.gps_service import _parse_timestamp
         fix_time = _parse_timestamp(bus.get("source_timestamp") or bus.get("timestamp"))
         route_history, _sample_time = _recent_bus_history(bus, [point for point in histories.get(bus_id, []) if fix_time is not None and point["time"] <= fix_time], window_seconds=ROUTE_PREDICTION_SECONDS)
+        latitude = _finite_bus_number(bus.get("latitude"))
+        longitude = _finite_bus_number(bus.get("longitude"))
+        if fix_time is not None and (not route_history or route_history[-1]["time"] < fix_time):
+            if (latitude is not None and longitude is not None and bus.get("speed_valid", True)
+                    and 0 <= _sample_time - fix_time <= 120 and not bus.get("data_stale")):
+                route_history.append(dict(time=fix_time, latitude=latitude, longitude=longitude,
+                                          speed=bus.get("speed") or 0))
         history = [point for point in route_history if point["time"] >= _sample_time - LIVE_HISTORY_SECONDS]
         bus["route_context_window_minutes"] = ROUTE_PREDICTION_MINUTES
         bus["route_context_points"] = len(route_history)
@@ -1702,8 +1699,6 @@ def _enrich_nearby_buses_with_history(buses):
             for point in history
         ]
 
-        latitude = _finite_bus_number(bus.get("latitude"))
-        longitude = _finite_bus_number(bus.get("longitude"))
         if latitude is not None and longitude is not None:
             place = _nearest_landmark_label(latitude, longitude)
             bus["nearby_place"] = place["label"]
