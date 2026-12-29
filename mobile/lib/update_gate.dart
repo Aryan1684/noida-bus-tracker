@@ -150,8 +150,8 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
     if (checking) return;
     checking = true;
     try {
-      installed ??= (await PackageInfo.fromPlatform()).version;
-      final prefs = await SharedPreferences.getInstance();
+      installed ??= (await PackageInfo.fromPlatform().timeout(const Duration(seconds: 2))).version;
+      final prefs = await SharedPreferences.getInstance().timeout(const Duration(seconds: 2));
       final cacheKey = 'android_required_minimum_$installed';
       final saved = prefs.getString(cacheKey);
       if (!ready && saved != null && needsAndroidUpdate(installed!, saved)) _apply(saved);
@@ -159,9 +159,12 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate> with WidgetsBindi
         headers: {'Cache-Control':'no-cache','X-App-Version':installed!}).timeout(const Duration(seconds:5));
       if (response.statusCode == 200) {
         final minimum = jsonDecode(response.body)['minimum_version'];
-        final links=await UpdateChannels.fetch();if(mounted)setState(()=>channels=links);
         if (minimum is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(minimum)) {
           _apply(minimum);
+          if (requiredVersion != null) {
+            final links = await UpdateChannels.fetch();
+            if (mounted) setState(() => channels = links);
+          }
           await prefs.setString(cacheKey, minimum);
         }
       }

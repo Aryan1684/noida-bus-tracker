@@ -24,7 +24,7 @@ class _UsageGateState extends State<UsageGate> {
   Future<void> _read() async {
     bool value = false;
     try {
-      value = (await SharedPreferences.getInstance()).getBool(keyName) ?? false;
+      value = (await SharedPreferences.getInstance().timeout(const Duration(seconds: 2))).getBool(keyName) ?? false;
     } catch (_) {
       // Never assume agreement when preferences cannot be read.
     }
@@ -36,7 +36,7 @@ class _UsageGateState extends State<UsageGate> {
     setState(() => saving = true);
     bool saved = false;
     try {
-      saved = await (await SharedPreferences.getInstance()).setBool(keyName, true);
+      saved = await (await SharedPreferences.getInstance().timeout(const Duration(seconds: 2))).setBool(keyName, true).timeout(const Duration(seconds: 2));
     } catch (_) {
       saved = false;
     }
