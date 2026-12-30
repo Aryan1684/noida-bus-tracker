@@ -26,6 +26,68 @@ int? estimatedFare(Line line,String from,String to){
   return km<12.5?20:km<=20?30:50;
 }
 
+class FareSummary extends StatelessWidget {
+  const FareSummary(this.lines,this.from,this.to,{super.key});
+  final List<Line> lines;
+  final String from,to;
+  @override
+  Widget build(BuildContext context){
+    final t=context.tr;
+    final colors=Theme.of(context).colorScheme;
+    final now=DateTime.now();
+    final options=<({String route,double km,int amount})>[];
+    for(final line in lines){
+      if(!line.serves(from,to))continue;
+      final amount=fare(line.id,from,to,now)??estimatedFare(line,from,to);
+      if(amount==null)continue;
+      final km=line.stops[line.names.indexOf(to)]-line.stops[line.names.indexOf(from)];
+      options.add((route:line.id,km:km,amount:amount));
+    }
+    options.sort((a,b)=>a.km.compareTo(b.km));
+    if(options.isEmpty)return Text(t('No direct route found for these stops.','इन स्टॉप के बीच सीधा रूट नहीं मिला।'));
+    return Card(elevation:0,color:colors.secondaryContainer,margin:const EdgeInsets.symmetric(vertical:12),
+      child:Padding(padding:const EdgeInsets.all(14),child:DefaultTextStyle.merge(style:TextStyle(color:colors.onSecondaryContainer),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(t('Estimated fare','अनुमानित किराया'),style:const TextStyle(fontWeight:FontWeight.w800,fontSize:17)),
+        for(final o in options)Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Row(children:[
+          Expanded(child:Text('${o.route} · ${o.km.toStringAsFixed(1)} ${t("km","किमी")}')),
+          Text('₹${o.amount}',style:const TextStyle(fontWeight:FontWeight.w900,fontSize:21)),
+        ])),
+        Text(t('Per person, one way. Actual fare may vary.','एक यात्री, एक तरफ़। असली किराया अलग हो सकता है।'),style:const TextStyle(fontSize:12)),
+      ]))));
+  }
+}
+
+Future<void> showFares(BuildContext context,List<Line> lines,String initial)async{
+  final stops=lines.expand((l)=>l.names).toSet().toList()..sort();
+  final t=context.tr;
+  var from=stops.contains(platform(initial))?platform(initial):'';
+  var to='';
+  await showModalBottomSheet<void>(context:context,showDragHandle:true,isScrollControlled:true,useSafeArea:true,builder:(sheet)=>StatefulBuilder(
+    builder:(c,update){
+      Future<void> choose(bool origin)async{
+        final selected=await showSearch<String?>(context:c,delegate:StopPicker(stops,t('Search stops','स्टॉप खोजें'),c.hindi));
+        if(selected==null||!c.mounted)return;
+        update((){
+          if(origin){from=selected;if(from==to)to='';}
+          else{to=selected;if(from==to)from='';}
+        });
+      }
+      return SafeArea(child:SingleChildScrollView(padding:const EdgeInsets.fromLTRB(16,0,16,20),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text(t('Travel cost','सफ़र का खर्च'),style:Theme.of(c).textTheme.titleLarge),
+        for(final origin in [true,false])ListTile(
+          leading:Icon(origin?Icons.trip_origin:Icons.location_on_outlined),
+          title:Text(origin?t('Board at','यहाँ से चढ़ें'):t('Get off at','यहाँ उतरें')),
+          subtitle:Text((origin?from:to).isEmpty?t('Choose stop','स्टॉप चुनें'):(origin?from:to)),
+          trailing:const Icon(Icons.chevron_right),onTap:()=>choose(origin)),
+        if(from.isNotEmpty&&to.isNotEmpty)...[
+          FareSummary(lines,from,to),
+          TextButton.icon(onPressed:()=>update((){final old=from;from=to;to=old;}),icon:const Icon(Icons.swap_vert),label:Text(t('Reverse trip','वापसी का किराया')))
+        ]
+      ])));
+    }));
+}
+
 class Commute extends StatefulWidget {
   final List<Line> lines;
   final bool saver, active, offline;
@@ -548,7 +610,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
               ),
             )
           else ...[
-            const SizedBox(height: 10),
+            FareSummary(direct,from,to),
             Text(
               t('Next direct buses', 'अगली सीधी बसें'),
               style: Theme.of(context).textTheme.titleLarge,
@@ -605,13 +667,6 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                   track: () => widget.track(a.bus),
                 ),
             for (final line in direct) ...[
-              if ((fare(line.id, from, to, DateTime.now()) ?? estimatedFare(line,from,to)) case final amount?)
-                Text(
-                  t(
-                    'Estimated fare · ${line.id} · ₹$amount',
-                    'अनुमानित किराया · ${line.id} · ₹$amount',
-                  ),
-                ),
               if (lastBus(line.id, from, to, DateTime.now()) case final last?)
                 Text(
                   t('Last scheduled bus', 'आख़िरी निर्धारित बस') +

@@ -2130,6 +2130,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
            child:Text(checking?t('Checking…','जाँच जारी'):t('Retry','फिर से')))
        ]))));
  }
+ Future<void> _cost()async{
+   if(lines.isEmpty){_toast(context.tr('Loading routes…','रूट लोड हो रहे हैं…'));await _loadRoutes();}
+   if(!mounted)return;
+   if(lines.isEmpty){_toast(context.tr('No routes available yet. Try again.','रूट नहीं मिले। फिर कोशिश करें।'));return;}
+   await showFares(context,lines,locationLabel);
+ }
  Widget _simpleHeading(){
    final t=context.tr;
    return ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:8),
@@ -2210,10 +2216,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    actions:[TextButton(onPressed:widget.language,child:Text(t('हिन्दी','English'))),
    PopupMenuButton<String>(onSelected:(v){
     if(v=='saver'){setState(()=>saver=!saver);SharedPreferences.getInstance().then((p)=>p.setBool('saver',saver));if(_autoEnabled)_auto();}
-    if(v=='routes')_openRoutes();if(v=='settings')_settings();if(v=='dark')widget.toggle();
+    if(v=='fare')_cost();if(v=='routes')_openRoutes();if(v=='settings')_settings();if(v=='dark')widget.toggle();
     if(v=='black')widget.black();if(v=='fleet')_openFleet();
    },itemBuilder:(_)=>[
     CheckedPopupMenuItem(value:'saver',checked:saver,child:Text(t('Save data & battery','डेटा और बैटरी बचाएँ'))),
+    PopupMenuItem(value:'fare',child:Text(t('Travel cost','सफ़र का खर्च'))),
     PopupMenuItem(value:'routes',child:Text(t('Routes & stops','रूट और स्टॉप'))),
     PopupMenuItem(value:'fleet',child:Text(t('3D fleet map','3D फ़्लीट मैप'))),
     PopupMenuItem(value:'dark',child:Text(widget.dark?t('Light mode','लाइट मोड'):t('Dark mode','डार्क मोड'))),
@@ -2225,7 +2232,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      Commute(key:tripKey,lines:lines,saver:saver,saved:favs,save:_fav,track:trackTrip,overlay:overlay,active:tab==0&&!offline,offline:offline),
      if(tab!=1)const SizedBox.shrink()else nearby(),
      if(tab!=2)const SizedBox.shrink()else ListView(key:const PageStorageKey('map'),padding:const EdgeInsets.all(8),children:[
-      if(simple)...[_simpleHeading(),_searchCard(),if(permissionBlocked)TextButton(onPressed:Geolocator.openAppSettings,child:Text(t('Open settings','सेटिंग्स खोलें'))),if(loading||locating)const LinearProgressIndicator(),
+      if(simple)...[_simpleHeading(),Row(children:[Expanded(child:_searchCard()),
+        TextButton.icon(onPressed:_cost,icon:const Icon(Icons.currency_rupee,size:17),label:Text(t('Fare','किराया')))]),if(permissionBlocked)TextButton(onPressed:Geolocator.openAppSettings,child:Text(t('Open settings','सेटिंग्स खोलें'))),if(loading||locating)const LinearProgressIndicator(),
         if(error!=null)_error()],
       _mapCard(),
       if(simple)...[
