@@ -610,6 +610,13 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
               ),
             )
           else ...[
+            if (widget.offline || failed || cfg.revision == 0)
+              Text(
+                t(
+                  'Offline routes available. Live estimates paused.',
+                  'लाइव अनुमान रुके हैं। सेव किए रूट उपलब्ध हैं।',
+                ),
+              ),
             FareSummary(direct,from,to),
             Text(
               t('Next direct buses', 'अगली सीधी बसें'),
@@ -638,14 +645,8 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                   ),
                   onPressed: () => arm(a.bus['bus_id'], alarm: true),
                 ),
-            if (widget.offline || failed || cfg.revision == 0)
-              Text(
-                t(
-                  'Offline routes available. Live estimates paused.',
-                  'लाइव अनुमान रुके हैं। सेव किए रूट उपलब्ध हैं।',
-                ),
-              )
-            else if (next.isEmpty && busy)
+            if (!widget.offline && !failed && cfg.revision != 0) ...[
+              if (next.isEmpty && busy)
               const Skeleton()
             else if (next.isEmpty)
               Text(
@@ -666,6 +667,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                   alert: () => arm(a.bus['bus_id']),
                   track: () => widget.track(a.bus),
                 ),
+            ],
             for (final line in direct) ...[
               if (lastBus(line.id, from, to, DateTime.now()) case final last?)
                 Text(
