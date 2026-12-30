@@ -1,3 +1,7 @@
+import 'transit_loader.dart';
+import 'coach_view.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
+import 'package:flutter_map/flutter_map.dart';
 import 'rider_reports.dart';
 import 'watch.dart';
 import 'verified.dart';
@@ -21,6 +25,24 @@ int? estimatedFare(Line line,String from,String to){
   if(!line.serves(from,to))return null;
   final km=line.stops[line.names.indexOf(to)]-line.stops[line.names.indexOf(from)];
   if(!km.isFinite || km<=0)return null;
+  final policy=cfg.data['fareEstimate'];
+  if(policy is Map){
+    final bands=policy['bands'];
+    final fixed=policy['fixed'];
+    bool amount(dynamic v)=>v is int&&v>0&&v<=500;
+    if(fixed is List){
+      for(final row in fixed.whereType<Map>()){
+        if(row['route']==line.id && amount(row['inr']) &&
+          ((row['from']==from&&row['to']==to)||(row['from']==to&&row['to']==from)))return row['inr'] as int;
+      }
+    }
+    if(bands is List){
+      for(final band in bands.whereType<Map>()){
+        final max=number(band['upToKm']);
+        if(max!=null&&km<=max&&amount(band['inr']))return band['inr'] as int;
+      }
+    }
+  }
   if(line.id=='Expressway' && [from,to].any((n)=>n.contains('Botanical Garden')) &&
       [from,to].any((n)=>n.contains('Pari Chowk')))return 30;
   return km<12.5?20:km<=20?30:50;
@@ -90,12 +112,14 @@ Future<void> showFares(BuildContext context,List<Line> lines,String initial)asyn
 
 class Commute extends StatefulWidget {
   final List<Line> lines;
-  final bool saver, active, offline;
+  final bool saver, active, offline,compact;
   final Set<String> saved;
   final ValueChanged<String> save;
   final ValueChanged<Bus> track;
   final ValueChanged<String> overlay;
+  final void Function(String,Map<String,Object>)? report;
   const Commute({
+    this.report,
     super.key,
     required this.lines,
     required this.saved,
@@ -103,7 +127,7 @@ class Commute extends StatefulWidget {
     required this.track,
     required this.overlay,
     required this.active,
-    this.offline=false,
+    this.offline=false,this.compact=false,
     required this.saver,
   });
   @override
@@ -165,7 +189,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
   }
 
   Future<void> loadWeather() async {
-    if (!cfg.enabled('weather') || widget.saver || !widget.active) return;
+    if (widget.compact||!cfg.enabled('weather') || widget.saver || !widget.active) return;
     if (weatherTime != null &&
         DateTime.now().difference(weatherTime!) < cfg.interval('weather'))
       return;
@@ -216,6 +240,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
   Future<void> choose(String a, String b, {bool auto = false}) async {
     generation++;
     setState(() {
+      submitted=false;choice=-1;
       from = a;
       to = b;
       automatic = auto;
@@ -243,18 +268,38 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
     if (cfg.maintenanceAt(DateTime.now()) == null) refresh();
   }
 
-  Future<void> refresh() async {
+  final audit=ArrivalAudit();
+  void searchOutcome(String status,{int elapsed=0,int count=0}){
+    widget.report?.call('trip_search',{'outcome':status,'matches':count,'latency_ms':elapsed,
+      'routes':direct.map((l)=>l.id).toSet().take(12).join('|')});
+  }
+  void submit(){
+    audit.reset();
+    setState((){submitted=true;results=[];failed=false;choice=-1;});
+    if(direct.isEmpty){searchOutcome('no_route');return;}
+    if(widget.offline||!widget.active){searchOutcome('offline');return;}
+    if(cfg.revision==0||cfg.maintenanceAt(DateTime.now())!=null){searchOutcome('unavailable');return;}
+    refresh(search:true);
+  }
+  Future<void> refresh({bool search=false}) async {
     timer?.cancel();
+    if(widget.compact&&!submitted)return;
     if (paused || !widget.active || cfg.maintenanceAt(DateTime.now()) != null)
       return;
     loadWeather();
     if (busy || direct.isEmpty || cfg.revision == 0) return;
+    final clock=Stopwatch()..start();
     final ticket = ++generation;
     setState(() => busy = true);
     try {
       syncWatch();
       final next = await arrivals(direct, from, to);
       if (!mounted || ticket != generation) return;
+      final count=next.where((a)=>a.remaining>=0&&live(a.bus)).length;
+      if(search)searchOutcome(count==0?'no_bus':'matched',elapsed:clock.elapsedMilliseconds,count:count);
+      for(final error in audit.observe(next,DateTime.now().millisecondsSinceEpoch~/1000)){
+        widget.report?.call('arrival_error',{'absolute_seconds':error});
+      }
       setState(() {
         failed = false;
         results = next;
@@ -266,6 +311,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
       });
     } catch (_) {
       if (mounted && ticket == generation) {
+        if(search)searchOutcome("api_error",elapsed:clock.elapsedMilliseconds);
         setState(() => failed = true);
         publishSnapshot(null);
       }
@@ -361,7 +407,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
       message(context.tr('Alerts unavailable', 'अलर्ट अनुपलब्ध'));
       return;
     }
-    starting = true;
+    setState(()=>starting=true);
     try {
       final ok = await Watch.start(
         from,
@@ -392,7 +438,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
           ),
         );
     } finally {
-      starting = false;
+      if(mounted)setState(()=>starting=false);
     }
   }
 
@@ -435,9 +481,65 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
     );
   }
 
+ bool submitted=false;
+ int choice=-1;
+ Widget compactView(BuildContext context){
+   final t=context.tr,colors=Theme.of(context).colorScheme;
+   final options=direct;
+   final counts=<String,int>{};
+   if(!widget.offline&&!failed){
+     for(final a in results.where((a)=>live(a.bus)&&a.remaining>=0)){
+       counts.update(a.line.id,(v)=>v+1,ifAbsent:()=>1);
+     }
+   }
+   final route=options.isEmpty?null:choice>=0&&choice<options.length?options[choice]:
+     options.where((l)=>counts.containsKey(l.id)).firstOrNull??options.first;
+   final current=results.where((a)=>live(a.bus)&&a.line.id==route?.id).toList();
+   final visible=widget.offline||failed? <Arrival>[]:current;
+   Widget field(bool origin){
+     final value=origin?from:to;
+     return Material(color:colors.surface,borderRadius:BorderRadius.circular(12),clipBehavior:Clip.antiAlias,child:InkWell(
+       onTap:()=>pick(origin),child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:14),child:Row(children:[
+         Text(origin?t('A · From','A · से'):t('B · To','B · तक'),style:TextStyle(color:colors.primary,fontWeight:FontWeight.w600,fontSize:13)),
+         const SizedBox(width:10),Expanded(child:Text(value.isEmpty?t('Choose stop','स्टॉप चुनें'):value,maxLines:2,overflow:TextOverflow.ellipsis,
+           style:const TextStyle(fontSize:15,fontWeight:FontWeight.w600))),const Icon(Icons.keyboard_arrow_down,size:20)]))));
+   }
+   return ListView(padding:const EdgeInsets.fromLTRB(14,12,14,22),children:[
+     Row(children:[Expanded(child:Column(children:[field(true),const SizedBox(height:8),field(false)])),const SizedBox(width:8),
+       IconButton.filledTonal(onPressed:(){choose(to,from);},tooltip:t('Return journey','वापसी'),icon:const Icon(Icons.swap_vert_rounded))]),
+     const SizedBox(height:10),
+     FilledButton(onPressed:busy?null:(){
+       if(from.isEmpty||to.isEmpty){pick(from.isEmpty);return;}
+       submit();
+     },style:FilledButton.styleFrom(minimumSize:const Size(0,48),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(13))),
+       child:busy&&results.isNotEmpty?TransitLoader(label:t('Refreshing','अपडेट हो रहा है'),compact:true):Text(busy?t('Finding buses…','बसें खोज रहे हैं…'):t('Find buses','बसें खोजें'))),
+     if(starting)TransitLoader(label:t('Setting your alert…','अलर्ट सेट हो रहा है…')),
+     if(busy&&results.isEmpty)TransitLoader(label:t('Finding buses…','बसें खोज रहे हैं…')),
+     if(submitted&&route==null)Padding(padding:const EdgeInsets.all(12),child:Text(t('No direct route for these stops','इन स्टॉप के बीच सीधा रूट नहीं मिला'))),
+     if(submitted&&route!=null)...[
+       const SizedBox(height:8),
+       if(options.length>1)Wrap(spacing:6,children:[for(final (i,l) in options.indexed)ChoiceChip(label:Text(counts.containsKey(l.id)?'${l.id} · ${counts[l.id]}':l.id),selected:route==l,onSelected:(_)=>setState(()=>choice=i))]),
+       FareSummary([route],from,to),
+       _TripMap(key:ValueKey('${route.id}/$from/$to/${visible.isNotEmpty}'),line:route,from:from,to:to,arrivals:visible,track:widget.track),
+       const SizedBox(height:12),
+       if(widget.offline||cfg.revision==0||failed)Text(widget.offline?t('Offline · saved route only','ऑफ़लाइन · सेव किया रूट'):t('Live GPS unavailable. Retrying…','लाइव GPS नहीं मिला। फिर कोशिश कर रहे हैं…'))
+       else if(visible.isEmpty&&!busy)Text(t('No recent buses matched this direction. Checking again automatically.','अभी इस दिशा की बस नहीं मिली। हम फिर जाँचेंगे।')),
+       for(final a in visible) ...[
+         Padding(padding:const EdgeInsets.only(top:10),child:Text([
+          if(a.remaining==0)t('At your stop','स्टॉप पर है') else if(a.remaining<0)t('Passed your stop','स्टॉप से निकल गई') else if(a.minutes!=null)t('About ${a.minutes} min','लगभग ${a.minutes} मिनट') else t('ETA unavailable','समय उपलब्ध नहीं'),
+          if(!a.confident)t('Check destination','गंतव्य जाँचें')
+         ].join(' · '),style:TextStyle(color:colors.primary,fontWeight:FontWeight.bold))),
+         RideCard(key:ValueKey(a.bus['bus_id']),bus:a.bus,arrival:a,journey:(from,to),saved:widget.saved.contains(a.bus['bus_id']),
+           save:()=>widget.save(a.bus['bus_id']),alert:()=>arm(a.bus['bus_id']),track:()=>widget.track(a.bus))
+       ],
+       if(watch.isNotEmpty)TextButton(onPressed:()async{await Watch.stop();await syncWatch();},child:Text(t('Stop alert','अलर्ट रोकें')))
+     ]
+   ]);
+ }
   @override
   Widget build(BuildContext context) {
     final t = context.tr, colors = Theme.of(context).colorScheme;
+    if(widget.compact)return compactView(context);
     Widget field(bool start, String value) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
@@ -460,7 +562,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
     final best = next
         .where((a) => a.confident && a.minutes != null)
         .firstOrNull;
-    return RefreshIndicator(
+    return RefreshIndicator.noSpinner(
       onRefresh: () async {
         if (cfg.revision == 0) await MobileConfig.refresh();
         if (mounted) await refresh();
@@ -647,7 +749,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                 ),
             if (!widget.offline && !failed && cfg.revision != 0) ...[
               if (next.isEmpty && busy)
-              const Skeleton()
+              TransitLoader(label:context.tr('Finding buses…','बसें खोज रहे हैं…'))
             else if (next.isEmpty)
               Text(
                 t(
@@ -812,7 +914,7 @@ class RideCard extends StatelessWidget {
         : bus['eta_status'] == 'estimated'
         ? int.tryParse("${bus['eta_minutes']}")
         : null;
-    final distance = arrival?.remaining ?? number(bus['distance_km']);
+    final distance = arrival?.remaining.abs() ?? number(bus['distance_km']);
     final stop = bus['likely_next_stop'];
     final moving = status == 'moving'
         ? t('Moving', 'चल रही है')
@@ -898,7 +1000,7 @@ class RideCard extends StatelessWidget {
                     AnimatedSwitcher(
                       duration: motionTime(context),
                       child: Text(
-                        eta == null
+                        arrival?.remaining==0?t('Arrived','पहुँच गई'): (arrival?.remaining??1)<0?t('Passed','निकल गई'):eta == null
                             ? t('ETA —', 'समय —')
                             : t('~$eta min', '~$eta मिनट'),
                         key: ValueKey(eta),
@@ -1106,29 +1208,30 @@ class Entrance extends StatelessWidget {
   }
 }
 
-class Skeleton extends StatelessWidget {
-  const Skeleton({super.key});
-  @override
-  Widget build(BuildContext context) => Semantics(
-    label: context.tr('Loading', 'लोड हो रहा है'),
-    child: Column(
-      children: [
-        for (final width in [.52, .94, .7])
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: width,
-              child: Container(
-                height: 22,
-                margin: const EdgeInsets.symmetric(vertical: 7),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
+class _TripMap extends StatelessWidget{
+ final Line line;
+ final String from,to;
+ final List<Arrival> arrivals;
+ final ValueChanged<Bus> track;
+ const _TripMap({required this.track,super.key,required this.line,required this.from,required this.to,required this.arrivals});
+ @override Widget build(BuildContext context){
+   final i=line.names.indexOf(from),j=line.names.indexOf(to);
+   final path=[line.points[i],for(final (k,p) in line.path.indexed)if(line.lengths[k]>line.stops[i]&&line.lengths[k]<line.stops[j])p,line.points[j]];
+   return ClipRRect(borderRadius:BorderRadius.circular(18),child:SizedBox(height:235,child:FlutterMap(
+     options:MapOptions(initialCameraFit:CameraFit.coordinates(coordinates:[...path,...arrivals.map((a)=>coords(a.bus)).whereType<LatLng>()],padding:const EdgeInsets.all(40)),maxZoom:18),
+     children:[
+       if(cfg.revision>0)TileLayer(urlTemplate:cfg.url('tiles'),userAgentPackageName:'com.noidabus.noida_bus_tracker'),
+       PolylineLayer(polylines:[Polyline(points:path,strokeWidth:5,color:const Color(0xff006b56))]),
+       MarkerLayer(markers:[
+         for(final start in [true,false])Marker(point:start?path.first:path.last,child:CircleAvatar(backgroundColor:start?const Color(0xff006b56):const Color(0xffa63711),child:Text(start?'A':'B',style:const TextStyle(color:Colors.white)))),
+         for(final a in arrivals)if(coords(a.bus)!=null)Marker(point:coords(a.bus)!,width:64,height:64,rotate:true,
+           alignment:a.remaining==0?Alignment.topCenter:Alignment.center,
+           child:GestureDetector(onTap:()=>track(a.bus),child:CoachView(
+             selected:false,upper:vehicleType(a.bus['bus_id'])=='double',
+             bearing:validBearing(a.bus)??58,hasDirection:validBearing(a.bus)!=null,
+             status:(number(a.bus['speed'])??0)<3?'Stationary':'Fresh GPS'))),
+       ]),
+       const Positioned(bottom:0,right:0,child:ColoredBox(color:Colors.white,child:Text('© OpenStreetMap contributors',style:TextStyle(color:Colors.black,fontSize:10))))
+     ])));
+ }
 }

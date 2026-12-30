@@ -1,3 +1,4 @@
+import 'service_design.dart';
 export 'mobile_config.dart' show needsAndroidUpdate;
 import 'mobile_config.dart';
 import 'dart:async';
@@ -53,17 +54,7 @@ class RequiredNoticeContent {
     );
   }
 
-  static const christmas = RequiredNoticeContent(
-    version: '2.1.16',
-    message:
-        'A new version is required to keep using Noida Bus Tracker. Update now to continue accessing live bus tracking, route information and other services.',
-    features: [
-      'Christmas and New Year themes with full-screen effects',
-      'Improved Nearby Buses and Fleet Map interface',
-      'Remote seasonal theme controls',
-      'Permanent signing for smoother future updates',
-    ],
-  );
+
 }
 
 class UpdateChannels {
@@ -193,6 +184,30 @@ class UpdateStoreButtons extends StatelessWidget {
   }
 }
 
+// Mandatory and optional notices consume the same response at launch/resume.
+Future<Object?>? _request;
+(int,String)? _requestKey;
+final _requestAge=Stopwatch();
+Future<Object?> versionManifest(String version) {
+  final key=(cfg.revision,version);
+  if(_requestKey==key && _request!=null && _requestAge.elapsed.inSeconds<10)return _request!;
+  _requestKey=key;
+  _requestAge..reset()..start();
+  return _request=() async {
+    try {
+      final result=await http.get(cfg.link('version'), headers:{
+        'Cache-Control':'no-cache','X-App-Version':version
+      }).timeout(const Duration(seconds:5));
+      if(result.statusCode==200 && result.bodyBytes.length<=131072 && cfg.revision==key.$1){
+        return jsonDecode(result.body);
+      }
+    }catch(_){
+      // Keep the last verified minimum when offline.
+    }
+    return null;
+  }();
+}
+
 class AndroidUpdateGate extends StatefulWidget {
   final Widget child;
   const AndroidUpdateGate({super.key, required this.child});
@@ -270,20 +285,15 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate>
       if (!ready && saved != null && needsAndroidUpdate(installed!, saved))
         _apply(saved);
       if (mounted && !ready) setState(() => ready = true);
-      final response = await http
-          .get(
-            cfg.link('version'),
-            headers: {'Cache-Control': 'no-cache', 'X-App-Version': installed!},
-          )
-          .timeout(const Duration(seconds: 5));
-      if (revision != cfg.revision) return;
-      if (response.statusCode == 200) {
-        final minimum = jsonDecode(response.body)['minimum_version'];
-        final links = await UpdateChannels.fetch();
-        if (mounted) setState(() => channels = links);
-        if (minimum is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(minimum)) {
-          _apply(minimum);
-          await prefs.setString(cacheKey, minimum);
+      final data=await versionManifest(installed!);
+      if (!mounted || revision != cfg.revision || data is! Map) return;
+      final minimum=data['minimum_version'];
+      if(minimum is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(minimum)){
+        _apply(minimum);
+        await prefs.setString(cacheKey,minimum);
+        if(requiredVersion!=null){
+          final links=await UpdateChannels.fetch();
+          if(mounted&&revision==cfg.revision)setState(()=>channels=links);
         }
       }
     } catch (_) {
@@ -299,7 +309,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate>
   Widget build(BuildContext context) {
     if (!ready)
       return const Scaffold(
-        body: Center(child: TransitLoader(label: 'Checking app version…')),
+        body: Center(child: TransitLoader(label: 'Opening tracker',compact:true)),
       );
     if (requiredVersion == null) return widget.child;
     return RequiredUpdateNotice(
@@ -331,9 +341,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate>
         try {
           if (await launchUrl(
             cfg.link(
-              needsAndroidUpdate(installed ?? '0.0.0', '2.1.16')
-                  ? 'android-update.html'
-                  : 'download',
+              cfg.downloadKey(installed??'0.0.0'),
             ),
             mode: LaunchMode.externalApplication,
           )) {
@@ -341,7 +349,7 @@ class _AndroidUpdateGateState extends State<AndroidUpdateGate>
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    needsAndroidUpdate(installed ?? '0.0.0', '2.1.16')
+                    cfg.downloadKey(installed??'0.0.0')=='android-update.html'
                         ? 'Update guide opened. Follow the instructions for your installed version.'
                         : 'Download requested. Open the APK from your browser downloads.',
                   ),
@@ -380,31 +388,23 @@ class RequiredUpdateNotice extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final remote = channels.requiredNotice;
-    final content = remote?.version == minimum
-        ? remote
-        : minimum == '2.1.16'
-        ? RequiredNoticeContent.christmas
-        : null;
+    final content = remote?.version==minimum?remote:null;
+    final design=ServiceDesign.of(context,'required');
     return PopScope(
       canPop: false,
       child: Scaffold(
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(design.padding),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Image.asset(
-                        'assets/brand.png',
-                        width: 64,
-                        height: 64,
-                      ),
-                    ),
+                    if(design.data['icon']==null)Center(child:Image.asset('assets/brand.png',width:64,height:64))
+                    else design.badge(Icons.system_update_rounded),
                     const SizedBox(height: 16),
                     Text(
                       'MANDATORY UPDATE',
@@ -417,7 +417,7 @@ class RequiredUpdateNotice extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Update required',
+                      design.text('title',design.hindi?'अपडेट ज़रूरी है':'Update required'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.headlineMedium?.copyWith(
                         fontWeight: FontWeight.w800,
@@ -426,8 +426,8 @@ class RequiredUpdateNotice extends StatelessWidget {
                     const SizedBox(height: 12),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        color: colors.errorContainer,
-                        borderRadius: BorderRadius.circular(16),
+                        color: design.accent.withValues(alpha:.13),
+                        borderRadius: BorderRadius.circular(design.radius),
                       ),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -437,18 +437,18 @@ class RequiredUpdateNotice extends StatelessWidget {
                               'Update to version $minimum or later',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.titleLarge?.copyWith(
-                                color: colors.onErrorContainer,
+                                color: colors.onSurface,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              content != null && content.message.isNotEmpty
+                              design.text('message',content != null && content.message.isNotEmpty
                                   ? content.message
-                                  : 'Update Noida Bus Tracker now to continue using live bus tracking, route information and other app services.',
+                                  : 'Update Noida Bus Tracker now to continue using live bus tracking, route information and other app services.',limit:300),
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colors.onErrorContainer,
+                                color: colors.onSurface,
                                 height: 1.45,
                               ),
                             ),
@@ -460,16 +460,16 @@ class RequiredUpdateNotice extends StatelessWidget {
                     if (channel != 'website')
                       FilledButton.icon(
                         key: Key('$channel-update'),
-                        onPressed: onUpdate,
+                        style:design.button,onPressed: onUpdate,
                         icon: const Icon(Icons.storefront),
                         label: Text('Update on ${storeName(channel)}'),
                       )
                     else ...[
                       FilledButton.icon(
                         key: const Key('direct-update'),
-                        onPressed: onUpdate,
+                        style:design.button,onPressed: onUpdate,
                         icon: const Icon(Icons.download),
-                        label: const Text('Update Now · Direct Download'),
+                        label: Text(design.text('action',design.hindi?'अभी अपडेट करें':'Update Now · Direct Download',limit:24)),
                       ),
                       const SizedBox(height: 8),
                       UpdateStoreButtons(channels: channels),

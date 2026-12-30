@@ -149,8 +149,10 @@ class Arrival {
 Arrival? measure(Line line, Bus bus, String from, String to, int now) {
   if (!line.serves(from, to) ||
       !live(bus, now) ||
-      RouteCatalogue.busRoute(bus) != line.id)
+      bus['gps_route_anomaly']==true || bus['possible_diversion']==true ||
+      (RouteCatalogue.busRoute(bus)!=null && RouteCatalogue.busRoute(bus)!=line.id))
     return null;
+  final assigned=RouteCatalogue.busRoute(bus)==line.id;
   final path = bus['route_path_id']?.toString() ?? '';
   final sign = path.endsWith('-OUT')
       ? 0
@@ -172,7 +174,7 @@ Arrival? measure(Line line, Bus bus, String from, String to, int now) {
       heading >= 0 &&
       heading <= 360 &&
       ((heading - here.bearing + 180) % 360 - 180).abs() < 75;
-  if (heading != null && !aligned) return null;
+  if (heading != null && !aligned && (number(bus['speed'])??0)>=2) return null;
   final fix = number(bus['gps_fix_time'])!;
   final trail = (bus['speed_history'] as List? ?? []).whereType<Map>().where((
     p,
@@ -199,17 +201,24 @@ Arrival? measure(Line line, Bus bus, String from, String to, int now) {
     if (km > .12 && elapsed <= 300) recent = true;
     if (elapsed >= 600 && km > 1) break;
   }
-  if (!recent || km < .12 || elapsed <= 0) return null;
-  final left = line.stops[line.names.indexOf(from)] - here.km;
-  final speed = km * 3600 / elapsed;
-  final moving =
-      (bus['movement_status'] ?? bus['vehicle_status']) == 'moving' &&
-      (number(bus['speed']) ?? 0) >= 2;
-  final eta = moving && left > .05 && speed >= 3 && speed <= 90
-      ? (left / speed * 60 - gpsAge(bus, now)! / 60).ceil()
-      : null;
+  final reported=assigned&&sign!=null&&bus['enrichment_status']=='complete'&&
+      ['medium','high'].contains(bus['route_confidence']?.toString().toLowerCase());
+  if ((!recent || km < .12 || elapsed <= 0) && !reported) return null;
+  if(!assigned && !aligned && (count<2||km<.2))return null;
+  final boarding=line.points[line.names.indexOf(from)];
+  final arrived=const Distance()(boarding,point)<=50;
+
+  final left = arrived?0.0:line.stops[line.names.indexOf(from)] - here.km;
+  // Match the website: use recent route progress, then a valid speed fix.
+  final reportedSpeed=number(bus['speed'])??0;
+  final moving = bus['movement_status']!='stationary' && bus['vehicle_status']!='stationary' &&
+      bus['speed_valid']!=false && reportedSpeed>=3 && reportedSpeed<=90;
+  final historical=km>=.12 && elapsed>=45 && recent;
+  final speed=historical?(km*3600/elapsed).clamp(5,75):moving?reportedSpeed:0;
+  final eta=left<=0 || speed<=0 ? null : left<=.3 ? 2 :
+      math.max(2,(left*60/speed-(moving?gpsAge(bus,now)!/60:0)).ceil());
   final reliable =
-      aligned &&
+      assigned && aligned && bus["movement_status"]=="moving" &&
       sign != null &&
       count >= 2 &&
       km >= .2 &&
@@ -244,18 +253,28 @@ typedef TripQuery = ({
 });
 List<Arrival> matchTrip(TripQuery query) {
   final data = jsonDecode(utf8.decode(query.body));
+  if(data['feed_state']=='empty'&&data['buses'] is List&&(data['buses'] as List).isEmpty)return [];
   if (data['feed_state'] != 'available')
     throw const FormatException('GPS unavailable');
   final results = <Arrival>[];
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   for (final bus in (data['buses'] as List).whereType<Bus>()) {
-    if (bus['bus_id'] == null) continue;
+    if (bus['bus_id'] == null || bus['speed_history']!=null&&bus['speed_history'] is! List) continue;
     final matches = <Arrival>[];
     for (final line in query.lines) {
       final arrival = measure(line, bus, query.from, query.to, now);
       if (arrival != null) matches.add(arrival);
     }
-    if (matches.length == 1) results.add(matches.single);
+    if (matches.length == 1) {
+      results.add(matches.single);
+    } else if(matches.length>1){
+      // On shared stretches never count the same physical bus twice.
+      matches.sort((a,b)=>a.line.snap(coords(bus)!).offset.compareTo(b.line.snap(coords(bus)!).offset));
+      final a=matches.first;
+      if(matches.every((m)=>(m.remaining-a.remaining).abs()<.5)){
+        results.add(Arrival(a.line,a.bus,a.remaining,a.progress,a.minutes,false));
+      }
+    }
   }
   results.sort((a, b) => (a.minutes ?? 999).compareTo(b.minutes ?? 999));
   return results;
@@ -329,4 +348,55 @@ Map decodeNearby(NearbyPayload input) {
     }
   }
   return data;
+}
+
+/// One explicit lock. Reordering never mutates the distance-sorted feed.
+class TrackingPin {
+  Bus? _last;
+  String? get id=>_last?['bus_id']?.toString();
+  bool start(Bus bus){
+    final next=bus['bus_id']?.toString();
+    if(next==null||next.isEmpty||id!=null&&id!=next)return false;
+    _last=Bus.from(bus);
+    return true;
+  }
+  void observe(Iterable<dynamic> feed){
+    if(id==null)return;
+    for(final b in feed){if(b['bus_id']==id){_last=Bus.from(b);return;}}
+  }
+  void clear()=>_last=null;
+  Iterable<dynamic> ordered(List<dynamic> feed) sync*{
+    if(id==null){yield* feed;return;}
+    final match=feed.where((b)=>b['bus_id']==id).firstOrNull;
+    yield match??{..._last!,'is_stale':true,'distance_km':null,'eta_minutes':null};
+    yield* feed.where((b)=>b['bus_id']!=id);
+  }
+}
+
+double? validBearing(Bus bus){
+ final h=number(bus['gps_heading']??bus['heading']);
+ return h!=null&&h>=0&&h<=360?h:null;
+}
+
+/// Keep the first confirmed ETA for this search. Only a later fix within
+/// the boarding radius can close the observation. No stop or bus ID is sent.
+class ArrivalAudit {
+  final _due=<String,int>{};
+  final _done=<String>{};
+  void reset(){_due.clear();_done.clear();}
+  Iterable<int> observe(List<Arrival> arrivals,int now) sync*{
+    _due.removeWhere((_,due)=>now-due>1800);
+    for(final a in arrivals){
+      final fix=number(a.bus['gps_fix_time'])?.floor();
+      if(fix==null||!live(a.bus,now))continue;
+      final key='${a.line.id}/${a.line.direction}/${a.bus['bus_id']}';
+      if(_done.contains(key))continue;
+      if(a.remaining==0){
+        final due=_due.remove(key);
+        if(due!=null){_done.add(key);yield (fix-due).abs();}
+      }else if(a.confident&&a.remaining>0&&a.minutes!=null){
+        _due.putIfAbsent(key,()=>now+a.minutes!*60);
+      }
+    }
+  }
 }

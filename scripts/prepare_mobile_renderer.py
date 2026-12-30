@@ -84,6 +84,22 @@ def prepare(dest):
     path = dest / "fleet.html"
     html = re.sub(r'^.*(?:rel="canonical"|support-prompt\.css|src="support\.js).*?$', '',
                   path.read_text(), flags=re.M)
+    # The app's embedded map uses the same low-floor coach styling at icon size.
+    html = replace(html, '<span class="fleet-transit-loader" aria-hidden="true"><svg><use href="#i-bus"/></svg></span>', """
+    <span class="fleet-transit-loader" aria-hidden="true">
+      <svg viewBox="0 0 100 42" style="stroke:none;left:2px;width:34px;top:1px">
+        <defs><linearGradient id="coachBody" x2="0" y2="1"><stop stop-color="#dbfff7"/><stop offset="1" stop-color="#007363"/></linearGradient></defs>
+        <rect x="16" y="2" width="47" height="5" rx="2" fill="#97afb3"/>
+        <rect x="2" y="5" width="94" height="30" rx="4" fill="url(#coachBody)"/>
+        <path fill="#142632" d="M3 8h92v15H3z M34 20h10v13H34z M66 20h10v13H66z"/>
+        <path stroke="#77a0b5" stroke-width="10" stroke-dasharray="6 1.7" d="M5 15h70"/>
+        <path fill="#467589" d="M78 11h16v13H78z"/>
+        <path fill="#ffc24e" d="M81 7h10v3H81zM84 30h5v2h-5z"/>
+        <path stroke="#d4f56c" stroke-width="2" d="M3 24h27l19 6h17"/>
+        <path stroke="#fff" stroke-width="2" d="M78 28h4m9 0h4"/>
+        <g fill="#b9cbd3" stroke="#142632" stroke-width="3"><circle cx="18" cy="34" r="4.5"/><circle cx="59" cy="34" r="4.5"/></g>
+      </svg>
+    </span>""")
     html = replace(html, "</body>", """<script>
     for (const link of document.querySelectorAll('a[href]')) {
         const key = link.getAttribute('href').split('#')[0];

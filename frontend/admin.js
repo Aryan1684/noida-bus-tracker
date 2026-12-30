@@ -377,7 +377,8 @@ function renderMobileAnalytics(data) {
     tableRows("mobileManufacturerTable", data.manufacturers, "name");
     renderPhoneModels(data.models, data.period_label);
     tableRows("mobileAndroidTable", data.android_versions, "name");
-    tableRows("mobileAppVersionTable", data.app_versions, "name");
+    renderRideQuality(data);
+    tableRows("mobileAppVersionTable", (data.app_versions||[]).map(x=>({...x,name:x.name+(data.active_installations?" · "+(100*x.count/data.active_installations).toFixed(1)+"%":"")})), "name");
     tableRows("mobileDistributionTable", data.distribution_builds, "name");
     tableRows("mobileEventTable", data.event_breakdown, "name");
     tableRows("mobileInstallAreaTable", (data.install_areas || []).map(item => ({
@@ -1163,3 +1164,33 @@ async function saveNightSleep(action){
 document.getElementById("nightSleepSave").onclick=()=>saveNightSleep();
 document.getElementById("nightSleepWake").onclick=()=>saveNightSleep("wake");
 document.getElementById("nightSleepAuto").onclick=()=>saveNightSleep("auto");
+
+function renderRideQuality(data) {
+    const root=document.getElementById("rideMetrics");
+    if (!root) return;
+    const q=data.ride_quality;
+    root.replaceChildren();
+    const labels={matched:"Bus found",no_route:"No direct route",no_bus:"No approaching bus",offline:"Offline",api_error:"Request failed",unavailable:"Service unavailable",map:"Map",card:"Bus card",planner:"Planner"};
+    const named=items=>(items||[]).map(x=>({...x,name:labels[x.name]||x.name}));
+    tableRows("rideRoutes",q?.routes,"name");
+    tableRows("rideOutcomes",named(q?.outcomes),"name");
+    tableRows("rideTracking",named(q?.tracking),"name");
+    if(!q){root.textContent="Waiting for the analytics service update.";return;}
+    function metric(label,value,note){
+        const tile=document.createElement("div");
+        for(const [tag,text] of [["span",label],["strong",value],["small",note]]){
+            const item=document.createElement(tag);item.textContent=text;tile.append(item);
+        }
+        root.append(tile);
+    }
+    const ratio=(a,b)=>b?(100*a/b).toFixed(1)+"%":"—";
+    for(const [key,title] of [["startup","First Flutter frame"],["nearby","Nearby response"],["planner","Planner response"]])
+        metric(title,q[key+"_n"]?q[key+"_p95"]+" ms":"—",q[key+"_n"]+" samples");
+    metric("Nearby failures",ratio(q.api_failures,q.nearby_n),q.api_failures+" failed requests");
+    metric("Stale or invalid GPS",ratio(q.stale,q.fixes),q.fixes+" readings");
+    metric("Mean absolute ETA error",q.eta_n?q.eta_mae+" s":"—",q.eta_n+" observed arrivals");
+    for(const n of [1,7]){
+        const r=q["day"+n];metric("Day "+n+" retention",ratio(r.returned,r.eligible),r.returned+" of "+r.eligible+" eligible installs");
+    }
+    metric("Trip searches",q.searches,"Manual searches only");
+}

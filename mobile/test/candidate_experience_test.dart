@@ -103,8 +103,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 250));
       }
       expect(find.text('सरल मोड'), findsOneWidget);
-      expect(find.text('किराया'), findsOneWidget);
-      expect(find.text('5 किमी के अंदर इलेक्ट्रिक बसें'), findsOneWidget);
+      expect(find.text('सफ़र की योजना'), findsOneWidget);
+      expect(find.text('मेरी लोकेशन इस्तेमाल करें'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('English'));
       for (int i = 0; i < 4; i++) {

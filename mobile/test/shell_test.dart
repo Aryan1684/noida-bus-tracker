@@ -12,20 +12,21 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    SharedPreferences.setMockInitialValues({});
+    var dark=false;
+    SharedPreferences.setMockInitialValues({'required_usage_notice_accepted_v1':true,'analytics_visitor_id':'existing-install'});
 
     await tester.pumpWidget(
-      MaterialApp(
+      StatefulBuilder(builder:(ctx,redraw)=>MaterialApp(theme:dark?ThemeData.dark():ThemeData.light(),
         home: Home(
-          dark: false,
+          dark: dark,
           amoled: false,
           palette: 'Mint Transit',
           black: () {},
           language: () {},
-          toggle: () async {},
+          toggle: () async {redraw(()=>dark=!dark);},
           choose: (_) async {},
         ),
-      ),
+      )),
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.drag(find.byKey(const PageStorageKey('nearby')),const Offset(0,-210));
@@ -34,28 +35,34 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('simpleMode')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Electric buses within 5 km'), findsOneWidget);
+    expect(find.text('Use my location'), findsOneWidget);
+    expect(find.byType(TextField),findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('planTrip')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:300));
+    expect(find.text('Find buses'), findsOneWidget);
+    expect(find.text('Where are you going?'), findsNothing);
+    expect(find.text('Choose stop'),findsNWidgets(2));
     expect(find.byType(NavigationBar), findsNothing);
     expect((await SharedPreferences.getInstance()).getBool('simple_mode'),true);
     await tester.tap(find.byKey(const ValueKey('normalMode')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    for (final tab in ['Map', 'Saved', 'Trips','Nearby']) {
-      await tester.tap(
-        find
-            .descendant(
-              of: find.byType(NavigationBar),
-              matching: find.text(tab),
-            )
-            .first,
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.takeException(), isNull);
+    expect(find.byType(NavigationBar),findsNothing);
+    await tester.tap(find.byTooltip('Menu'));
+    await tester.pumpAndSettle();
+    final rows=['Routes & stops','Favourites','Travel cost','Dark mode','Settings'];
+    for(final row in rows){
+      expect(find.text(row),findsOneWidget);
+      expect(tester.getTopLeft(find.text(row)).dx,tester.getTopLeft(find.text(rows.first)).dx);
     }
-    await tester.drag(find.byKey(const PageStorageKey('nearby')),const Offset(0,-210));
-    await tester.pump(const Duration(milliseconds:500));
-    expect(find.byType(FlutterMap), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('darkSwitch')));
+    await tester.pumpAndSettle();
+    expect(dark,true);
+    final prefs=await SharedPreferences.getInstance();
+    expect(prefs.getBool('required_usage_notice_accepted_v1'),true);
+    expect(prefs.getString('analytics_visitor_id'),'existing-install');
+    expect(tester.takeException(),isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));
   });

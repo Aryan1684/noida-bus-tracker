@@ -34,14 +34,15 @@ class CoachView extends StatelessWidget {
   final double bearing;
   final String status;
   final bool selected, upper;
-  const CoachView({super.key,required this.bearing,required this.status,required this.selected,this.upper=false});
+  final bool hasDirection;
+  const CoachView({super.key,required this.bearing,required this.status,required this.selected,this.upper=false,this.hasDirection=true});
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
-    final size = (43 + math.pow(2, (camera.zoom - 15) / 2) * 6).clamp(43, 108).toDouble();
+    final size = ((selected?68:54) + math.pow(2, (camera.zoom - 14) / 2) * 5).clamp(54, 78).toDouble();
     return Center(child: SizedBox.square(dimension: size, child: RepaintBoundary(child: CustomPaint(
       painter: _CoachPainter(((bearing+camera.rotation)/5).round()*5,
-        (45+(camera.zoom-12).clamp(0,8)*2).round(),status,selected,upper)))));
+        (45+(camera.zoom-12).clamp(0,8)*2).round(),status,selected,upper,hasDirection)))));
   }
 }
 
@@ -50,7 +51,8 @@ class _CoachPainter extends CustomPainter {
   final int heading, tilt;
   final String status;
   final bool selected, upper;
-  const _CoachPainter(this.heading,this.tilt,this.status,this.selected,this.upper);
+  final bool direction;
+  const _CoachPainter(this.heading,this.tilt,this.status,this.selected,this.upper,[this.direction=true]);
   @override
   void paint(Canvas canvas,Size size){
     canvas.scale(size.width/128,size.height/128);
@@ -107,14 +109,22 @@ class _CoachPainter extends CustomPainter {
     }
     top(3.2,-1.42,1.42,-5.9,5.9,0xffdbe5db);top(3.23,-1.02,1.02,1.8,5.2,0xffaab9b8);
     for(int j=0;j<9;j++){top(3.25,-.84,.84,2+j*.34,2.12+j*.34,0xff798c8c);}
-    if(fresh){
+    if(fresh&&direction){
       polygon([(0,-5.1,3.21),(1.3,-1.45,3.21),(.65,-1.76,3.21),(.65,1.22,3.21),(-.65,1.22,3.21),(-.65,-1.76,3.21),(-1.3,-1.45,3.21)],0xff103f43);
       polygon([(0,-4.48,3.21),(.91,-2.05,3.21),(.4,-2.30,3.21),(.4,.88,3.21),(-.4,.88,3.21),(-.4,-2.30,3.21),(-.91,-2.05,3.21)],0xffffffff);
+    }
+    if(fresh&&direction){
+      final tip=Offset(64+52*s,67-52*c*u);
+      final forward=Offset(s,-c*u)/math.sqrt(s*s+c*c*u*u);
+      final across=Offset(-forward.dy,forward.dx);
+      final arrow=ui.Path()..addPolygon([tip+forward*10,tip-forward*8+across*10,tip-forward*4,tip-forward*8-across*10],true);
+      canvas.drawPath(arrow,p..style=PaintingStyle.stroke..strokeWidth=4..strokeJoin=StrokeJoin.round..color=Colors.white);
+      canvas.drawPath(arrow,p..style=PaintingStyle.fill..color=const Color(0xff00483e));
     }
     for(final axle in [-3.65,3.55]){wheel(x,axle);}
   }
   @override
-  bool shouldRepaint(_CoachPainter old)=>upper!=old.upper||heading!=old.heading||tilt!=old.tilt||status!=old.status||selected!=old.selected;
+  bool shouldRepaint(_CoachPainter old)=>direction!=old.direction||upper!=old.upper||heading!=old.heading||tilt!=old.tilt||status!=old.status||selected!=old.selected;
 }
 
 /// The same projected coach used on the map, drawn at a fixed street-level angle.

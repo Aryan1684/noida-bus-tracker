@@ -19,6 +19,7 @@ DATABASE_URL = CONFIG["analytics"]
 SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite3")
 
 ALLOWED_EVENTS = {
+    "trip_search", "arrival_error", "nearby_performance",
     "app_open",
     "first_open",
     "app_heartbeat",
@@ -1125,6 +1126,64 @@ def _distribution_activity(rows):
     return [{"name": label, "count": counts[key]} for key,label in (("website","Website APK build"),("phonepe","PhonePe build"),("play","Play Store build"),("unknown","Earlier / unknown build"))]
 
 
+def ride_quality(rows, now=None):
+    """Metrics are limited to the selected, bounded Android event window."""
+    today = (now or datetime.now(timezone.utc)).astimezone(INDIA_TIMEZONE).date()
+    opened, seen, routes, outcomes, entries = {}, defaultdict(set), Counter(), Counter(), Counter()
+    startup, nearby, errors, trip = [], [], [], []
+    failures = stale = total = 0
+    def valid(value, limit=300000):
+        return type(value) is int and 0 <= value <= limit
+    for row in rows:
+        event = row.get('event_name')
+        m = row.get('metadata') or {}
+        visitor = row.get('visitor_id')
+        stamp = _parse_time(row.get('event_time'))
+        if visitor and stamp:
+            day = stamp.astimezone(INDIA_TIMEZONE).date()
+            seen[visitor].add(day)
+            if event == 'first_open':
+                opened[visitor] = min(day, opened.get(visitor, day))
+        if event == 'app_open' and valid(m.get('startup_ms')):
+            startup.append(m['startup_ms'])
+        elif event == 'nearby_performance' and valid(m.get('latency_ms')) and type(m.get('ok')) is bool:
+            nearby.append(m['latency_ms'])
+            failures += int(not m['ok'])
+            if m['ok'] and valid(m.get('total'), 1000) and valid(m.get('stale'), m['total']):
+                stale += m['stale']
+                total += m['total']
+        elif event == 'arrival_error' and valid(m.get('absolute_seconds'), 86400):
+            errors.append(m['absolute_seconds'])
+        elif event == 'trip_search':
+            outcome = m.get('outcome')
+            if outcome not in ('no_route','no_bus','api_error','unavailable','offline','matched'):
+                continue
+            outcomes[outcome] += 1
+            if outcome in ('matched','no_bus','api_error') and valid(m.get('latency_ms')):
+                trip.append(m['latency_ms'])
+            for name in set(str(m.get('routes') or '')[:500].split('|')[:12]):
+                if 0 < len(name) <= 48 and all(c.isalnum() or c in ' ._-' for c in name):
+                    routes[name] += 1
+        elif event == 'bus_follow_toggled' and m.get('following') is True and m.get('entry') in ('map','card','planner'):
+            entries[m['entry']] += 1
+
+    def retention(n):
+        targets = {v: day + timedelta(days=n) for v,day in opened.items() if day + timedelta(days=n) < today}
+        return {'eligible':len(targets),'returned':sum(day in seen[v] for v,day in targets.items())}
+
+    def p95(values):
+        return sorted(values)[(95*len(values)-1)//100] if values else None
+
+    def top(counter):
+        return [{'name':key,'count':value} for key,value in counter.most_common(15)]
+
+    return dict(searches=sum(outcomes.values()), outcomes=top(outcomes), routes=top(routes), tracking=top(entries),
+                day1=retention(1), day7=retention(7), startup_p95=p95(startup), startup_n=len(startup),
+                nearby_p95=p95(nearby), nearby_n=len(nearby), api_failures=failures,
+                planner_p95=p95(trip), planner_n=len(trip), stale=stale, fixes=total,
+                eta_n=len(errors), eta_mae=round(sum(errors)/len(errors)) if errors else None)
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1201,6 +1260,7 @@ def mobile_dashboard(days=30, hours=None):
         "period_label": period_label,
         "window_hours": hours,
         "window_days": days if hours is None else None,
+        "ride_quality": ride_quality(activity_rows),
         "tracked_first_opens_all_time": len(install_ids),
         **installation_evidence,
         **installation_activity_summary(first_opens, native_activity),
@@ -1211,7 +1271,7 @@ def mobile_dashboard(days=30, hours=None):
         "first_opens_in_window": event_counts["first_open"],
         "feature_events": sum(
             count for name, count in event_counts.items()
-            if name not in {"app_open", "first_open", "app_heartbeat"}
+            if name not in {"app_open", "first_open", "app_heartbeat", "nearby_performance", "arrival_error"}
         ),
         "total_events": len(activity_rows),
         "daily": _traffic_series(activity_rows, days=days, hours=hours),

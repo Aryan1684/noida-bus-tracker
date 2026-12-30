@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:noida_bus_tracker/nearby_card.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:noida_bus_tracker/verified.dart';
@@ -56,6 +57,25 @@ Map<String, dynamic> sampleConfig() => {
   },
 };
 void main() {
+  testWidgets('Nearby labels the next stop ETA and hides estimates for stale fixes', (tester) async {
+    final data=sampleConfig()..['fleetTypes']={'DEMO':'double'};
+    config.value=MobileConfig.parse(jsonEncode(data));
+    addTearDown(()=>config.value=MobileConfig.offline());
+    Future<void> show(int age,String status) async {
+      final bus=fix(.018)..addAll({'gps_fix_time':DateTime.now().millisecondsSinceEpoch~/1000-age,
+        'eta_status':status,'eta_minutes':7,'likely_next_stop':'Advant','distance_km':.48});
+      await tester.pumpWidget(MaterialApp(home:Scaffold(body:SizedBox(width:292,child:NearbyCard(
+        bus:bus,saved:false,following:false,save:(){},follow:(){})))));
+    }
+    await show(10,'estimated');
+    expect(find.text('Double-decker'),findsOneWidget);
+    expect(find.text('Next · Advant · ~7 min'),findsOneWidget);
+    await show(5,'arriving');
+    expect(find.text('Next · Advant · Arriving'),findsOneWidget);
+    await show(125,'estimated');
+    expect(find.textContaining('~7 min'),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
   test('verified fares and last departures are leg specific and expire', () {
     final now = DateTime.utc(2030, 1, 1, 10);
     final record = {
@@ -155,6 +175,27 @@ void main() {
     final out = list.firstWhere((l) => l.id == 'Expressway');
     expect(out.serves('Botanical Garden', 'Pari Chowk Gol Chakkar'), true);
     expect(out.serves('Pari Chowk Gol Chakkar', 'Botanical Garden'), false);
+  });
+  test('unassigned recent forward fixes are visible without triggering alerts',(){
+    final bus=fix(.018)..remove('route_id')..remove('route_path_id');
+    bus['enrichment_status']='pending';
+    final match=measure(road,bus,'A','C',5000);
+    expect(match,isNotNull);
+    expect(match!.canAlert,false);
+    expect(measure(road,{...bus,'gps_heading':270},'A','C',5000),isNull);
+    expect(measure(road,{...bus,'speed_history':[]},'A','C',5000),isNull);
+    expect(measure(road,bus,'A','C',5300),isNull);
+    expect(measure(road,fix(.05),'A','C',5000)!.remaining,0);
+    expect(measure(road,fix(.07),'A','C',5000)!.remaining,isNegative);
+  });
+  test('simple planner uses GPS progress even when motion is pending',(){
+    final b=fix(.018)..['movement_status']='unknown';
+    final a=measure(road,b,'A','C',5000)!;
+    expect(a.minutes,7);
+    expect(a.canAlert,false);
+    expect(measure(road,fix(.048),'A','C',5000)!.minutes,2);
+    expect(measure(road,fix(.055),'A','C',5000)!.minutes,isNull);
+    expect(measure(road,{...b,'speed':0,'speed_history':[]},'A','C',5000)!.minutes,isNull);
   });
   test('approaching bus inside window only', () {
     Arrival? match(Bus value) => measure(road, value, 'A', 'C', 5000);

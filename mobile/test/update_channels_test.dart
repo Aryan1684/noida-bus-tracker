@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:noida_bus_tracker/update_gate.dart';
+const highlights=RequiredNoticeContent(version:'2.1.16',message:'Updates',features:['Improved map']);
 void main(){
   testWidgets('required update has direct and disabled store channels',(tester) async{
     var clicked=false;
-    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.16',onUpdate:()=>clicked=true,onClose:(){})));
+    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.16',channels:const UpdateChannels(requiredNotice:highlights),onUpdate:()=>clicked=true,onClose:(){})));
     expect(find.text('Coming Soon'),findsOneWidget);
     expect(find.text('PhonePe Appstore'),findsOneWidget);
     expect(find.text('Google Play Store'),findsOneWidget);
@@ -24,7 +25,7 @@ void main(){
     expect(RequiredNoticeContent.parse({'version':'2.1.17','message':'x','features':[123]}),isNull);
   });
   testWidgets('release highlights match the required version', (tester) async{
-    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.18',onUpdate:(){},onClose:(){},channels:const UpdateChannels(requiredNotice:RequiredNoticeContent.christmas))));
+    await tester.pumpWidget(MaterialApp(home:RequiredUpdateNotice(minimum:'2.1.18',onUpdate:(){},onClose:(){},channels:const UpdateChannels(requiredNotice:highlights))));
     expect(find.text('What’s new in v2.1.16'),findsNothing);
     expect(find.text('Update to version 2.1.18 or later'),findsOneWidget);
   });

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=15">
+<link rel="stylesheet" href="admin.css?v=motion-15">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -211,6 +211,17 @@
     <div id="mobileDailyChart" class="bar-chart"></div>
   </section>
 
+  <section class="panel">
+    <div class="panel-head"><div><span class="eyebrow">ANDROID</span><h2>Journey quality and returning riders</h2></div></div>
+    <div id="rideMetrics" class="ride-metrics"></div>
+    <p>Times show the 95th percentile. Nearby requests are sampled at most once every two minutes per app session. ETA error compares a confirmed estimate with GPS observed within 50 m while the planner is open.</p>
+    <p>Retention counts installations first opened in this window that returned on the indicated IST day. Only completed days qualify. Version share uses active installations. Reports use the most recent 100,000 events in the selected window.</p>
+  </section>
+  <section class="cols">
+    <section class="panel"><h2>Routes matching searches</h2><p>One search can match multiple routes.</p><div id="rideRoutes"></div></section>
+    <section class="panel"><h2>Search outcomes</h2><div id="rideOutcomes"></div></section>
+    <section class="panel"><h2>Tracking started from</h2><div id="rideTracking"></div></section>
+  </section>
   <section class="cols">
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">DEVICE BRAND</span><h2>Phone brands</h2></div></div><div id="mobileBrandTable" class="table"></div></section>
     <section class="panel"><div class="panel-head"><div><span class="eyebrow">MANUFACTURER</span><h2>Device manufacturers</h2></div></div><div id="mobileManufacturerTable" class="table"></div></section>
@@ -377,7 +388,7 @@
     <script src="map-provider.js?v=5"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=48"></script>
+<script src="admin.js?v=49"></script>
 <script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>

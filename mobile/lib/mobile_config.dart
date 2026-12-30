@@ -214,6 +214,11 @@ class MobileConfig {
     return null;
   }
 
+  String downloadKey(String installed){
+    final cut=data['guideBefore'];
+    return cut is String && RegExp(r'^\d+\.\d+\.\d+$').hasMatch(cut) && needsAndroidUpdate(installed,cut)
+      ?'android-update.html':'download';
+  }
   int get revision => data['revision'] ?? 0;
   bool enabled(String feature) => data['features']?[feature] == true;
   // Empty relative URI cannot issue a request while offline.

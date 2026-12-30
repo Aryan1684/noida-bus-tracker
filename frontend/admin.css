@@ -322,3 +322,9 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
   #activitySection .daily-users-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #activitySection .daily-users-cards>div:last-child { grid-column:1/-1 }
 }
+
+.ride-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr));gap:14px;margin:16px 0}
+.ride-metrics div{border-inline-start:3px solid #169679;padding:4px 12px}
+.ride-metrics strong,.ride-metrics small{display:block}
+.ride-metrics strong{font-size:1.45rem;margin:6px 0;font-variant-numeric:tabular-nums}
+.ride-metrics small{opacity:.8}

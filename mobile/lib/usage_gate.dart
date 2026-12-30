@@ -1,3 +1,4 @@
+import 'transit_loader.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -53,7 +54,7 @@ class _UsageGateState extends State<UsageGate> {
   Widget build(BuildContext context) {
     if (accepted == true) return widget.child;
     if (accepted == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: Center(child: TransitLoader(label:'Loading',compact:true)));
     }
     final hi=Localizations.localeOf(context).languageCode=='hi';
     final text = Theme.of(context).textTheme;
@@ -70,10 +71,11 @@ class _UsageGateState extends State<UsageGate> {
           const SizedBox(height: 10),
           Text(hi?'इंस्टॉलेशन गिनने और तकनीकी समस्याएँ समझने के लिए एक रैंडम इंस्टॉलेशन आईडी, सेशन आईडी, ऐप खुलने और इस्तेमाल होने की जानकारी, सक्रियता के अपडेट, फ़ोन मॉडल, Android संस्करण, ऐप संस्करण और भाषा सर्वर को भेजे जाते हैं।':'To count installations and diagnose problems, the app sends a random installation ID, session ID, app opens, feature usage, foreground activity updates, device model, Android version, app version and language to the tracker server.'),
           const SizedBox(height: 12),
+          Text(hi?'रूट नंबर, खोज का नतीजा, लोड होने का समय और आगमन के अनुमान की त्रुटि भी भेजी जाती है। इनमें आपका लिखा पता या सटीक लोकेशन नहीं है।':'Reports include matching route IDs, search outcomes, loading times and arrival estimate errors. These reports exclude typed addresses and exact locations.'),
           Text(hi?'GPS क्षेत्र की जानकारी अलग और वैकल्पिक है। उपयोग की जानकारी देने के लिए सहमत नहीं हैं तो ऐप बंद कर दें।':'GPS area sharing stays separate and optional. If you do not agree to usage analytics, close the app.'),
           const SizedBox(height: 20),
           if (failed) Text(hi?'आपका चयन सेव नहीं हुआ। फिर कोशिश करें।':'Could not save your choice. Please try again.'),
-          FilledButton(onPressed: saving ? null : _agree, child: Text(hi?'सहमत हूँ, आगे बढ़ें':'Agree and continue')),
+          FilledButton(onPressed: saving ? null : _agree, child: saving?const TransitLoader(label:'Saving',compact:true):Text(hi?'सहमत हूँ, आगे बढ़ें':'Agree and continue')),
         ])),
     ))));
   }

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 5,
+  "revision": 6,
   "urls": {
     "nearby": "https://noida-bus-tracker.onrender.com/api/buses/nearby",
     "buses": "https://noida-bus-tracker.onrender.com/api/buses",
@@ -194,5 +194,68 @@
     "UP80LT4120": "normal",
     "UP80LT4121": "normal",
     "UP80LT4126": "normal"
+  },
+  "guideBefore": "2.1.16",
+  "pages": {
+    "maintenance": {
+      "title": "We’ll be back soon",
+      "titleHi": "हम जल्द वापस आएँगे",
+      "action": "Check status",
+      "actionHi": "स्थिति जाँचें",
+      "accent": "#85501B",
+      "icon": "repair",
+      "shape": "round",
+      "layout": "standard",
+      "message": "",
+      "messageHi": ""
+    },
+    "optional": {
+      "title": "Update available",
+      "titleHi": "अपडेट उपलब्ध है",
+      "action": "Update now",
+      "actionHi": "अभी अपडेट करें",
+      "accent": "#006956",
+      "icon": "bus",
+      "shape": "round",
+      "layout": "standard",
+      "message": "",
+      "messageHi": ""
+    },
+    "required": {
+      "title": "Update required",
+      "titleHi": "अपडेट ज़रूरी है",
+      "action": "Update now",
+      "actionHi": "अभी अपडेट करें",
+      "accent": "#18549A",
+      "icon": "shield",
+      "shape": "round",
+      "layout": "standard",
+      "message": "",
+      "messageHi": ""
+    }
+  },
+  "fareEstimate": {
+    "bands": [
+      {
+        "upToKm": 12.499,
+        "inr": 20
+      },
+      {
+        "upToKm": 20,
+        "inr": 30
+      },
+      {
+        "upToKm": 500,
+        "inr": 50
+      }
+    ],
+    "fixed": [
+      {
+        "route": "Expressway",
+        "from": "Botanical Garden",
+        "to": "Pari Chowk Gol Chakkar",
+        "inr": 30
+      }
+    ]
   }
 }

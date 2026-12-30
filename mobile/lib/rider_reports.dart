@@ -1,3 +1,4 @@
+import 'transit_loader.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -75,7 +76,7 @@ class _RiderReportsState extends State<RiderReports> {
               'यात्री की रिपोर्ट · अपुष्ट · 10 मिनट तक',
             ),
           ),
-          if (busy) const LinearProgressIndicator() else Text(report),
+          if (busy) TransitLoader(label:t('Loading reports…','रिपोर्ट लोड हो रही हैं…')) else Text(report),
           for (final option in labels.entries)
             ListTile(
               title: Text(option.value),

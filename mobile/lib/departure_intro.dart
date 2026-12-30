@@ -1,3 +1,4 @@
+import 'transit_loader.dart';
 import 'package:flutter/material.dart';
 
 const _navy = Color(0xff192342);
@@ -43,8 +44,9 @@ class _DepartureIntroState extends State<DepartureIntro> with SingleTickerProvid
     builder: (context, home) {
       final t = clock.value;
       return Stack(fit: StackFit.expand, children: [
-        if (t >= .77 && widget.ready) KeyedSubtree(key: const ValueKey('tracker'), child: home!),
-        if(t>=1 && !widget.ready) const ColoredBox(color:_navy,child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[CircularProgressIndicator(color:_mint),SizedBox(height:16),Text('Restoring preferences…',style:TextStyle(color:_cream,decoration:TextDecoration.none,fontSize:16))]))),
+        // Mount immediately so cached preferences, routes and version checks overlap the intro.
+        if(widget.ready)Offstage(offstage:t<.77,child:IgnorePointer(ignoring:t<1,child:KeyedSubtree(key:const ValueKey('tracker'),child:home!))),
+        if(t>=1 && !widget.ready) const ColoredBox(color:_navy,child:Center(child:Column(mainAxisSize:MainAxisSize.min,children:[TransitLoader(label:'Loading',compact:true),SizedBox(height:16),Text('Restoring preferences…',style:TextStyle(color:_cream,decoration:TextDecoration.none,fontSize:16))]))),
         if (t < 1) ClipPath(
           clipper: _DepartureWipe(_phase(t, .80, 1, Curves.easeInOutCubic)),
           child: ColoredBox(color: _navy, child: Stack(fit: StackFit.expand, children: [
