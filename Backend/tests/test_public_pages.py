@@ -17,7 +17,10 @@ class PublicPageTests(unittest.TestCase):
             self.assertIn(f'data-analytics-path="{page}"', text)
             self.assertEqual(text.count("analytics.js?"), 1, page)
             pages.add(page)
-        self.assertEqual(pages, set(analytics.PUBLIC_PAGES))
+        # The cross-site preview has a virtual analytics path set by embed.js.
+        embed = (Path(__file__).resolve().parents[2] / "frontend/embed.js").read_text()
+        self.assertIn('root.dataset.analyticsPath = "/embedded.html"', embed)
+        self.assertEqual(pages | {"/embedded.html"}, set(analytics.PUBLIC_PAGES))
 
     def test_support_repeat_visits_and_platforms(self):
         def row(path, visitor="a", event="page_view", source="web"):

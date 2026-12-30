@@ -60,7 +60,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(self.document.read_bytes(), DOCUMENT.read_bytes())
 
     def test_mobile_only_fleet_bindings(self):
-        for name in ['fleet.html', 'fleet-map.mjs', 'fleet-motion.mjs', 'fleet-view.mjs',
+        for name in ['fleet.html','coach-model.mjs', 'fleet-map.mjs', 'fleet-motion.mjs', 'fleet-view.mjs',
                      'map-provider.js', 'api-config.js', 'site-status.js', 'analytics.js']:
             copy(ROOT / 'frontend' / name, self.directory)
         prepare(self.directory)

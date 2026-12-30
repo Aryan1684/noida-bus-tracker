@@ -33,15 +33,15 @@ class _TransitMapViewState extends State<TransitMapView> {
 class CoachView extends StatelessWidget {
   final double bearing;
   final String status;
-  final bool selected;
-  const CoachView({super.key,required this.bearing,required this.status,required this.selected});
+  final bool selected, upper;
+  const CoachView({super.key,required this.bearing,required this.status,required this.selected,this.upper=false});
   @override
   Widget build(BuildContext context) {
     final camera = MapCamera.of(context);
     final size = (43 + math.pow(2, (camera.zoom - 15) / 2) * 6).clamp(43, 108).toDouble();
     return Center(child: SizedBox.square(dimension: size, child: RepaintBoundary(child: CustomPaint(
       painter: _CoachPainter(((bearing+camera.rotation)/5).round()*5,
-        (45+(camera.zoom-12).clamp(0,8)*2).round(),status,selected)))));
+        (45+(camera.zoom-12).clamp(0,8)*2).round(),status,selected,upper)))));
   }
 }
 
@@ -49,8 +49,8 @@ typedef _Point = (double,double,double);
 class _CoachPainter extends CustomPainter {
   final int heading, tilt;
   final String status;
-  final bool selected;
-  const _CoachPainter(this.heading,this.tilt,this.status,this.selected);
+  final bool selected, upper;
+  const _CoachPainter(this.heading,this.tilt,this.status,this.selected,this.upper);
   @override
   void paint(Canvas canvas,Size size){
     canvas.scale(size.width/128,size.height/128);
@@ -60,7 +60,8 @@ class _CoachPainter extends CustomPainter {
     void polygon(List<_Point> points,int fill){
       final path=ui.Path();
       for(var i=0;i<points.length;i++){
-        final (x,y,z)=points[i];
+        final (x,y,base)=points[i];
+        final z=upper&&base>=3.2&&base<=3.25?base+1.85:base;
         final a=64+(x*c-y*s)*8.3,b=68+((x*s+y*c)*u-z*d)*8.3;
         if(i==0){path.moveTo(a,b);}else{path.lineTo(a,b);}
       }
@@ -94,6 +95,16 @@ class _CoachPainter extends CustomPainter {
     end(y,-1.42,1.42,.69,3.18,fresh?0xff006856:parked?0xff916216:0xff61736e);
     end(y,-1.28,1.28,1.48,2.95,0xff1d3541);end(y,-1.2,1.2,2.2,2.72,0xff62818b);
     for(final a in [-1,1]){end(y,a*.84,a*1.26,1,1.2,y<0?0xfffff3bc:0xfffa654d);}
+    if(upper){
+      side(x,-5.9,5.9,3.15,5.03,0xffdd632f);
+      end(y,-1.42,1.42,3.15,5.03,0xffb8481f);
+      end(y,-1.25,1.25,3.38,4.80,0xff263f50);
+      for(int j=0;j<7;j++){
+        final a=-5.52+j*1.57;
+        side(x,a,a+1.46,3.38,4.80,j.isOdd?0xff223d52:0xff375771);
+        side(x,a,a+1.46,4.60,4.77,0xffb2dae3);
+      }
+    }
     top(3.2,-1.42,1.42,-5.9,5.9,0xffdbe5db);top(3.23,-1.02,1.02,1.8,5.2,0xffaab9b8);
     for(int j=0;j<9;j++){top(3.25,-.84,.84,2+j*.34,2.12+j*.34,0xff798c8c);}
     if(fresh){
@@ -103,17 +114,18 @@ class _CoachPainter extends CustomPainter {
     for(final axle in [-3.65,3.55]){wheel(x,axle);}
   }
   @override
-  bool shouldRepaint(_CoachPainter old)=>heading!=old.heading||tilt!=old.tilt||status!=old.status||selected!=old.selected;
+  bool shouldRepaint(_CoachPainter old)=>upper!=old.upper||heading!=old.heading||tilt!=old.tilt||status!=old.status||selected!=old.selected;
 }
 
 /// The same projected coach used on the map, drawn at a fixed street-level angle.
 class BusCardArt extends CustomPainter {
   final String status;
-  const BusCardArt(this.status);
+  final bool upper;
+  const BusCardArt(this.status,{this.upper=false});
   @override
   void paint(Canvas canvas,Size size) {
-    _CoachPainter(58,57,status,false).paint(canvas,size);
+    _CoachPainter(58,57,status,false,upper).paint(canvas,size);
   }
   @override
-  bool shouldRepaint(BusCardArt old)=>old.status!=status;
+  bool shouldRepaint(BusCardArt old)=>old.status!=status||upper!=old.upper;
 }

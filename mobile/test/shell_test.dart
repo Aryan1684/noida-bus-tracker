@@ -28,6 +28,8 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.drag(find.byKey(const PageStorageKey('nearby')),const Offset(0,-210));
+    await tester.pump(const Duration(milliseconds:500));
     expect(find.byType(FlutterMap), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('simpleMode')));
     await tester.pump();
@@ -51,6 +53,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull);
     }
+    await tester.drag(find.byKey(const PageStorageKey('nearby')),const Offset(0,-210));
+    await tester.pump(const Duration(milliseconds:500));
     expect(find.byType(FlutterMap), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 10));

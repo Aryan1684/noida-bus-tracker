@@ -38,7 +38,26 @@ def prepare(dest):
         ('TRACKER_API + "/api/web-status"', "window.NoidaMobile.fleetStatus"),
         ("setInterval(check, 15000)", "setInterval(check, window.NoidaMobile.statusPoll)")])
     edit("fleet-map.mjs", [
+        ('el.append(coach);', 'coach.dataset.deck = window.NoidaMobile.decks.includes(entry.fix.id) ? "2" : "1"; el.append(coach);'),
+        ('entry.fix.id + " · " + status', 'entry.fix.id + (window.NoidaMobile.decks.includes(entry.fix.id) ? " · DD · " : " · ") + status'),
         ("createPollPolicy(5000)", "createPollPolicy(window.NoidaMobile.poll)")])
+    edit("coach-model.mjs", [
+        ("function coachArtwork(heading, tilt)", "function coachArtwork(heading, tilt, upper=false)"),
+        ('const key = heading + "/" + tilt;', 'const key = heading + "/" + tilt + "/" + upper;'),
+        ('const u = x*c-y*s', 'if (upper && z>=3.2 && z<=3.25) z+=1.85; const u = x*c-y*s'),
+        ('    top(3.2,', """    if (upper) {
+        side(x,-5.9,5.9,3.15,5.03,"#dd632f");
+        end(y,-1.42,1.42,3.15,5.03,"#b8481f");
+        end(y,-1.25,1.25,3.38,4.80,"#263f50");
+        for(let j=0;j<7;j++) {
+            const a=-5.52+j*1.57;
+            side(x,a,a+1.46,3.38,4.80,j%2?"#223d52":"#375771");
+        }
+    }
+    top(3.2,"""),
+        ('const frame = angle+"/"+pitch;', 'const frame = angle+"/"+pitch+"/"+el.dataset.deck;'),
+        ('"coach-frame-" + angle', '"coach-frame-" + el.dataset.deck + "-" + angle'),
+        ('coachArtwork(angle,pitch);', 'coachArtwork(angle,pitch,el.dataset.deck==="2");')])
     edit("fleet-motion.mjs", [
         ('new URL("./assets/noida-network.json", import.meta.url)', "window.NoidaMobile.catalogue")])
     # Both MapLibre and the 2D fallback use configured tile URLs. Do not

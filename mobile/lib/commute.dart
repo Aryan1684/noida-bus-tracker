@@ -579,7 +579,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
             if (widget.offline || failed || cfg.revision == 0)
               Text(
                 t(
-                  'Live estimates paused. Saved routes are available.',
+                  'Offline routes available. Live estimates paused.',
                   'लाइव अनुमान रुके हैं। सेव किए रूट उपलब्ध हैं।',
                 ),
               )

@@ -96,6 +96,8 @@ class MainActivity : FlutterActivity() {
                     for (key in listOf("poll", "statusPoll")) {
                         settings.put(key, requireNotNull(call.argument<Int>(key)) * 1000)
                     }
+                    val decks = call.argument<List<String>>("decks").orEmpty()
+                    settings.put("decks", org.json.JSONArray(decks))
                     intent.putExtra("settings", settings.toString())
                     for (key in listOf("id", "title", "effect", "color", "accent")) {
                         call.argument<String>(key)?.let { intent.putExtra("season_$key", it.take(100)) }

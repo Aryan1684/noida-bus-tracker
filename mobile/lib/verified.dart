@@ -16,6 +16,11 @@ Iterable<Map> verified(String feature, DateTime now) sync* {
 }
 
 String vehicleType(String id) {
+  final registry=cfg.data['fleetTypes'];
+  if(cfg.enabled('types')&&registry is Map){
+    final kind=registry[id.toUpperCase().replaceAll(RegExp(r'[ -]'),'')];
+    if(kind=='normal'||kind=='double')return kind as String;
+  }
   final types = verified(
     'types',
     DateTime.now(),
