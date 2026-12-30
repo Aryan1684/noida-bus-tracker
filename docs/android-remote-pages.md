@@ -17,3 +17,5 @@ Edit pages.maintenance, pages.optional or pages.required in the active document.
 The maintenance status and return time stay visible. The required version, store channel, approved download destination and mandatory block remain independent of presentation. Never raise the minimum version before a compatible update is available on that channel.
 
 The fareEstimate section supplies distance bands and special direct journeys in either direction. Exact verified prices take precedence. guideBefore controls which older versions need the migration page. The last accepted settings stay cached offline.
+
+During scheduled Fleet Map sleep only, trip searches and trip alerts use the Android Nearby endpoint around the public boarding stop. nightPlannerRadiusKm controls that radius within 1 to 25 km. This does not reopen the sleeping website or use the rider's current position. Normal maintenance and mandatory updates remain in effect.

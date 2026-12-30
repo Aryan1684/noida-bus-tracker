@@ -57,6 +57,24 @@ Map<String, dynamic> sampleConfig() => {
   },
 };
 void main() {
+  test('planner uses boarding stop during website sleep only',()async{
+    config.value=MobileConfig.parse(jsonEncode(sampleConfig()));
+    addTearDown(()=>config.value=MobileConfig.offline());
+    for(final kind in ['sleep','maintenance','update']){
+      var reads=0;
+      final client=MockClient((request)async{
+        reads++;
+        if(reads==1)return http.Response(jsonEncode({'maintenance':true,'kind':kind}),503);
+        expect(request.url.path,'/nearby');
+        expect(request.url.queryParameters['lat'],'28.00000');
+        expect(request.url.queryParameters['lon'],'77.05000');
+        return http.Response('{"feed_state":"available","buses":[]}',200);
+      });
+      final result=arrivals([road],'A','C',client:client);
+      if(kind=='sleep'){expect(await result,isEmpty);expect(reads,2);}
+      else{await expectLater(result,throwsFormatException);expect(reads,1);}
+    }
+  });
   testWidgets('Nearby labels the next stop ETA and hides estimates for stale fixes', (tester) async {
     final data=sampleConfig()..['fleetTypes']={'DEMO':'double'};
     config.value=MobileConfig.parse(jsonEncode(data));

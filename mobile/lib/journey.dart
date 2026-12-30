@@ -287,17 +287,29 @@ Future<List<Arrival>> arrivals(
   http.Client? client,
   Duration timeout = const Duration(seconds: 15),
 }) async {
-  final response = await network.get(
-    cfg.link('buses'),
-    client: client,
-    timeout: timeout,
-    headers: client != null
-        ? null
-        : {
-            'X-App-Version': (await PackageInfo.fromPlatform()).version,
-            'X-App-Platform': 'android',
-          },
-  );
+  final headers=client!=null?null:{
+    'X-App-Version':(await PackageInfo.fromPlatform()).version,
+    'X-App-Platform':'android',
+  };
+  final source=cfg;
+  final requestClock=Stopwatch()..start();
+  var response=await network.get(source.link('buses'),client:client,timeout:timeout,headers:headers);
+  // Fleet Map sleeps independently. The app's Nearby service remains available.
+  // Only a scheduled sleep response permits this fallback, never maintenance.
+  if(response.statusCode==503 && response.bodyBytes.length<=4096 && lines.isNotEmpty){
+    final state=jsonDecode(response.body);
+    if(state is Map && state['maintenance']==true && state['kind']=='sleep' && state['update_required']!=true){
+      final line=lines.firstWhere((l)=>l.serves(from,to));
+      final stop=line.points[line.names.indexOf(from)];
+      final left=timeout-requestClock.elapsed;
+      if(left<=Duration.zero)throw const FormatException('Service unavailable');
+      final radius=number(source.data['nightPlannerRadiusKm']);
+      response=await network.get(source.link('nearby',{
+        'lat':stop.latitude.toStringAsFixed(5),'lon':stop.longitude.toStringAsFixed(5),
+        'radius':(radius??25).clamp(1,25).toString(),
+      }),headers:headers,timeout:left,client:client);
+    }
+  }
   if (response.statusCode != 200)
     throw const FormatException('Service unavailable');
   return compute(matchTrip, (
