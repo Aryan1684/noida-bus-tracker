@@ -182,6 +182,7 @@ def with_early_route(bus, now):
     elif stop.startswith(("Akash (Yamuna", "Airport Surface Parking")):
         return bus
     return dict(bus, route_id=family, route=family or "Shared corridor", route_confidence="Low",
+                route_source="early_gps", route_origin_fix_time=fix,
                 likely_next_stop=stop, likely_towards=stop, stop_source="early_gps",
                 likely_destination=None, destination_confidence="Unknown",
                 eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",

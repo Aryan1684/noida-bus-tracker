@@ -12,7 +12,11 @@ def public_stop(bus, now):
     if hinted is bus:
         hinted = with_early_route(bus, now)
     if hinted is not bus:
-        return hinted
+        if hinted.get("stop_source") != "early_gps" or bus.get("enrichment_status") != "pending":
+            return hinted
+        # The card can show the new corridor immediately, but keep the last
+        # completed stop until this fix is processed or the estimate expires.
+        bus = hinted
     prior = bus.get("previous_route_estimate")
     if not isinstance(prior, dict):
         return bus

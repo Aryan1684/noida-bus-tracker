@@ -154,3 +154,33 @@ class EarlyRoutes(unittest.TestCase):
             upstream.iter_content.return_value = [json.dumps({"buses": [self.row]}).encode()]
             response = _forward("GET", "/api/buses/nearby", [], {}, "https://worker.example", "test")
             self.assertEqual(json.loads(response.body)["buses"][0]["route_id"], "R3")
+
+    def test_early_badge_preserves_valid_completed_stop_while_pending(self):
+        now = time.time()
+        prior = {"next_stop": "Phase 2", "origin_fix_time": now - 60}
+        bus = dict(self.row, previous_route_estimate=prior)
+        card = public_stop(bus, now)
+        self.assertEqual(card["route_id"], "R3")
+        self.assertEqual(card["route_source"], "early_gps")
+        self.assertEqual(card["stop_source"], "previous_estimate")
+        self.assertEqual(card["likely_next_stop"], "Phase 2")
+        self.assertEqual(card["likely_towards"], "Phase 2")
+        self.assertIsNone(card["eta_minutes"])
+        self.assertNotIn("route_id", bus)
+        for updated in (public_stop(bus, now+61),
+                        public_stop(dict(bus, enrichment_status="complete"), now)):
+            self.assertEqual(updated["likely_next_stop"], "Kulesara")
+
+    def test_split_api_keeps_older_worker_badge_and_prior_stop(self):
+        row = dict(self.row, route_id="R3", stop_source="early_gps",
+                   likely_next_stop="Kulesara", previous_route_estimate={
+                       "next_stop":"Phase 2", "origin_fix_time":time.time()-30})
+        with patch("services.backend_role.requests.Session.request") as request:
+            upstream = request.return_value.__enter__.return_value
+            upstream.status_code = 200
+            upstream.headers = {"content-type":"application/json", "x-tracker-stop-format":"3"}
+            upstream.iter_content.return_value = [json.dumps({"buses":[row]}).encode()]
+            response = _forward("GET", "/api/buses/nearby", [], {}, "https://worker.example", "test")
+            card = json.loads(response.body)["buses"][0]
+            self.assertEqual(card["route_id"], "R3")
+            self.assertEqual(card["likely_next_stop"], "Phase 2")
