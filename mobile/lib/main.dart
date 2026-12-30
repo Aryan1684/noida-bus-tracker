@@ -15,6 +15,7 @@ import 'feedback_rating.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
 import 'mode_wipe.dart';
+import 'fleet_entry.dart';
 import 'speed_history_chart.dart';
 import 'update_gate.dart';
 import 'coach_view.dart';
@@ -928,11 +929,23 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(cfg.revision==0){_toast(context.tr('Offline · map unavailable','ऑफ़लाइन · मैप उपलब्ध नहीं'));return;}
   _openingFleet=true;
   if(!mounted){_openingFleet=false;return;}
-  _loadingNotice(context.tr('Opening Fleet Map…','फ़्लीट मैप खोल रहे हैं…'));
-  unawaited(_analytics('fleet_map_opened'));
+  final source=cfg;
+  final bar=_loadingNotice(context.tr('Checking Fleet Map…','फ़्लीट मैप की स्थिति देख रहे हैं…'));
   try {
+    await enterFleet(context,hindi:context.hindi,check:()async{
+      try{
+        final uri=source.link('fleetStatus');
+        if(uri==source.link('maintenance'))throw const FormatException();
+        final r=await http.get(uri,headers:{'Cache-Control':'no-cache'},timeout:const Duration(seconds:5)).timeout(const Duration(seconds:6));
+        if(r.statusCode!=200 || r.bodyBytes.length>65536)throw const FormatException();
+        return utf8.decode(r.bodyBytes);
+      }finally{if(mounted)bar.close();}
+    },open:()async{
+      if(!mounted||maintenanceMode||source.revision!=cfg.revision)return;
+      unawaited(_analytics('fleet_map_opened'));
     final event=widget.event;
     await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'hindi':context.hindi,'url':cfg.url('fleet.html'),'decks': [if(cfg.enabled('types')&&cfg.data['fleetTypes'] is Map) for(final e in (cfg.data['fleetTypes'] as Map).entries) if(e.value=='double'&&RegExp(r'^UP[0-9A-Z]{8}$').hasMatch(e.key.toString()))e.key.toString()],'origin':cfg.url('fleetOrigin'),'backup':cfg.url('fleetBackup'),'tiles':cfg.url('tiles'),'poll':cfg.seconds('fleet'),'statusPoll':cfg.seconds('status'),for(final name in ['fleetStatus','fleetBuses','fleet.html','support.html','data-sources.html','contact.html','privacy.html','event','area','demand','catalogue'])name:cfg.url(name),'analytics':true,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
+    });
   } catch (_) {
     if (mounted) _toast(context.tr('The fleet map could not open. Please try again.','फ़्लीट मैप नहीं खुला। फिर कोशिश करें।'));
   } finally {_openingFleet=false;}
