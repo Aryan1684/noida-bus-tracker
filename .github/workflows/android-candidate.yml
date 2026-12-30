@@ -1,0 +1,73 @@
+name: Encrypted Android candidates
+on:
+  push:
+    branches: [android/2.1.18-private-38]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.repository == 'Aryan1684/noida-bus-tracker' && github.ref == 'refs/heads/android/2.1.18-private-38'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CONFIG_URL: ${{ vars.MOBILE_CONFIG_URL || 'https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/main/Backend/mobile-config.json' }}
+      RECIPIENT: age19fr2q98l29xweptgm8u7p94v73acm578cgt2t4qfntelsqf483nsuhudtk
+      RELEASE_VERSION: 2.1.18
+      RELEASE_BUILD: '38'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Validate distribution settings before signing
+        run: |
+          set -euo pipefail
+          grep -Fx "version: $RELEASE_VERSION+$RELEASE_BUILD" mobile/pubspec.yaml
+          python3 -c 'import os, urllib.parse as u; from scripts.mobile_config import validate_url; assert not u.urlsplit(validate_url(os.environ["CONFIG_URL"])).query'
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          printf 'check' | age -r "$RECIPIENT" > /dev/null
+          python3 -m unittest scripts.test_mobile_config scripts.test_android_candidate
+          python3 scripts/verify_android_candidate.py
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.38.9"
+      - name: Prepare Android project and test all channels
+        run: |
+          (cd mobile && flutter create --no-pub --platforms=android --org com.noidabus .)
+          bash scripts/package_android_fleet.sh
+          cd mobile
+          rm -f test/widget_test.dart
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub --no-fatal-infos lib test
+          flutter test --no-pub
+          for channel in phonepe govin; do
+            flutter test --no-pub --dart-define="APP_DISTRIBUTION=$channel" test/distribution_test.dart
+          done
+      - name: Confirm permanent certificate before Gradle
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: python3 scripts/configure_android_signing.py
+      - name: Build, verify and encrypt each APK
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/encrypted"
+          for channel in website phonepe govin; do
+            bash scripts/build_store_apk.sh "$channel"
+            age -r "$RECIPIENT" -o "$RUNNER_TEMP/encrypted/$channel.apk.age" "$RUNNER_TEMP/noida-$channel.apk"
+          done
+          test "$(sha256sum "$RUNNER_TEMP"/noida-*.apk | cut -d' ' -f1 | sort -u | wc -l)" -eq 3
+      - name: Remove ephemeral signing files
+        if: always()
+        run: rm -f mobile/android/key.properties mobile/android/app/ci-release.jks
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-android-2.1.18-38
+          compression-level: 0
+          path: ${{ runner.temp }}/encrypted/*.apk.age
+          if-no-files-found: error
+          retention-days: 1

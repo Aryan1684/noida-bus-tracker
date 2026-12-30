@@ -10,15 +10,15 @@ double _phase(double t, double start, double end, [Curve curve = Curves.easeOutC
 
 class DepartureIntro extends StatefulWidget {
   final Widget child;
-  final bool ready;
-  const DepartureIntro({super.key, required this.child, this.ready=true});
+  final bool ready,quick;
+  const DepartureIntro({super.key, required this.child, this.ready=true,this.quick=false});
   @override
   State<DepartureIntro> createState() => _DepartureIntroState();
 }
 
 class _DepartureIntroState extends State<DepartureIntro> with SingleTickerProviderStateMixin {
   late final AnimationController clock = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 3000),
+    vsync: this, duration: Duration(milliseconds: widget.quick?300:3000),
   );
   bool started = false;
 
@@ -99,10 +99,10 @@ class _Assembly extends CustomPainter {
     final orbit = 1-_phase(t,.08,.78,Curves.easeInOutCubic);
     final projection = Matrix4.identity()
       ..setEntry(3,2,.0026)
-      ..translate(64.0,68.0)
+      ..translateByDouble(64.0,68.0,0,1)
       ..rotateY(-.86*orbit)
       ..rotateX(.32*orbit)
-      ..translate(-64.0,-68.0);
+      ..translateByDouble(-64.0,-68.0,0,1);
     canvas.transform(projection.storage);
     final span = size.width / scale / 2 + 90;
     final glide = _phase(t,0,.46,Curves.easeInOutCubic);

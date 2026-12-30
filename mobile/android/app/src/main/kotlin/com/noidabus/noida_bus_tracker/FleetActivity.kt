@@ -11,7 +11,8 @@ import android.webkit.*
 import android.widget.FrameLayout
 
 class FleetActivity : Activity() {
-    private val origin = "https://noidabus.netlify.app"
+    private val fleet by lazy { Uri.parse(intent.getStringExtra("url") ?: "") }
+    private val origin by lazy { "${fleet.scheme}://${fleet.authority}" }
     private lateinit var browser: WebView
     private var locationReply: GeolocationPermissions.Callback? = null
     private var locationOrigin = ""
@@ -40,18 +41,11 @@ class FleetActivity : Activity() {
                 val uri = request.url
                 if (uri.scheme != "https" || request.method != "GET") return null
                 val path = uri.path ?: return null
-                // Use the current web route catalogue, with an explicit packaged fallback.
-                if (uri.host == "noidabus.netlify.app" && path == "/assets/noida-network.json" && uri.getQueryParameter("bundled") != "1") return null
-                val asset = when {
-                    uri.host == "noidabus.netlify.app" -> path.removePrefix("/")
-                    uri.host == "cdn.jsdelivr.net" -> when (path) {
-                        "/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js", "/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css",
-                        "/npm/leaflet@1.9.4/dist/leaflet.js", "/npm/leaflet@1.9.4/dist/leaflet.css" ->
-                            "vendor/" + path.substringAfterLast("/")
-                        else -> return null
-                    }
-                    else -> return null
-                }
+                if (uri.authority != fleet.authority) return null
+                val directory = fleet.path.orEmpty().substringBeforeLast("/") + "/"
+                if (!path.startsWith(directory)) return null
+                val asset = if (path == fleet.path) "fleet.html" else path.removePrefix(directory)
+                if (asset == "assets/noida-network.json" && uri.getQueryParameter("bundled") != "1") return null
                 if (asset.split('/').any { it == ".." || it.isEmpty() }) return null
                 val type = when (asset.substringAfterLast('.')) {
                     "mjs", "js" -> "application/javascript"
@@ -62,14 +56,19 @@ class FleetActivity : Activity() {
                     else -> return null
                 }
                 return try {
-                    WebResourceResponse(type, "UTF-8", assets.open("fleet/$asset"))
+                    val stream = assets.open("fleet/$asset")
+                    if (asset == "api-config.js") {
+                        val settings = requireNotNull(intent.getStringExtra("settings"))
+                        val header = "window.NoidaMobile=Object.freeze($settings);\n"
+                        WebResourceResponse(type, "UTF-8", java.io.SequenceInputStream(header.byteInputStream(), stream))
+                    } else WebResourceResponse(type, "UTF-8", stream)
                 } catch (_: java.io.IOException) { null }
             }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
                 val uri = request.url
                 if (uri.scheme != "https") return true
-                if (uri.host == "noidabus.netlify.app" && uri.path in listOf("/", "/index.html", "/nearby.html")) {
+                if (uri.authority == fleet.authority && uri.path in listOf("/", "/index.html", "/nearby.html")) {
                     finish()
                     return true
                 }
@@ -86,7 +85,7 @@ class FleetActivity : Activity() {
             }
         }
         if (state == null || browser.restoreState(state) == null) {
-            val url = Uri.parse("$origin/fleet.html").buildUpon().appendQueryParameter("appSeason", "1")
+            val url = fleet.buildUpon().appendQueryParameter("appSeason", "1")
             for (key in listOf("id", "title", "effect", "color", "accent")) {
                 intent.getStringExtra("season_$key")?.let { url.appendQueryParameter("season_$key", it) }
             }

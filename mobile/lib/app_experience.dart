@@ -1,10 +1,11 @@
+import 'mobile_config.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'secure_http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const experienceOrigin = 'https://noidabus.netlify.app';
+
 const experiencePaths = {'support.html','community.html','contact.html','privacy.html','about.html'};
 const experienceCache = 'app_experience_v1';
 const frostPreference = 'app_season_effects_v1';
@@ -66,7 +67,7 @@ class AppExperience {
   SeasonalEvent? active(DateTime now){for(final e in events){if(e.active(now))return e;}return null;}
 }
 Future<AppExperience> fetchExperience() async {
-  final response=await http.get(Uri.parse('$experienceOrigin/app-experience.json'),headers:{'Cache-Control':'no-cache'}).timeout(const Duration(seconds:8));
+  final response=await http.get(cfg.link('experience'),headers:{'Cache-Control':'no-cache'}).timeout(const Duration(seconds:8));
   if(response.statusCode!=200||response.bodyBytes.length>40000)throw const FormatException('Config unavailable');
   final text=utf8.decode(response.bodyBytes),value=AppExperience.parse(text);
   await (await SharedPreferences.getInstance()).setString(experienceCache,text);

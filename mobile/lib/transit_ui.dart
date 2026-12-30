@@ -6,14 +6,14 @@ Duration motionTime(BuildContext context, [int milliseconds = 260]) =>
         : Duration(milliseconds: milliseconds);
 
 const appPalettes = <String,Color>{
-  'Mint Transit': Color(0xff286957), 'Pacific': Color(0xff00649c),
+  'Mint Transit': Color(0xff00665a), 'Pacific': Color(0xff00649c),
   'Indigo': Color(0xff5045bd), 'Orchid': Color(0xff914690),
   'Rose': Color(0xffac4265), 'Terracotta': Color(0xffa34b2b),
   'Saffron': Color(0xff926100), 'Olive': Color(0xff61752e),
   'Lagoon': Color(0xff007b81), 'Graphite': Color(0xff546477),
 };
 
-ThemeData transitTheme(Brightness brightness, String palette, {Color? seasonalColor}) {
+ThemeData transitTheme(Brightness brightness, String palette, {Color? seasonalColor,bool amoled=false}) {
 
   final colors = ColorScheme.fromSeed(
     seedColor: seasonalColor??appPalettes[palette]!,
@@ -23,9 +23,9 @@ ThemeData transitTheme(Brightness brightness, String palette, {Color? seasonalCo
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: colors.surfaceContainerLow,
+    scaffoldBackgroundColor: brightness==Brightness.light?const Color(0xfffffcf5):amoled?Colors.black:colors.surfaceContainerLow,
     appBarTheme: AppBarTheme(
-      backgroundColor: colors.surfaceContainerLow,
+      backgroundColor: brightness==Brightness.light?const Color(0xfffffcf5):amoled?Colors.black:colors.surfaceContainerLow,
       scrolledUnderElevation: 0,
       centerTitle: false,
     ),

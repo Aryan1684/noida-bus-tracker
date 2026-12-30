@@ -17,35 +17,36 @@ class NearbyBoard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hi=Localizations.localeOf(context).languageCode=='hi';
     final colors = Theme.of(context).colorScheme;
     final reduced = MediaQuery.disableAnimationsOf(context);
     return ClipRRect(borderRadius:BorderRadius.circular(24), child:ColoredBox(
-      color:Color.alphaBlend(((effects?event?.color:null)??colors.primary).withValues(alpha:(effects&&event!=null)?0.42:0.18),const Color(0xff14213a)),
+      color:Color.alphaBlend(((effects?event?.color:null)??colors.primary).withValues(alpha:(effects&&event!=null)?0.42:0.18),const Color(0xff053e40)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Padding(padding:const EdgeInsets.fromLTRB(20,18,16,0),child:Column(
           crossAxisAlignment:CrossAxisAlignment.start,children:[
-            const Text('Nearby buses',style:TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.w800,letterSpacing:-1)),
+            Text(hi?'आसपास की बसें':'Nearby buses',style:const TextStyle(color:Colors.white,fontSize:28,fontWeight:FontWeight.w800,letterSpacing:-1)),
             if(event!=null) Padding(padding:const EdgeInsets.only(top:5),child:Wrap(crossAxisAlignment:WrapCrossAlignment.center,spacing:8,runSpacing:4,children:[
               Text(event!.greeting.isEmpty?event!.title:event!.greeting,style:TextStyle(color:event!.accent,fontSize:16,fontWeight:FontWeight.w800)),
               if(onToggle!=null) TextButton.icon(onPressed:onToggle,style:TextButton.styleFrom(foregroundColor:Colors.white,minimumSize:const Size(48,44)),icon:Icon(effects?Icons.ac_unit:Icons.circle_outlined,size:17),label:Text(effects?'Effects on':'Effects off')),
             ])),
             const SizedBox(height:3),
-            Text(checked ? '$count ${count==1?'bus':'buses'} within ${radius.toStringAsFixed(0)} km at last check' : 'Noida & Greater Noida electric buses',
+            Text(hi?(checked?'${radius.toStringAsFixed(0)} किमी में $count बसें':'नोएडा और ग्रेटर नोएडा की इलेक्ट्रिक बसें'):checked ? '$count ${count==1?'bus':'buses'} within ${radius.toStringAsFixed(0)} km at last check' : 'Noida & Greater Noida electric buses',
               style:const TextStyle(color:Color(0xffd2dfea),fontSize:13)),
           ])),
         SizedBox(height:96,child:RepaintBoundary(child:TweenAnimationBuilder<double>(
           tween:Tween(begin:reduced?1.0:0.0,end:1.0),duration:reduced?Duration.zero:const Duration(milliseconds:1150),
           curve:Curves.easeOutCubic,builder:(_,value,child)=>CustomPaint(
             painter:_Expressway(value,colors.primaryContainer))))),
-        Material(color:const Color(0xff132034),child:InkWell(onTap:openFleet,
-          child:const Padding(padding:EdgeInsets.symmetric(horizontal:20,vertical:13),
+        Material(color:const Color(0xff063435),child:InkWell(onTap:openFleet,
+          child:Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:13),
             child:Row(children:[Icon(Icons.map_outlined,color:Color(0xff9ee9cc)),SizedBox(width:10),
-              Expanded(child:Text('Electric Fleet Map',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+              Expanded(child:Text(hi?'इलेक्ट्रिक फ़्लीट मैप':'Electric Fleet Map',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
               Icon(Icons.arrow_forward_rounded,color:Colors.white,size:19)])))),
-        if(openRoutes!=null) Material(color:const Color(0xff132034),child:InkWell(onTap:openRoutes,
-          child:const Padding(padding:EdgeInsets.symmetric(horizontal:20,vertical:13),
+        if(openRoutes!=null) Material(color:const Color(0xff063435),child:InkWell(onTap:openRoutes,
+          child:Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:13),
             child:Row(children:[Icon(Icons.route_outlined,color:Color(0xffffba9e)),SizedBox(width:10),
-              Expanded(child:Text('Routes',style:TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
+              Expanded(child:Text(hi?'रूट':'Routes',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w700))),
               Icon(Icons.arrow_forward_rounded,color:Colors.white,size:19)])))),
       ])));
   }

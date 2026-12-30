@@ -1,7 +1,7 @@
 name: noida_bus_tracker
 description: Live Noida electric bus tracking app.
 publish_to: "none"
-version: 2.1.17+36
+version: 2.1.18+38
 
 environment:
   sdk: ">=3.8.0 <4.0.0"
@@ -10,6 +10,10 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.5.0
+  flutter_foreground_task: ^9.2.0
+  flutter_local_notifications: ^19.5.0
+  flutter_localizations:
+    sdk: flutter
   geolocator: ^14.0.2
   flutter_map: ^8.2.2
   latlong2: ^0.9.1

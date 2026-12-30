@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "revision": 3,
+  "urls": {
+    "nearby": "https://noida-bus-tracker.onrender.com/api/buses/nearby",
+    "buses": "https://noida-bus-tracker.onrender.com/api/mobile/buses",
+    "search": "https://noida-bus-tracker.onrender.com/api/search-location",
+    "version": "https://noida-bus-tracker.onrender.com/api/android-version",
+    "maintenance": "https://noida-bus-tracker.onrender.com/api/maintenance",
+    "event": "https://noida-bus-tracker.onrender.com/api/analytics/event",
+    "demand": "https://noida-bus-tracker.onrender.com/api/analytics/location-demand",
+    "area": "https://noida-bus-tracker.onrender.com/api/analytics/search-area",
+    "report": "https://noida-bus-tracker.onrender.com/api/report",
+    "feedback": "https://noida-bus-tracker.onrender.com/api/feedback/v2",
+    "seats": "https://noida-bus-tracker.onrender.com/api/mobile/seats",
+    "support.html": "https://noidabus.netlify.app/support.html",
+    "community.html": "https://noidabus.netlify.app/community.html",
+    "privacy.html": "https://noidabus.netlify.app/privacy.html",
+    "terms.html": "https://noidabus.netlify.app/terms.html",
+    "cookies.html": "https://noidabus.netlify.app/cookies.html",
+    "about.html": "https://noidabus.netlify.app/about.html",
+    "data-sources.html": "https://noidabus.netlify.app/data-sources.html",
+    "accessibility.html": "https://noidabus.netlify.app/accessibility.html",
+    "contact.html": "https://noidabus.netlify.app/contact.html",
+    "fleet.html": "https://noidabus.netlify.app/fleet.html",
+    "android-update.html": "https://noidabus.netlify.app/android-update.html",
+    "catalogue": "https://noidabus.netlify.app/assets/noida-network.json",
+    "experience": "https://noidabus.netlify.app/app-experience.json",
+    "channels": "https://noidabus.netlify.app/app-update-channels.json",
+    "download": "https://noidabus.netlify.app/downloads/noida-bus-tracker-install.apk",
+    "legacy": "https://noidabus.netlify.app/downloads/noida-bus-tracker.apk",
+    "fleetOrigin": "https://noida-bus-tracker-processing.onrender.com",
+    "fleetBackup": "https://noida-bus-tracker.vercel.app/api/gps-backup",
+    "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    "weather": "https://api.open-meteo.com/v1/forecast?latitude=28.54&longitude=77.39&current=temperature_2m,precipitation&timezone=Asia%2FKolkata",
+    "fleetBuses": "https://noida-bus-tracker.onrender.com/api/mobile/buses",
+    "fleetStatus": "https://noida-bus-tracker.onrender.com/api/maintenance",
+    "mapConfig": "https://noida-bus-tracker-processing.onrender.com/api/map-config"
+  },
+  "seconds": {
+    "nearby": 10,
+    "trip": 20,
+    "saver": 60,
+    "status": 30,
+    "maintenance": 60,
+    "urgent": 10,
+    "heartbeat": 180,
+    "config": 180,
+    "weather": 900,
+    "experience": 300,
+    "fleet": 10,
+    "watch": 30
+  },
+  "features": {
+    "weather": true,
+    "voice": true,
+    "alerts": true,
+    "widget": true,
+    "diversion": true,
+    "seats": true,
+    "fares": false,
+    "lastBus": false,
+    "types": false,
+    "metro": true,
+    "sharing": true
+  },
+  "verified": {
+    "fares": [],
+    "lastBus": [],
+    "types": []
+  },
+  "mirrors": [
+    "https://noida-bus-tracker.onrender.com/api/mobile/config"
+  ],
+  "maintenance": {
+    "enabled": false,
+    "message": "",
+    "expires_at": null
+  },
+  "failover": {
+    "buses": "https://noida-bus-tracker-processing.onrender.com/api/mobile/buses",
+    "nearby": "https://noida-bus-tracker-processing.onrender.com/api/buses/nearby",
+    "maintenance": "https://noida-bus-tracker-processing.onrender.com/api/maintenance",
+    "search": "https://noida-bus-tracker-processing.onrender.com/api/search-location",
+    "version": "https://noida-bus-tracker-processing.onrender.com/api/android-version"
+  },
+  "stores": {
+    "phonepe": null,
+    "govin": null
+  }
+}
