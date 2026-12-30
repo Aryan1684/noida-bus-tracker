@@ -23,7 +23,7 @@ class ModeWipeState extends State<ModeWipe>
     }
     normal = !simple;
     pending = commit;
-    clock.duration = const Duration(milliseconds: 400);
+    clock.duration = Duration(milliseconds: simple ? 400 : 550);
     clock.forward(from: 0);
   }
 

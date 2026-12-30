@@ -49,7 +49,7 @@ void main() {
     expect((await SharedPreferences.getInstance()).getBool('simple_mode'),true);
     await tester.tap(find.byKey(const ValueKey('normalMode')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 550));
     expect(find.byType(NavigationBar),findsNothing);
     await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();

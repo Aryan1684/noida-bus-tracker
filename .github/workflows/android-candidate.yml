@@ -13,8 +13,8 @@ jobs:
     env:
       CONFIG_URL: ${{ vars.CANDIDATE_MOBILE_CONFIG_URL || 'https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/android/2.1.18-private-38/Backend/mobile-config.json' }}
       RECIPIENT: age1atv4qrkfm70gcgguu5cs458mcwe9xwckkgrqh0567s5uwlxnp4cqex3r6d
-      RELEASE_VERSION: 2.1.21
-      RELEASE_BUILD: '41'
+      RELEASE_VERSION: 2.1.22
+      RELEASE_BUILD: '42'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,7 +70,7 @@ jobs:
         run: rm -f mobile/android/key.properties mobile/android/app/ci-release.jks
       - uses: actions/upload-artifact@v4
         with:
-          name: encrypted-android-2.1.21-41
+          name: encrypted-android-2.1.22-42
           compression-level: 0
           path: ${{ runner.temp }}/encrypted/*.apk.age
           if-no-files-found: error

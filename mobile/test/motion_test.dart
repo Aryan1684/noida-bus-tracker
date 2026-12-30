@@ -41,10 +41,11 @@ void main(){
      await t.pumpWidget(MaterialApp(home:ModeWipe(key:key,child:const SizedBox.expand())));
      key.currentState!.switchMode(simple,()=>changes++);
      await t.pump();
-     for(var i=1;i<=8;i++){
+     final frames = simple ? 8 : 11;
+     for(var i=1;i<=frames;i++){
        await t.pump(const Duration(milliseconds:50));
-       expect(changes,i<4?0:1);
-       expect(find.byKey(const ValueKey('mode-wipe')),i<8?findsOneWidget:findsNothing);
+       expect(changes,i < (simple ? 4 : 6) ? 0 : 1);
+       expect(find.byKey(const ValueKey('mode-wipe')),i < frames ? findsOneWidget : findsNothing);
        expect(find.byKey(const ValueKey('coach-crossing')),findsNothing);
        if(i==3)key.currentState!.switchMode(!simple,()=>changes++);
      }
