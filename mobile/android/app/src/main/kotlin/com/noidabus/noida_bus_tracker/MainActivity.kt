@@ -11,7 +11,7 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val connectivity by lazy {
-        getSystemService(ConnectivityManager::class.java)
+        getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
     }
     private var listener: ConnectivityManager.NetworkCallback? = null
     private fun stopMonitoring() {

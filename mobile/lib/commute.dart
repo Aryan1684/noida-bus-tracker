@@ -651,6 +651,25 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
   }
 }
 
+String stopQuery(String query){
+    final aliases = {
+      'परी चौक': 'pari chowk',
+      'बॉटनिकल गार्डन': 'botanical garden',
+      'बोटैनिकल गार्डन': 'botanical garden',
+      'सेक्टर': 'sector',
+      'कासना': 'kasna',
+      'एडवांट': 'advant',
+      'नोएडा': 'noida',
+      'मेट्रो': 'metro',
+      'सूरजपुर': 'surajpur',
+      'जेवर': 'jewar',
+      'एक मूर्ति': 'ek murti',
+      'चार मूर्ति': 'chaar murti',
+    };
+    var term = query.toLowerCase().trim();
+    aliases.forEach((k, v) => term = term.replaceAll(k, v));
+    return term;
+}
 class StopPicker extends SearchDelegate<String?> {
   final List<String> stops;
   final bool hindi;
@@ -689,22 +708,7 @@ class StopPicker extends SearchDelegate<String?> {
   Widget buildResults(BuildContext context) => buildSuggestions(context);
   @override
   Widget buildSuggestions(BuildContext context) {
-    final aliases = {
-      'परी चौक': 'pari chowk',
-      'बॉटनिकल गार्डन': 'botanical garden',
-      'बोटैनिकल गार्डन': 'botanical garden',
-      'सेक्टर': 'sector',
-      'कासना': 'kasna',
-      'एडवांट': 'advant',
-      'नोएडा': 'noida',
-      'मेट्रो': 'metro',
-      'सूरजपुर': 'surajpur',
-      'जेवर': 'jewar',
-      'एक मूर्ति': 'ek murti',
-      'चार मूर्ति': 'chaar murti',
-    };
-    var term = query.toLowerCase().trim();
-    aliases.forEach((k, v) => term = term.replaceAll(k, v));
+    final term=stopQuery(query);
     final matches = stops.where((n) => n.toLowerCase().contains(term)).toList();
     return ListView.builder(
       itemCount: matches.length,

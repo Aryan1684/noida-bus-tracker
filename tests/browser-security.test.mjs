@@ -10,9 +10,22 @@ const policy = globalRules.match(/Content-Security-Policy: (.+)/)?.[1] || '';
 test('all public pages inherit browser protections and allow user-initiated location', () => {
   assert.ok(globalRules.startsWith('/*\n'));
   for (const rule of ['X-Content-Type-Options: nosniff', 'Referrer-Policy: strict-origin-when-cross-origin',
-    'Permissions-Policy: geolocation=(self)', "frame-ancestors 'self'", "object-src 'none'", "script-src 'self'"]) {
+    'Permissions-Policy: geolocation=(self)', 'X-Frame-Options: SAMEORIGIN', "object-src 'none'", "script-src 'self'"]) {
     assert.ok(globalRules.includes(rule), rule);
   }
+  const allowed = new Set(['/', '/index', '/index.html', '/simple', '/simple.html']);
+  const protectedPaths = new Set(['/admin','/admin.html']);
+  const lines=read('_headers').split('\n');
+  let path;
+  for (const line of lines) {
+    if (line.startsWith('/')) path=line.trim();
+    if (!line.includes('frame-ancestors')) continue;
+    const expected=allowed.has(path) ? "'self' https://hereabouts-greaternoida.netlify.app" : "'self'";
+    assert.equal(line.match(/frame-ancestors ([^;]+)/)[1].trim(),expected,path);
+    allowed.delete(path);
+    protectedPaths.delete(path);
+  }
+  assert.equal(allowed.size+protectedPaths.size,0);
   assert.doesNotMatch(policy.match(/script-src [^;]+/)[0], /unsafe-inline|unsafe-eval/);
 });
 

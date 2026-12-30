@@ -35,8 +35,33 @@ class _TrackingFailure implements Exception {
   const _TrackingFailure(this.message);
 }
 
+bool recordedFailure=false;
+Future<void> rememberFailure(Object failure) async {
+  if(recordedFailure)return;
+  recordedFailure=true;
+  try{
+    final name=failure.runtimeType.toString().replaceAll(RegExp('[^a-zA-Z0-9_]'),'');
+    final version=(await PackageInfo.fromPlatform()).version;
+    await (await SharedPreferences.getInstance()).setString('localFailure','Android $version · $name');
+  }catch(_){}
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Keep one diagnostic locally. Never record raw errors, stack traces or location.
+  final previous=FlutterError.onError;
+  FlutterError.onError=(details){
+    previous?.call(details);
+    if(details.exception is! NetworkImageLoadException){
+      unawaited(rememberFailure(details.exception));
+    }
+  };
+  final dispatcher=WidgetsBinding.instance.platformDispatcher;
+  final original=dispatcher.onError;
+  dispatcher.onError=(error,stack){
+    unawaited(rememberFailure(error));
+    return original?.call(error,stack)??false;
+  };
   await MobileConfig.restore();
   runApp(const App());
   unawaited(MobileConfig.refresh());
@@ -173,6 +198,51 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    try{if(error){await HapticFeedback.mediumImpact();}else{await HapticFeedback.selectionClick();}}catch(_){}
  }
  bool saver=false;
+ String? localFailure;
+ Set<String> savedStops={};
+ final Map<String,Bus> savedFixes={};
+ DateTime? lastCacheWrite;
+ Future<void> _cacheFavourites({bool force=false})async{
+   if(!force&&(favs.isEmpty||DateTime.now().difference(lastCacheWrite??DateTime(2000)).inSeconds<60))return;
+   lastCacheWrite=DateTime.now();
+   savedFixes.removeWhere((id,b)=>!favs.contains(id)||(gpsAge(b)??3600)>=3600);
+   for(final b in buses){
+     final id=b['bus_id'].toString();
+     if(favs.contains(id)&&live(b)&&coords(b)!=null){
+       savedFixes[id]={for(final k in ['bus_id','latitude','longitude','gps_fix_time','likely_next_stop'])k:b[k],'is_stale':true,'data_stale':true};
+     }
+   }
+   try{await(await SharedPreferences.getInstance()).setString('favouriteFixes',jsonEncode(savedFixes));}catch(_){}
+ }
+ Bus? _savedBus(String id){
+   final current=_find(id);
+   if(current!=null)return Bus.from(current);
+   final last=savedFixes[id];
+   return last!=null&&(gpsAge(last)??3600)<3600?last:null;
+ }
+
+ Future<void> _saveStop(String name)async{
+   final next={...savedStops};
+   final remove=next.remove(name);
+   if(!remove)next.add(name);
+   try{
+     final ok=await (await SharedPreferences.getInstance()).setStringList('savedStops',next.toList());
+     if(!mounted)return;
+     if(!ok)throw StateError('save');
+     setState(()=>savedStops=next);
+     _toast(remove?context.tr('Stop removed','स्टॉप हटाया'):context.tr('Stop saved','स्टॉप सेव किया'));
+   }catch(_){if(mounted)_toast(context.tr('Could not save changes','बदलाव सेव नहीं हुए'));}
+ }
+ Future<void> _chooseSavedStop()async{
+   if(mappedStops.isEmpty){_toast(context.tr('Loading stops…','स्टॉप लोड हो रहे हैं…'));await _loadRoutes();}
+   if(!mounted)return;
+   final name=await showSearch<String?>(context:context,delegate:StopPicker(
+     mappedStops.keys.toList()..sort(),context.tr('Save a stop','स्टॉप सेव करें'),context.hindi));
+   if(!mounted||name==null)return;
+   if(savedStops.contains(name)){_toast(context.tr('Already saved','पहले से सेव है'));return;}
+   await _saveStop(name);
+ }
+
  static const _gpsAreaPreference = 'consented_broad_gps_area_v2';
  Future<void> _setGpsAreaSharing(bool enabled) async {
    if (!mounted) return;
@@ -235,7 +305,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   _checkForUpdate();
   final pending=_routesRequest;
   if(pending==null){_loadRoutes();}else{pending.whenComplete((){if(mounted)_loadRoutes();});}
-  if(_autoEnabled&&!maintenanceMode)_auto();
+  if(_autoEnabled&&!maintenanceMode){_auto();if(hasPlace&&!offline)unawaited(_load(auto:true));}
  }
  @override void dispose(){disconnect?.cancel();connection?.cancel();detailTick.dispose();config.removeListener(_configured);WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
 
@@ -264,8 +334,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if (!mounted) return;
 
   setState(() {
+    savedStops=(prefs.getStringList('savedStops')??[]).toSet();
+    localFailure=prefs.getString('localFailure');
     saver=prefs.getBool('saver')??false;
     favs = (prefs.getStringList('favs') ?? []).toSet();
+    try{
+      final stored=jsonDecode(prefs.getString('favouriteFixes')??'{}');
+      for(final id in favs){
+        final b=stored[id];
+        if(b is Bus&&b['bus_id']==id&&coords(b)!=null&&(gpsAge(b)??3600)<3600){
+          savedFixes[id]={...b,'is_stale':true,'data_stale':true};
+        }
+      }
+    }catch(_){}
 
 
     interactionHaptics=prefs.getBool('interaction_haptics')??true;
@@ -856,13 +937,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(cfg.revision==0){_toast(context.tr('Offline · map unavailable','ऑफ़लाइन · मैप उपलब्ध नहीं'));return;}
   _openingFleet=true;
   if(!mounted){_openingFleet=false;return;}
-  _toast('Opening Fleet Map…');
+  _toast(context.tr('Opening Fleet Map…','फ़्लीट मैप खोल रहे हैं…'));
   unawaited(_analytics('fleet_map_opened'));
   try {
     final event=widget.event;
     await const MethodChannel('noidabus/fleet').invokeMethod<void>('open',{'url':cfg.url('fleet.html'),'decks': [if(cfg.enabled('types')&&cfg.data['fleetTypes'] is Map) for(final e in (cfg.data['fleetTypes'] as Map).entries) if(e.value=='double'&&RegExp(r'^UP[0-9A-Z]{8}$').hasMatch(e.key.toString()))e.key.toString()],'origin':cfg.url('fleetOrigin'),'backup':cfg.url('fleetBackup'),'tiles':cfg.url('tiles'),'poll':cfg.seconds('fleet'),'statusPoll':cfg.seconds('status'),for(final name in ['fleetStatus','fleetBuses','fleet.html','support.html','data-sources.html','contact.html','privacy.html','event','area','demand','catalogue'])name:cfg.url(name),'analytics':true,'areaConsent':shareGpsArea,if(event!=null)...{'title':event.greeting.isEmpty?event.title:event.greeting,'id':event.id,'effect':event.effect,'color':event.colorHex,'accent':event.accentHex,'frost':widget.frost}});
   } catch (_) {
-    if (mounted) _toast('The fleet map could not open. Please try again.');
+    if (mounted) _toast(context.tr('The fleet map could not open. Please try again.','फ़्लीट मैप नहीं खुला। फिर कोशिश करें।'));
   } finally {_openingFleet=false;}
  }
 
@@ -961,14 +1042,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if (permission == LocationPermission.denied) {
       if (mounted) {
         setState(() { locationLabel = 'Location permission denied'; error = 'Allow Location permission to find buses near you.'; });
-        _info('Location permission is required for current location.');
+        _info(context.tr('Location permission is required for current location.','मौजूदा लोकेशन के लिए अनुमति दें।'));
       }
       return;
     }
     if (permission == LocationPermission.deniedForever) {
       if (mounted) {
         setState(() { permissionBlocked = true; locationLabel = 'Location permission is blocked'; error = 'Allow Location permission in app settings.'; });
-        _info('Location permission is blocked. Open app settings and allow Location.');
+        _info(context.tr('Location permission is blocked. Open app settings and allow Location.','ऐप सेटिंग्स में लोकेशन की अनुमति दें।'));
       }
       return;
     }
@@ -985,12 +1066,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } on TimeoutException {
     if (mounted) {
       setState(() { locationLabel = 'GPS fix timed out'; error = 'Try again outdoors or check GPS.'; });
-      _info('GPS took too long to respond. Please try again.');
+      _info(context.tr('GPS took too long to respond. Please try again.','GPS ने ज़्यादा समय लिया। फिर कोशिश करें।'));
     }
   } catch (_) {
     if (mounted) {
       setState(() { locationLabel = 'Location unavailable'; error = 'Could not get your current location. Try again.'; });
-      _info('Could not get your current location. Check GPS and Location permission.');
+      _info(context.tr('Could not get your current location. Check GPS and Location permission.','लोकेशन नहीं मिली। GPS और अनुमति जाँचें।'));
     }
   } finally {
     if (mounted) setState(() => locating = false);
@@ -1175,6 +1256,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     });
 
     detailTick.value++;
+    unawaited(_cacheFavourites());
     if(_manualRefresh){_toast(context.tr('GPS refreshed · ${next.length} nearby buses.','GPS अपडेट हुआ · आसपास ${next.length} बसें।'));unawaited(_tactile());}
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
 
@@ -1314,7 +1396,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    ])));
  }
  int _placeSearchGeneration=0;
- String _normalizePlace(String value)=>value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
+ String _normalizePlace(String value)=>stopQuery(value).replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim()
    .replaceAll(RegExp(r'\b(?:chaar|char|4)\s*murti\b'),'char murti')
    .replaceAll(RegExp(r'\b(?:ek|1)\s*murti\b'),'ek murti')
    .replaceAll(RegExp(r'\b(?:chok|chawk)\b'),'chowk')
@@ -1444,6 +1526,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    try{
      final prefs=await SharedPreferences.getInstance();
      if(!await prefs.setStringList('favs',next.toList()))throw StateError('Save failed');
+     unawaited(_cacheFavourites(force:true));
      unawaited(_analytics(existed?'favorite_removed':'favorite_added',{'bus_id':id}));
      unawaited(_tactile());
      _toast(existed?context.tr('Favourite removed','पसंदीदा से हटाया'):context.tr('Favourite saved','पसंदीदा में जोड़ा'),action:SnackBarAction(label:context.tr('Undo','वापस लें'),onPressed:(){if(mounted && favs.contains(id)!=existed)unawaited(_fav(id));}));
@@ -1608,12 +1691,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   } catch (_) {}
  }
 
- Future<void> _feedback() async {
+ Future<void> _feedback({String diagnostic=''}) async {
+  final t=context.tr;
   unawaited(_analytics('feedback_opened'));
-  final messageController = TextEditingController();
+  final messageController = TextEditingController(text:diagnostic);
   final emailController = TextEditingController();
   String rating = '';
-  String type = '';
+  String type = diagnostic.isEmpty?'':'bug';
   String status = '';
   bool sending = false;
 
@@ -1621,7 +1705,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
-        title: const Text('Help us improve'),
+        title: Text(t('Help us improve','सुझाव भेजें')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1634,16 +1718,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: type.isEmpty ? null : type,
-                decoration: const InputDecoration(labelText: 'Category *'),
-                items: const [
-                  DropdownMenuItem(value: 'feature', child: Text('Feature suggestion')),
-                  DropdownMenuItem(value: 'design', child: Text('Design and usability')),
-                  DropdownMenuItem(value: 'general', child: Text('General')),
-                  DropdownMenuItem(value: 'location', child: Text('Location / map')),
-                  DropdownMenuItem(value: 'bus-data', child: Text('Bus data / accuracy')),
-                  DropdownMenuItem(value: 'performance', child: Text('Speed / performance')),
-                  DropdownMenuItem(value: 'bug', child: Text('Bug or problem')),
-                  DropdownMenuItem(value: 'other', child: Text('Other')),
+                decoration: InputDecoration(labelText: t('Category *','श्रेणी *')),
+                items: [
+                  DropdownMenuItem(value: 'feature', child: Text(t('Feature suggestion','नया फ़ीचर'))),
+                  DropdownMenuItem(value: 'design', child: Text(t('Design and usability','डिज़ाइन और उपयोग'))),
+                  DropdownMenuItem(value: 'general', child: Text(t('General','सामान्य'))),
+                  DropdownMenuItem(value: 'location', child: Text(t('Location / map','लोकेशन / मैप'))),
+                  DropdownMenuItem(value: 'bus-data', child: Text(t('Bus data / accuracy','बस की जानकारी'))),
+                  DropdownMenuItem(value: 'performance', child: Text(t('Speed / performance','ऐप की गति'))),
+                  DropdownMenuItem(value: 'bug', child: Text(t('Bug or problem','तकनीकी समस्या'))),
+                  DropdownMenuItem(value: 'other', child: Text(t('Other','अन्य'))),
                 ],
                 onChanged: sending ? null : (value) { if (value != null) setDialogState(() => type = value); },
               ),
@@ -1654,7 +1738,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 maxLength: 254,
-                decoration: const InputDecoration(labelText: 'Email address *', hintText: 'you@example.com', helperText: 'For feedback-related replies only.', border: OutlineInputBorder()),
+                decoration: InputDecoration(labelText: t('Email address *','ईमेल पता *'), hintText: 'you@example.com', helperText: t('For feedback-related replies only.','केवल आपके सुझाव के जवाब के लिए।'), border: OutlineInputBorder()),
               ),
               const SizedBox(height: 10),
               TextField(
@@ -1663,13 +1747,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 maxLength: 1500,
                 minLines: 3,
                 maxLines: 6,
-                decoration: const InputDecoration(
-                  labelText: 'Your feedback *',
-                  hintText: 'What should we improve?',
+                decoration: InputDecoration(
+                  labelText: t('Your feedback *','आपका सुझाव *'),
+                  hintText: t('What should we improve?','हम क्या बेहतर करें?'),
                   border: OutlineInputBorder(),
                 ),
               ),
-              const Text('We use your email for acknowledgement and follow-up, not marketing.', style: TextStyle(fontSize: 12)),
+              Text(t('We use your email for acknowledgement and follow-up, not marketing.','ईमेल का उपयोग पुष्टि और जवाब के लिए होगा।'), style: TextStyle(fontSize: 12)),
               if (status.isNotEmpty) Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(status, style: TextStyle(color: status.startsWith('Sent') ? Colors.green : Colors.red, fontSize: 12)),
@@ -1680,21 +1764,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: sending ? null : () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+            child: Text(t('Cancel','रद्द करें')),
           ),
           FilledButton(
             onPressed: sending ? null : () async {
               final message = messageController.text.trim();
               final email = emailController.text.trim();
               if (rating.isEmpty || type.isEmpty || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-                setDialogState(() => status = 'Choose a rating and category and enter a valid email.');
+                setDialogState(() => status = t('Choose a rating and category and enter a valid email.','रेटिंग और श्रेणी चुनें और सही ईमेल भरें।'));
                 return;
               }
               if (message.isEmpty) {
-                setDialogState(() => status = 'Enter a suggestion before sending.');
+                setDialogState(() => status = t('Enter a suggestion before sending.','पहले अपना सुझाव लिखें।'));
                 return;
               }
-              setDialogState(() { sending = true; status = 'Sending…'; });
+              setDialogState(() { sending = true; status = t('Sending…','भेज रहे हैं…'); });
               try {
                 final response = await http.post(
                   Uri.parse(cfg.url('feedback')),
@@ -1724,37 +1808,37 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     : 'Confirmation email not confirmed. Your feedback was accepted; no need to submit again.';
                   unawaited(showDialog<void>(context: this.context,builder:(receiptContext)=>AlertDialog(
                     icon: const Icon(Icons.check_circle_rounded,color:Colors.green,size:64),
-                    title: const Text('Feedback received!'),
+                    title: Text(t('Feedback received!','सुझाव मिल गया!')),
                     content: SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.start,children:[
-                      const Text('Thank you for helping improve Noida Bus Tracker. Your feedback has been accepted for delivery.'),
+                      Text(t('Thank you for helping improve Noida Bus Tracker. Your feedback has been accepted for delivery.','धन्यवाद! आपका सुझाव दर्ज हो गया है।')),
                       if(trackable) ...[
                         const SizedBox(height:16),
-                        const Text('Your private feedback reference'),
+                        Text(t('Your private feedback reference','आपका निजी संदर्भ नंबर')),
                         SelectableText(reference),
                         TextButton.icon(onPressed:() async {
                           try {
                             await Clipboard.setData(ClipboardData(text:reference));
                             if(receiptContext.mounted) _toast('Reference copied.');
                           } catch (_) {if(receiptContext.mounted) _toast('Select and copy the reference manually.');}
-                        },icon:const Icon(Icons.copy),label:const Text('Copy reference')),
+                        },icon:const Icon(Icons.copy),label:Text(t('Copy reference','नंबर कॉपी करें'))),
                         OutlinedButton.icon(onPressed:() async {
                           try {
                             final opened=await launchUrl(cfg.link('community.html').replace(fragment:reference),mode:LaunchMode.externalApplication);
                             if(!opened&&receiptContext.mounted)_toast('Could not open the link. Use your reference on the website.');
                           } catch (_) {if(receiptContext.mounted)_toast('Could not open the tracking link.');}
-                        },icon:const Icon(Icons.open_in_new),label:const Text('Track feedback')),
+                        },icon:const Icon(Icons.open_in_new),label:Text(t('Track feedback','स्थिति देखें'))),
                       ] else const Padding(padding:EdgeInsets.only(top:12),child:Text('Reference tracking is currently unavailable.')),
                       const SizedBox(height:12),Text(ack),
                     ])),
-                    actions:[FilledButton(onPressed:()=>Navigator.pop(receiptContext),child:Text(context.tr('Done','हो गया')))],
+                    actions:[FilledButton(onPressed:()=>Navigator.pop(receiptContext),child:Text(t('Done','हो गया')))],
                   )));
 
                 }
               } catch (_) {
-                if(dialogContext.mounted)setDialogState(() { sending = false; status = 'Could not confirm feedback submission. Check your connection before retrying.'; });
+                if(dialogContext.mounted)setDialogState(() { sending = false; status = t('Could not confirm feedback submission. Check your connection before retrying.','भेजने की पुष्टि नहीं हुई। इंटरनेट जाँचें।'); });
               }
             },
-            child: Text(sending ? 'Sending…' : 'Send feedback'),
+            child: Text(sending ? t('Sending…','भेज रहे हैं…') : t('Send feedback','सुझाव भेजें')),
           ),
         ],
       ),
@@ -1798,6 +1882,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+                if(localFailure!=null)ListTile(leading:const Icon(Icons.bug_report_outlined),
+                  title:Text(context.tr('Review last app error','पिछली त्रुटि की रिपोर्ट देखें')),
+                  subtitle:Text(localFailure!),onTap:(){Navigator.pop(sheetContext);_feedback(diagnostic:localFailure!);},
+                  trailing:IconButton(tooltip:context.tr('Dismiss','हटाएँ'),icon:const Icon(Icons.close),onPressed:()async{
+                    await (await SharedPreferences.getInstance()).remove('localFailure');
+                    if(sheetContext.mounted)setSheetState(()=>localFailure=null);
+                  })),
                 if(widget.event!=null)SwitchListTile(secondary:const Icon(Icons.ac_unit),title:Text(context.tr('Seasonal effects','मौसमी प्रभाव')),subtitle:Text(context.tr('Frost, colours and decorative animation','बर्फ़, रंग और ऐनिमेशन')),value:frostOn,onChanged:(value) async {await widget.toggleFrost?.call();if(sheetContext.mounted)setSheetState(()=>frostOn=value);}),
                 ListTile(leading:const Icon(Icons.insights_outlined),title:Text(context.tr('Usage analytics','ऐप का उपयोग')),subtitle:Text(context.tr('Required for app use. Shares app activity, installation ID and device details. GPS area sharing is separate.','ऐप चलाने के लिए गतिविधि, इंस्टॉलेशन आईडी और डिवाइस की जानकारी भेजी जाती है। GPS क्षेत्र साझा करना अलग है।'))),
                 ListTile(leading:const Icon(Icons.receipt_long),title:Text(context.tr('My feedback','मेरी प्रतिक्रिया')),subtitle:Text(context.tr('Track previous feedback','पिछली प्रतिक्रिया देखें')),onTap:(){Navigator.pop(sheetContext);_feedbackHistory();}),
@@ -2122,7 +2213,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(v=='routes')_openRoutes();if(v=='settings')_settings();if(v=='dark')widget.toggle();
     if(v=='black')widget.black();if(v=='fleet')_openFleet();
    },itemBuilder:(_)=>[
-    CheckedPopupMenuItem(value:'saver',checked:saver,child:Text(t('Battery saver','बैटरी बचत'))),
+    CheckedPopupMenuItem(value:'saver',checked:saver,child:Text(t('Save data & battery','डेटा और बैटरी बचाएँ'))),
     PopupMenuItem(value:'routes',child:Text(t('Routes & stops','रूट और स्टॉप'))),
     PopupMenuItem(value:'fleet',child:Text(t('3D fleet map','3D फ़्लीट मैप'))),
     PopupMenuItem(value:'dark',child:Text(widget.dark?t('Light mode','लाइट मोड'):t('Dark mode','डार्क मोड'))),
@@ -2149,11 +2240,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       ]
      ]),
      ListView(key:const PageStorageKey('saved'),padding:const EdgeInsets.all(16),children:[
+      ListTile(title:Text(t('Favourite stops','पसंदीदा स्टॉप'),style:Theme.of(context).textTheme.titleLarge),
+       trailing:IconButton(onPressed:_chooseSavedStop,tooltip:t('Save a stop','स्टॉप सेव करें'),icon:const Icon(Icons.add_location_alt_outlined))),
+      for(final name in savedStops)ListTile(leading:const Icon(Icons.location_on_outlined),title:Text(name),
+        onTap:(){final p=mappedStops[name];if(p==null){_toast(t('Stop unavailable','स्टॉप उपलब्ध नहीं है'));return;}
+          go(1);_set(p,name,true);},trailing:IconButton(onPressed:()=>_saveStop(name),icon:const Icon(Icons.star))),
       ListTile(title:Text(t('Favourite buses','पसंदीदा बसें'),style:Theme.of(context).textTheme.headlineSmall),onTap:_openFavourites),
       if(favs.isEmpty)Text(t('Save a bus to find it here.','यहाँ देखने के लिए बस सेव करें।')),
       for(final id in favs)ListTile(leading:const Icon(Icons.star),title:Text(id),
-       subtitle:Text(_find(id)==null?t('Outside nearby results','आसपास की सूची में नहीं'):t('View details','विवरण देखें')),
-       onTap:_find(id)==null?null:()=>details(Bus.from(_find(id))),trailing:IconButton(onPressed:()=>_fav(id),icon:const Icon(Icons.delete_outline)))
+       subtitle:Text(_savedBus(id)==null?t('Outside nearby results','आसपास की सूची में नहीं'):!live(_savedBus(id)!)?t('Last known GPS · may be stale','पिछली लोकेशन · पुरानी हो सकती है'):t('View details','विवरण देखें')),
+       onTap:_savedBus(id)==null?null:(){final b=_savedBus(id);if(b!=null)details(b);},trailing:IconButton(onPressed:()=>_fav(id),icon:const Icon(Icons.delete_outline)))
      ])
     ].indexed)IgnorePointer(ignoring:tab!=i,child:ExcludeSemantics(excluding:tab!=i,child:AnimatedOpacity(duration:motionTime(context,230),opacity:tab==i?1:0,child:TickerMode(enabled:tab==i,child:page)))),
    ])))]),
@@ -2614,6 +2710,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                             dist.toStringAsFixed(2)+' km',
                             style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),
                           ),
+                          if(stale&&coords(b)!=null)Text('${coords(b)!.latitude.toStringAsFixed(4)}, ${coords(b)!.longitude.toStringAsFixed(4)}',style:const TextStyle(fontSize:12)),
                           if(speed!=null&&!stale)Text(
                             speed.toStringAsFixed(0)+' km/h',
                             style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),

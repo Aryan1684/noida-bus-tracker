@@ -16,11 +16,12 @@ class FeedbackRating extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = feedbackRatingColor(rating, theme.brightness);
-    const labels = ['Select a rating', 'Very poor', 'Poor', 'Average', 'Good', 'Excellent'];
+    final hi=Localizations.localeOf(context).languageCode=='hi';
+    final labels = hi?const ['रेटिंग चुनें','बहुत खराब','खराब','ठीक','अच्छा','बहुत अच्छा']:const ['Select a rating', 'Very poor', 'Poor', 'Average', 'Good', 'Excellent'];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('How was your experience? *', style: theme.textTheme.titleSmall),
+        Text(hi?'आपका अनुभव कैसा था? *':'How was your experience? *', style: theme.textTheme.titleSmall),
         const SizedBox(height: 8),
         Row(
           children: List.generate(5, (index) {
