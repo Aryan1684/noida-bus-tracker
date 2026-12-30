@@ -64,6 +64,11 @@ class ConfigTest(unittest.TestCase):
                      'map-provider.js', 'api-config.js', 'site-status.js', 'analytics.js']:
             copy(ROOT / 'frontend' / name, self.directory)
         prepare(self.directory)
+        self.assertEqual((self.directory / "fleet-sleep.html").read_bytes(), (ROOT / "mobile/fleet-sleep.html").read_bytes())
+        for name, source in [('site-status.js', 'status'), ('fleet-map.mjs', 'body')]:
+            binding = (self.directory / name).read_text()
+            self.assertIn(f'if ({source}.kind === "sleep") openFleetSleep({source}); else location.replace("./maintenance.html"', binding)
+        self.assertIn('state.expires_at', (self.directory / "site-status.js").read_text())
         for file in self.directory.glob('*.js'):
             self.assertNotIn('onrender.com', file.read_text())
         for file in self.directory.iterdir():

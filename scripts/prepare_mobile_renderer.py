@@ -34,10 +34,23 @@ def prepare(dest):
     text = replace(text, "await fetch(resource, {...options,signal})",
                    "await fetch(window.NoidaMobile.fleetBuses, {...options,signal,redirect:'error'})")
     path.write_text(text)
+    (dest / "fleet-sleep.html").write_bytes((ROOT / "mobile/fleet-sleep.html").read_bytes())
     edit("site-status.js", [
+        ('const trackerReady =', """function openFleetSleep(state) {
+    const url = new URL("./fleet-sleep.html", location.href);
+    url.search = location.search;
+    url.hash = new URLSearchParams({until: String(state.expires_at ?? ""),
+        lang: window.NoidaMobile.hindi ? "hi" : "en"}).toString();
+    location.replace(url.href);
+}
+const trackerReady ="""),
+        ('location.replace((status.kind === "sleep" ? "./sleep.html" : "./maintenance.html") + suffix);',
+         'if (status.kind === "sleep") openFleetSleep(status); else location.replace("./maintenance.html" + suffix);'),
         ('TRACKER_API + "/api/web-status"', "window.NoidaMobile.fleetStatus"),
         ("setInterval(check, 15000)", "setInterval(check, window.NoidaMobile.statusPoll)")])
     edit("fleet-map.mjs", [
+        ('location.replace("./maintenance.html");',
+         'if (body.kind === "sleep") openFleetSleep(body); else location.replace("./maintenance.html");'),
         ('el.append(coach);', 'coach.dataset.deck = window.NoidaMobile.decks.includes(entry.fix.id) ? "2" : "1"; el.append(coach);'),
         ('entry.fix.id + " · " + status', 'entry.fix.id + (window.NoidaMobile.decks.includes(entry.fix.id) ? " · DD · " : " · ") + status'),
         ("createPollPolicy(5000)", "createPollPolicy(window.NoidaMobile.poll)")])

@@ -96,6 +96,7 @@ class MainActivity : FlutterActivity() {
                     for (key in listOf("poll", "statusPoll")) {
                         settings.put(key, requireNotNull(call.argument<Int>(key)) * 1000)
                     }
+                    settings.put("hindi", call.argument<Boolean>("hindi") == true)
                     val decks = call.argument<List<String>>("decks").orEmpty()
                     settings.put("decks", org.json.JSONArray(decks))
                     intent.putExtra("settings", settings.toString())
