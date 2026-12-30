@@ -100,6 +100,7 @@ def _release_version_policy():
             response.raise_for_status()
             payload = response.json()
             if isinstance(payload, dict):
+                _mobile_version_policy_cache["optional_release"] = payload.get("optional_release")
                 legacy = payload.get("latest_version")
                 _mobile_version_policy_cache["legacy_notice_version"] = legacy if isinstance(legacy, str) and re.fullmatch(r"\d+\.\d+\.\d+", legacy) and legacy != "0.0.0" else None
                 for key in ("latest_version", "minimum_version", "message", "download_url", "published_sha256"):
@@ -150,6 +151,20 @@ def _release_ready(release, live):
     return bool(live and release.get("latest_version") == live["version"]
                 and release.get("published_sha256") == live["sha256"]
                 and release.get("published_bytes") == live["bytes"])
+
+def _optional_release():
+    """Offer the website build only when Netlify matches the signed release."""
+    release = _release_version_policy()
+    card = release.get("optional_release")
+    if not isinstance(card, dict) or card.get("enabled") is not True:
+        return None
+    if card.get("version") != release.get("latest_version"):
+        return None
+    for key, limit in (("message", 300), ("title", 65), ("body", 180)):
+        if not isinstance(card.get(key), str) or not 0 < len(card[key].strip()) <= limit:
+            return None
+    return card if _release_ready(release, _website_release()) else None
+
 
 def _verified_download_version():
     """Confirm current source and Netlify agree, and the APK is reachable at the expected size."""
@@ -657,12 +672,22 @@ SHARED_ANDROID_BUILDS = frozenset({"2.1.16", "2.1.17"})
 def public_android_version(response: Response, x_app_version: str | None = Header(default=None)):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Vary"] = "X-App-Version"
+    offer = _optional_release() if isinstance(x_app_version, str) and re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", x_app_version) else None
+    if offer and _version_tuple(x_app_version) >= _version_tuple(offer["version"]):
+        offer = None
     if x_app_version in SHARED_ANDROID_BUILDS:
+        # Store and website builds share a header. Never force a store upgrade.
+        if offer:
+            return {"latest_version": offer["version"], "minimum_version": HARD_ANDROID_MINIMUM,
+                    "notice_version": offer["version"], "notice_message": offer["message"],
+                    "download_url": WEBSITE_ANDROID_GUIDE, "message": None}
         # A valid minimum replaces any previously cached admin block.
         return {"latest_version": x_app_version, "minimum_version": HARD_ANDROID_MINIMUM,
                 "notice_version": None, "notice_message": None,
                 "download_url": None, "message": None}
     policy = _get_mobile_version_policy()
+    if offer and _version_tuple(policy["notice_version"]) < _version_tuple(offer["version"]):
+        policy.update(notice_version=offer["version"], notice_message=offer["message"])
     if x_app_version in policy["required_versions"] and _version_tuple(policy["target_version"]) > _version_tuple(policy["minimum_version"]):
         policy["minimum_version"] = policy["target_version"]
     return {key: policy[key] for key in ("latest_version","minimum_version","notice_version","notice_message","download_url","message")}
@@ -894,7 +919,15 @@ def _read_season_experience(force=False):
 @app.get("/api/app-experience")
 def public_app_experience(response: Response):
     response.headers["Cache-Control"] = "no-store"
-    return seasonal_config.public_schedule(_read_season_experience())
+    result = seasonal_config.public_schedule(_read_season_experience())
+    offer = _optional_release()
+    if offer:
+        # Existing APKs show this card on every Nearby visit. Only allow
+        # an in-app supported destination and keep the cached defaults intact.
+        card = {"id": "announcement", "kind": "announcement", "enabled": True,
+                "title": offer["title"], "body": offer["body"], "path": "about.html"}
+        return {**result, "slots": [card] + [slot for slot in result["slots"] if slot["id"] != card["id"]]}
+    return result
 
 @app.get("/api/admin/seasonal-theme")
 def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):

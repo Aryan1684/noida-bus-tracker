@@ -7,7 +7,30 @@ from fastapi import HTTPException
 import main
 
 class AndroidMinimumTest(unittest.TestCase):
-    def test_shared_store_builds_ignore_admin_rules_only_for_exact_versions(self):
+    def test_repeat_card_and_optional_prompt_require_live_website(self):
+        offer = dict(version="2.1.23", enabled=True, title="Release", body="Details", message="Optional")
+        release = dict(latest_version=offer["version"], published_bytes=123, published_sha256="a"*64,
+                       optional_release=offer, minimum_version="2.0.2")
+        live = dict(version=offer["version"], bytes=123, sha256="b"*64)
+        with patch.object(main, "_release_version_policy",return_value=release), patch.object(main,"_website_release",return_value=live), patch.object(main,"_read_season_experience",return_value=main.seasonal_config.schedule([])), patch.object(main,"get_cached_maintenance_settings",return_value={}):
+            def status(v): return main.public_android_version(main.Response(), v)
+            def cards(): return [r for r in main.public_app_experience(main.Response())["slots"] if r["enabled"] and r["kind"]=="announcement"]
+            self.assertFalse(cards())
+            self.assertIsNone(status("2.1.17")["notice_version"])
+            live["sha256"]=release["published_sha256"]
+            for _ in range(2):
+                self.assertEqual(cards()[0]["path"],"about.html")
+                self.assertEqual(len(cards()),1)
+                for v in ("2.1.16","2.1.17","2.1.21"):
+                    self.assertEqual(status(v)["minimum_version"],"2.0.2")
+                    self.assertEqual(status(v)["notice_version"],"2.1.23")
+            self.assertIsNone(status("2.1.23")["notice_version"])
+            offer["enabled"]=False
+            self.assertFalse(cards())
+            self.assertIsNone(status("2.1.17")["notice_version"])
+
+    @patch.object(main,"_optional_release",return_value=None)
+    def test_shared_store_builds_ignore_admin_rules_only_for_exact_versions(self, _offer):
         policy = dict(latest_version="2.1.20", minimum_version="2.1.19",
                       required_versions=["2.1.15", "2.1.16", "2.1.17"], target_version="2.1.20",
                       notice_version="2.1.20", notice_message="Update", download_url="apk",

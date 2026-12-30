@@ -5,5 +5,12 @@
   "download_url": "https://noidabus.netlify.app/android-update.html",
   "published_version": "2.1.23",
   "published_sha256": "a867000744f4f1f83d01e254525c203c02f429e75d3be3ff0751b142a0e087a5",
-  "published_bytes": 57959673
+  "published_bytes": 57959673,
+  "optional_release": {
+    "version": "2.1.23",
+    "enabled": true,
+    "message": "Simple Mode, Hindi, trip planning with fares and ETAs, pinned tracking, speed charts and double-decker markers. Tap the Android 2.1.23 card on Nearby Buses for details. Website release only. If you use a store, wait for its listing.",
+    "title": "Android 2.1.23 · What’s new",
+    "body": "Try Simple Mode, Hindi, trip planning and pinned bus tracking. Tap for all features and the optional website download."
+  }
 }
