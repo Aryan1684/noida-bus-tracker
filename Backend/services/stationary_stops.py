@@ -1,6 +1,7 @@
 """Stationary stop hints from the current visit, never from a timetable."""
 from functools import lru_cache
 
+from services.depot_stops import parked_depot
 from services.direction_service import LANDMARKS, ROUTES, nearest_segment, calculate_bearing, calculate_bearing_difference
 from services.early_routes import _label
 from services.gps_timestamp import parse_gps_timestamp
@@ -56,6 +57,16 @@ def stopped_card(bus, now):
     history = bus.get("speed_history")
     if not here or fix is None or not 0 <= now-fix <= 120:
         return bus
+    depot = parked_depot(here, fix, history)
+    if depot:
+        result = dict(bus, likely_depot=depot, nearby_place="Likely at " + depot,
+                      nearby_place_source="gps_depot", movement_status="stationary",
+                      likely_next_stop=None, likely_towards=None, stop_source=None,
+                      eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",
+                      eta_label="ETA unavailable while parked")
+        result.pop("previous_route_estimate", None)
+        result.pop("stopped_at", None)
+        return result
     a, b = (int(v*1000) for v in here)
     candidates = []
     for x in range(a-2, a+3):

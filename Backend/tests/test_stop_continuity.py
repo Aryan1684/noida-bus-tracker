@@ -137,3 +137,27 @@ class StationaryStopTests(unittest.TestCase):
         history = [dict(time=self.now-30, speed=18, latitude=lat, longitude=lon)]
         card = self.card(route_path_id=None, route_confidence="Low", speed_history=history)
         self.assertEqual(card["likely_next_stop"], "Sector 52 Metro Station")
+
+
+class DepotTests(unittest.TestCase):
+    def card(self, lat=28.5149, lon=77.40855, ages=(350, 220, 100), **kwargs):
+        from services.public_stops import public_stop
+        now = 1798644882
+        row = dict(bus_id="B", depot_name="NOIDA ELECTRIC", speed=0, gps_fix_time=now,
+                   latitude=lat, longitude=lon, likely_next_stop="Old", eta_minutes=5,
+                   speed_history=[dict(time=now-age, speed=0, latitude=lat, longitude=lon)
+                                  for age in ages])
+        row.update(kwargs)
+        return public_stop(row, now)
+
+    def test_parking(self):
+        card = self.card()
+        self.assertEqual(card["nearby_place"], "Likely at Sector 90 Depot")
+        self.assertIsNone(card["likely_next_stop"])
+        self.assertIsNone(card["eta_minutes"])
+        self.assertEqual(self.card(28.44606, 77.54434)["likely_depot"], "Greater Noida Depot")
+
+    def test_exclusions(self):
+        for row in (self.card(speed=5), self.card(is_stale=True), self.card(ages=(180, 90)),
+                    self.card(ages=(600, 20)), self.card(28.57684, 77.35787)):
+            self.assertNotIn("likely_depot", row)
