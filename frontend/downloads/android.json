@@ -1,8 +1,8 @@
 {
-  "version": "2.1.17",
-  "build_number": 36,
-  "bytes": 56368909,
-  "sha256": "cbb50dd682ddc0b5effd4436587b5f6f7eb305e499886e2af946d294524208ec",
+  "version": "2.1.23",
+  "build_number": 43,
+  "bytes": 57959673,
+  "sha256": "a867000744f4f1f83d01e254525c203c02f429e75d3be3ff0751b142a0e087a5",
   "signer_sha256": "0f4947f9b3607f546ef00ba8edd958b7dffa8061d00ec5c1e06cef67784e9c0c",
   "apk_path": "/downloads/noida-bus-tracker-install.apk",
   "signing_migration_from": "2.1.15"

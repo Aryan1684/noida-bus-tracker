@@ -1,0 +1,16 @@
+.ride43{font:16px/1.5 system-ui,sans-serif;max-width:740px;margin:0 auto 20px;width:100%;text-align:left}
+.ride43 .r43-top{background:linear-gradient(125deg,#102739,#06524b);border-radius:24px;padding:clamp(16px,5vw,30px);color:#fffdf2}
+.ride43 svg{display:block;width:100%;max-height:108px;margin-bottom:14px}
+.ride43 b{font-size:12px;letter-spacing:.08em;color:#82f0be}
+.ride43 h2,.ride43 h3{color:inherit;line-height:1.12;letter-spacing:-.025em;margin:0}
+.ride43 .r43-top h2{font-size:clamp(28px,7vw,44px);margin:12px 0}
+.ride43 p{font-size:15px;line-height:1.5;margin:7px 0;color:inherit}
+.ride43 a{color:inherit;text-decoration:underline}
+.ride43 a.get43{display:block;border-radius:14px;background:#86f2c0;color:#092d2a;font-weight:750;text-align:center;text-decoration:none;padding:14px 8px;margin:20px 0 12px;font-size:clamp(14px,3.7vw,17px)}
+.ride43 a.get43:active{background:#58d7a3;transform:scale(.985)}
+.ride43 .note43{font-size:13px;opacity:.92;margin-top:14px}
+.ride43 .r43-list h2{font-size:23px;margin:28px 0 6px}
+.ride43 article{display:flex;align-items:flex-start;gap:14px;padding:20px 0;border-bottom:1px solid #82989555}
+.ride43 article span{font-size:13px;padding:6px 9px;border-radius:10px;color:#075744;background:#d2f8e8;font-weight:750}
+.ride43 h3{font-size:18px;margin:4px 0}
+.ride43 article p{opacity:.87;margin-bottom:0}
