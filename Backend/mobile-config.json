@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 7,
+  "revision": 8,
   "nightPlannerRadiusKm": 25,
   "urls": {
     "nearby": "https://noida-bus-tracker.onrender.com/api/buses/nearby",
@@ -35,7 +35,7 @@
     "tiles": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     "weather": "https://api.open-meteo.com/v1/forecast?latitude=28.54&longitude=77.39&current=temperature_2m,precipitation&timezone=Asia%2FKolkata",
     "fleetBuses": "https://noida-bus-tracker.onrender.com/api/buses",
-    "fleetStatus": "https://noida-bus-tracker.onrender.com/api/maintenance",
+    "fleetStatus": "https://noida-bus-tracker.onrender.com/api/web-status",
     "mapConfig": "https://noida-bus-tracker-processing.onrender.com/api/map-config"
   },
   "seconds": {
