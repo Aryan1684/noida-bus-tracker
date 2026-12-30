@@ -14,9 +14,9 @@ DOWNLOADS = Path("frontend/downloads")
 
 def sdk(tool, *args):
     folder = Path(os.environ["ANDROID_HOME"]) / "build-tools"
-    versions = [p for p in folder.iterdir() if re.fullmatch(r"\d+\.\d+\.\d+", p.name)]
-    latest = max(versions, key=lambda p: tuple(map(int, p.name.split("."))))
-    return subprocess.check_output([latest / tool, *args], text=True)
+    # Keep apksigner output and package parsing reproducible across runner updates.
+    tools = folder / "35.0.0"
+    return subprocess.check_output([tools / tool, *args], text=True)
 
 
 def check_identity(certificates, details, version, code):
@@ -29,8 +29,11 @@ def check_identity(certificates, details, version, code):
 
 
 def verify(apk, version, code):
-    check_identity(sdk("apksigner", "verify", "--print-certs", apk),
-                   sdk("aapt2", "dump", "badging", apk), version, code)
+    certificates = sdk("apksigner", "verify", "--print-certs", apk)
+    for line in certificates.splitlines():
+        if "certificate SHA-256 digest:" in line:
+            print(line)
+    check_identity(certificates, sdk("aapt2", "dump", "badging", apk), version, code)
     sdk("zipalign", "-c", "4", apk)
     print(f"Verified {apk.name} · {PACKAGE} · {version} ({code}) · {CERT}")
 
