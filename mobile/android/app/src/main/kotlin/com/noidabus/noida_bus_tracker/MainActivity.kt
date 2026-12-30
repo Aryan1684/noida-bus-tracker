@@ -1,11 +1,27 @@
 package com.noidabus.noida_bus_tracker
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import io.flutter.plugin.common.EventChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val connectivity by lazy {
+        getSystemService(ConnectivityManager::class.java)
+    }
+    private var listener: ConnectivityManager.NetworkCallback? = null
+    private fun stopMonitoring() {
+        listener?.let { connectivity.unregisterNetworkCallback(it) }
+        listener = null
+    }
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        stopMonitoring()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
     private fun secure(value: String) = android.net.Uri.parse(value).let {
         it.scheme == "https" && !it.host.isNullOrEmpty() && it.userInfo == null
     }
@@ -18,6 +34,27 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/network")
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onCancel(arguments: Any?) = stopMonitoring()
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
+                    stopMonitoring()
+                    val callback = object : ConnectivityManager.NetworkCallback() {
+                        fun emit() = runOnUiThread {
+                            if (listener === this) {
+                                val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+                                events.success(caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true)
+                            }
+                        }
+                        override fun onAvailable(network: Network) = emit()
+                        override fun onLost(network: Network) = emit()
+                        override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = emit()
+                    }
+                    listener = callback
+                    connectivity.registerDefaultNetworkCallback(callback)
+                    callback.emit()
+                }
+            })
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/fleet")
             .setMethodCallHandler { call, result ->
                 if (call.method == "widget") {

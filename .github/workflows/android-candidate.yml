@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
-      CONFIG_URL: ${{ vars.MOBILE_CONFIG_URL || 'https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/main/Backend/mobile-config.json' }}
-      RECIPIENT: age19fr2q98l29xweptgm8u7p94v73acm578cgt2t4qfntelsqf483nsuhudtk
-      RELEASE_VERSION: 2.1.18
-      RELEASE_BUILD: '38'
+      CONFIG_URL: ${{ vars.CANDIDATE_MOBILE_CONFIG_URL || 'https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/android/2.1.18-private-38/Backend/mobile-config.json' }}
+      RECIPIENT: age1atv4qrkfm70gcgguu5cs458mcwe9xwckkgrqh0567s5uwlxnp4cqex3r6d
+      RELEASE_VERSION: 2.1.19
+      RELEASE_BUILD: '39'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +69,7 @@ jobs:
         run: rm -f mobile/android/key.properties mobile/android/app/ci-release.jks
       - uses: actions/upload-artifact@v4
         with:
-          name: encrypted-android-2.1.18-38
+          name: encrypted-android-2.1.19-39
           compression-level: 0
           path: ${{ runner.temp }}/encrypted/*.apk.age
           if-no-files-found: error

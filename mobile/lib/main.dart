@@ -92,6 +92,10 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       });
     }catch(_){}finally{if(mounted){setState(()=>preferencesReady=true);unawaited(_refreshExperience(force:true));}}
   }
+  Future<void> _language() async{
+    setState(()=>hindi=!hindi);
+    await (await SharedPreferences.getInstance()).setBool('hindi',hindi);
+  }
   Future<void> _choose(String value) async {
     if(!await (await SharedPreferences.getInstance()).setString('app_palette',value))throw StateError('Save failed');
     if(mounted)setState(()=>palette=value);
@@ -106,8 +110,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     locale:Locale(hindi?'hi':'en'),supportedLocales:const [Locale('en'),Locale('hi')],
     localizationsDelegates:GlobalMaterialLocalizations.delegates,
     themeMode:dark?ThemeMode.dark:ThemeMode.light,theme:transitTheme(Brightness.light,palette,seasonalColor:frost?event?.color:null),
-    darkTheme:transitTheme(Brightness.dark,palette,amoled:amoled,seasonalColor:frost?event?.color:null),home:DepartureIntro(quick:true,ready:preferencesReady,child:AndroidUpdateGate(child:UsageGate(child:Home(
-      language:()async{setState(()=>hindi=!hindi);await(await SharedPreferences.getInstance()).setBool('hindi',hindi);},
+    darkTheme:transitTheme(Brightness.dark,palette,amoled:amoled,seasonalColor:frost?event?.color:null),home:DepartureIntro(quick:true,ready:preferencesReady,child:AndroidUpdateGate(child:UsageGate(language:_language,child:Home(
+      language:_language,
       amoled:amoled,black:()async{setState((){amoled=!amoled;dark=true;});final p=await SharedPreferences.getInstance();await p.setBool('amoled',amoled);await p.setBool('theme_dark',true);},
       dark:dark,toggle:_toggle,palette:palette,choose:_choose,event:event,frost:frost,toggleFrost:_toggleFrost,slots:experience.slots)))));
 }
@@ -149,7 +153,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      Text('My feedback',style:Theme.of(c).textTheme.titleLarge),const SizedBox(height:8),
      if(refs.isEmpty)const Padding(padding:EdgeInsets.all(16),child:Text('Your submitted feedback references will appear here.')),
      Expanded(child:ListView(children:[for(final ref in refs)ListTile(leading:const Icon(Icons.receipt_long),title:Text('Reference ${ref.substring(0,8)}…'),subtitle:const Text('View latest status'),onTap:()=>launchUrl(cfg.link('community.html').replace(fragment:ref),mode:LaunchMode.externalApplication),trailing:IconButton(tooltip:'Copy reference',onPressed:()=>Clipboard.setData(ClipboardData(text:ref)),icon:const Icon(Icons.copy)))])),
-     TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Done'))
+     TextButton(onPressed:()=>Navigator.pop(c),child:Text(context.tr('Done','हो गया')))
    ]))));
  }
  Future<void> _prepareAnalyticsIdentity() async {
@@ -203,6 +207,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   super.initState();
   WidgetsBinding.instance.addObserver(this);
   config.addListener(_configured);
+  if(Platform.isAndroid){
+    connection=const EventChannel('noidabus/network').receiveBroadcastStream().distinct()
+      .listen(_connectionChanged,onError:(Object _) {});
+  }
   analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
   _initApp();_loadRoutes();_checkForUpdate();
   _startTimers();
@@ -224,7 +232,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(pending==null){_loadRoutes();}else{pending.whenComplete((){if(mounted)_loadRoutes();});}
   if(_autoEnabled&&!maintenanceMode)_auto();
  }
- @override void dispose(){detailTick.dispose();config.removeListener(_configured);WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
+ @override void dispose(){disconnect?.cancel();connection?.cancel();detailTick.dispose();config.removeListener(_configured);WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -261,6 +269,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     shareGpsArea = prefs.getBool(_gpsAreaPreference) ?? false;
   });
 
+  if(!modeChosen&&prefs.getBool('simple_mode')==true)_mode(true,restore:true);
   unawaited(_initAnalytics());
  }
  Future<void> _initAnalytics() async {
@@ -683,7 +692,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if (maintenanceMode && maintenanceMessage == message && maintenanceExpiresAt == expiry) return;
 
   setState(() {
-    builtMap=false;tripMarker=null;tab=0;
+     tripMarker=null;tab=simple?2:1;
     maintenanceMode = true;
     maintenanceMessage = message;
     maintenanceExpiresAt = expiry;
@@ -786,7 +795,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       child: OutlinedButton.icon(
                         onPressed: _feedback,
                         icon: const Icon(Icons.feedback_outlined),
-                        label: const Text('Feedback & suggestions'),
+                        label: Text(context.tr('Feedback & suggestions','प्रतिक्रिया और सुझाव')),
                       ),
                     ),
                   ],
@@ -983,7 +992,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
 }
 
- Future<void> _set(LatLng p,String label,bool load) async {setState(() { location=p; locationLabel=label; selected=null; error=null; });if(builtMap)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&builtMap)map.move(p,14.5);});if(load){await _load();_auto();}}
+ Future<void> _set(LatLng p,String label,bool load) async {setState(() { hasPlace=true;if(location!=p){buses=[];refreshed=null;previousFixes.clear();} location=p; locationLabel=label; selected=null; error=null; });if(tab==1||tab==2)WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&(tab==1||tab==2))map.move(p,14.5);});if(load){await _load();_auto();}}
  int get _retrySeconds => math.max(0, ((_retryAt?.difference(DateTime.now()).inMilliseconds ?? 0)/1000).ceil());
  void _backoff([String? retryAfter]) {
   _pollFailures=math.min(5,_pollFailures+1);
@@ -1036,6 +1045,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   });
  }
  Future<void> _load({bool auto=false, bool enrichmentOnly=false}) async {
+  if(offline||cfg.revision==0)return;
   if (loading || maintenanceMode || _retrySeconds>0 || (auto && _wasBackgrounded)) return;
   setState(() {loading=true;_manualRefresh=!auto&&!enrichmentOnly;});
   if (!auto && !enrichmentOnly && await _checkMaintenanceStatus()) {
@@ -1101,7 +1111,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(!mounted||cfg.revision!=requestRevision)return;
     final d=await compute(decodeNearby,(lines:lines,bytes:r.bodyBytes,checkDiversion:cfg.enabled('diversion')));
     final next = List<dynamic>.from(d['buses'] ?? []).where(_busVisible).map((b)=>{...(b as Map), '_visibilityDeadline':_busVisibilityDeadline(b)}).toList();
-    if (!mounted || location!=requestedLocation || radius!=requestedRadius || maintenanceMode) return;
+    if (!mounted || offline || cfg.revision!=requestRevision || location!=requestedLocation || radius!=requestedRadius || maintenanceMode) return;
 
     next.sort((a, b) {
       final da = double.tryParse(a['distance_km']?.toString() ?? '');
@@ -1156,7 +1166,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     });
 
     detailTick.value++;
-    if(_manualRefresh){_toast('GPS refreshed · ${next.length} nearby buses.');unawaited(_tactile());}
+    if(_manualRefresh){_toast(context.tr('GPS refreshed · ${next.length} nearby buses.','GPS अपडेट हुआ · आसपास ${next.length} बसें।'));unawaited(_tactile());}
     _scheduleEnrichment(next.any((b)=>b['enrichment_status']=='pending'),requestedLocation,requestedRadius);
 
 
@@ -1225,7 +1235,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(select){
    if(Navigator.canPop(context))Navigator.pop(context);
    onMap(()=>map.move(LatLng(a,o),16));
-  }else if(builtMap){map.move(LatLng(a,o),16);}
+  }else if(tab==1||tab==2){map.move(LatLng(a,o),16);}
 }
 
  void _clearBusSelection(){
@@ -1267,12 +1277,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  void _resumePlayback() {
    if(_playPoints.length<2||_playTimer!=null)return;
    if(_playIndex>=_playPoints.length-1)_playIndex=0;
-   if(builtMap)map.move(_playPoints[_playIndex],16);
+   if(tab==1||tab==2)map.move(_playPoints[_playIndex],16);
    _playTimer=Timer.periodic(const Duration(milliseconds:450),(timer){
      if(!mounted){timer.cancel();return;}
      if(_wasBackgrounded||_playIndex>=_playPoints.length-1){_pausePlayback();return;}
      setState(()=>_playIndex++);
-     if(builtMap)map.move(_playPoints[_playIndex],16);
+     if(tab==1||tab==2)map.move(_playPoints[_playIndex],16);
      if(_playIndex>=_playPoints.length-1)_pausePlayback();
    });
    setState((){});
@@ -1426,7 +1436,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      if(!await prefs.setStringList('favs',next.toList()))throw StateError('Save failed');
      unawaited(_analytics(existed?'favorite_removed':'favorite_added',{'bus_id':id}));
      unawaited(_tactile());
-     _toast(existed?'Favourite removed':'Favourite saved',action:SnackBarAction(label:'Undo',onPressed:(){if(mounted && favs.contains(id)!=existed)unawaited(_fav(id));}));
+     _toast(existed?context.tr('Favourite removed','पसंदीदा से हटाया'):context.tr('Favourite saved','पसंदीदा में जोड़ा'),action:SnackBarAction(label:context.tr('Undo','वापस लें'),onPressed:(){if(mounted && favs.contains(id)!=existed)unawaited(_fav(id));}));
    }catch(_){
      if(mounted)setState(()=>favs=previous);
      _toast('Could not save favourites. Try again.');
@@ -1726,7 +1736,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       ] else const Padding(padding:EdgeInsets.only(top:12),child:Text('Reference tracking is currently unavailable.')),
                       const SizedBox(height:12),Text(ack),
                     ])),
-                    actions:[FilledButton(onPressed:()=>Navigator.pop(receiptContext),child:const Text('Done'))],
+                    actions:[FilledButton(onPressed:()=>Navigator.pop(receiptContext),child:Text(context.tr('Done','हो गया')))],
                   )));
 
                 }
@@ -1765,12 +1775,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             child: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'App settings',
+                      context.tr('App settings','ऐप सेटिंग्स'),
                       style: TextStyle(
                         fontSize: 21,
                         fontWeight: FontWeight.w800,
@@ -1778,16 +1788,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-                if(widget.event!=null)SwitchListTile(secondary:const Icon(Icons.ac_unit),title:const Text('Seasonal effects'),subtitle:const Text('Frost, colours and decorative animation'),value:frostOn,onChanged:(value) async {await widget.toggleFrost?.call();if(sheetContext.mounted)setSheetState(()=>frostOn=value);}),
-                const ListTile(leading:Icon(Icons.insights_outlined),title:Text('Usage analytics'),subtitle:Text('Required for app use. Shares app activity, installation ID and device details. GPS area sharing is separate.')),
-                ListTile(leading:const Icon(Icons.receipt_long),title:const Text('My feedback'),subtitle:const Text('Track previous feedback'),onTap:(){Navigator.pop(sheetContext);_feedbackHistory();}),
+                if(widget.event!=null)SwitchListTile(secondary:const Icon(Icons.ac_unit),title:Text(context.tr('Seasonal effects','मौसमी प्रभाव')),subtitle:Text(context.tr('Frost, colours and decorative animation','बर्फ़, रंग और ऐनिमेशन')),value:frostOn,onChanged:(value) async {await widget.toggleFrost?.call();if(sheetContext.mounted)setSheetState(()=>frostOn=value);}),
+                ListTile(leading:const Icon(Icons.insights_outlined),title:Text(context.tr('Usage analytics','ऐप का उपयोग')),subtitle:Text(context.tr('Required for app use. Shares app activity, installation ID and device details. GPS area sharing is separate.','ऐप चलाने के लिए गतिविधि, इंस्टॉलेशन आईडी और डिवाइस की जानकारी भेजी जाती है। GPS क्षेत्र साझा करना अलग है।'))),
+                ListTile(leading:const Icon(Icons.receipt_long),title:Text(context.tr('My feedback','मेरी प्रतिक्रिया')),subtitle:Text(context.tr('Track previous feedback','पिछली प्रतिक्रिया देखें')),onTap:(){Navigator.pop(sheetContext);_feedbackHistory();}),
                 ListTile(
                   leading: Icon(
                     currentDark
                         ? Icons.dark_mode
                         : Icons.light_mode_outlined,
                   ),
-                  title: const Text('Dark mode'),
+                  title: Text(context.tr('Dark mode','डार्क मोड')),
                   subtitle: Text(currentDark ? 'On' : 'Off'),
                   trailing: Switch(
                     value: currentDark,
@@ -1807,21 +1817,21 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     onChanged:(value) async {if(value!=null){try{await widget.choose(value);if(sheetContext.mounted)setSheetState(()=>palette=value);_toast('Colour palette saved');}catch(_){_toast('Could not save palette');}}},
                   )),
                 AnimatedContainer(duration:motionTime(context,250),margin:const EdgeInsets.symmetric(horizontal:20,vertical:6),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:(appPalettes[palette]??Theme.of(context).colorScheme.primary).withValues(alpha:.18),borderRadius:BorderRadius.circular(14),border:Border.all(color:appPalettes[palette]??Theme.of(context).colorScheme.primary)),child:Row(children:[Icon(Icons.directions_bus,color:appPalettes[palette]),const SizedBox(width:12),Expanded(child:Text('Preview · $palette'))])),
-                SwitchListTile(title:const Text('Interaction haptics'),subtitle:const Text('Optional tactile feedback for manual actions'),value:hapticsEnabled,onChanged:(value) async {
+                SwitchListTile(title:Text(context.tr('Interaction haptics','छूने पर कंपन')),subtitle:Text(context.tr('Optional tactile feedback for manual actions','बटन दबाने पर हल्का कंपन')),value:hapticsEnabled,onChanged:(value) async {
                   try{if(!await (await SharedPreferences.getInstance()).setBool('interaction_haptics',value))throw StateError('Save failed');
                     if(mounted)setState(()=>interactionHaptics=value);
                     if(sheetContext.mounted)setSheetState(()=>hapticsEnabled=value);
                     _toast('Interaction feedback preference saved');
                   }catch(_){_toast('Could not save preference');}
                 }),
-                SwitchListTile(title:const Text('Nearby alert sound'),value:soundEnabled,onChanged:(value) async {
+                SwitchListTile(title:Text(context.tr('Nearby alert sound','पास की बस का अलर्ट')),value:soundEnabled,onChanged:(value) async {
                   try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_sound',value))throw StateError('Save failed');
                     if(mounted)setState(()=>alertSound=value);
                     if(sheetContext.mounted)setSheetState(()=>soundEnabled=value);
                     _toast('Alert sound preference saved');
                   }catch(_){_toast('Could not save preference');}
                 }),
-                SwitchListTile(title:const Text('Nearby alert vibration'),value:vibrationEnabled,onChanged:(value) async {
+                SwitchListTile(title:Text(context.tr('Nearby alert vibration','अलर्ट पर कंपन')),value:vibrationEnabled,onChanged:(value) async {
                   try{if(!await (await SharedPreferences.getInstance()).setBool('nearby_alert_vibration',value))throw StateError('Save failed');
                     if(mounted)setState(()=>alertVibration=value);
                     if(sheetContext.mounted)setSheetState(()=>vibrationEnabled=value);
@@ -1832,13 +1842,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ListTile(
                   leading: const Icon(Icons.new_releases_outlined),
                   title: const Text("What's New & Community"),
-                  subtitle: const Text('Release notes and feedback updates'),
+                  subtitle: Text(context.tr('Release notes and feedback updates','नए बदलाव और प्रतिक्रिया')),
                   onTap: () {Navigator.pop(sheetContext);_openWebsitePage('community.html');},
                 ),
                 ListTile(
                   leading: const Icon(Icons.feedback_outlined),
-                  title: const Text('Feedback & suggestions'),
-                  subtitle: const Text('Send ideas or report app problems'),
+                  title: Text(context.tr('Feedback & suggestions','प्रतिक्रिया और सुझाव')),
+                  subtitle: Text(context.tr('Send ideas or report app problems','सुझाव दें या समस्या बताएँ')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _feedback();
@@ -1846,8 +1856,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 SwitchListTile(
                   secondary: const Icon(Icons.location_searching_outlined),
-                  title: const Text('Share approximate GPS area'),
-                  subtitle: const Text('Optional: share a broad ~5 km area for coverage analytics when using current location. No background location tracking.'),
+                  title: Text(context.tr('Share approximate GPS area','अनुमानित GPS क्षेत्र साझा करें')),
+                  subtitle: Text(context.tr('Optional: share a broad ~5 km area for coverage analytics when using current location. No background location tracking.','वैकल्पिक। सेवा का क्षेत्र समझने के लिए लगभग 5 किमी का इलाका साझा करें। बैकग्राउंड में लोकेशन नहीं ली जाती।')),
                   value: areaEnabled,
                   onChanged: (value) async {
                     setSheetState(() => areaEnabled = value);
@@ -1856,8 +1866,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 ListTile(
                   leading: const Icon(Icons.privacy_tip_outlined),
-                  title: const Text('Privacy notice'),
-                  subtitle: const Text('Analytics, location and data controls'),
+                  title: Text(context.tr('Privacy notice','गोपनीयता सूचना')),
+                  subtitle: Text(context.tr('Analytics, location and data controls','ऐप उपयोग, लोकेशन और डेटा नियंत्रण')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWebsitePage('privacy.html');
@@ -1865,7 +1875,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 ListTile(
                   leading: const Icon(Icons.gavel_outlined),
-                  title: const Text('Terms of use'),
+                  title: Text(context.tr('Terms of use','इस्तेमाल की शर्तें')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWebsitePage('terms.html');
@@ -1873,7 +1883,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 ListTile(
                   leading: const Icon(Icons.storage_outlined),
-                  title: const Text('Data sources'),
+                  title: Text(context.tr('Data sources','डेटा स्रोत')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWebsitePage('data-sources.html');
@@ -1881,7 +1891,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
                 ListTile(
                   leading: const Icon(Icons.accessibility_new_outlined),
-                  title: const Text('Accessibility'),
+                  title: Text(context.tr('Accessibility','सुगम्यता')),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     _openWebsitePage('accessibility.html');
@@ -1918,18 +1928,132 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
 
  final tripKey=GlobalKey<CommuteState>();
  List<Line> lines=[];
- int tab=0;
- bool builtMap=false,expanded=false;
+ bool simple=false, offline=false, checking=false, modeChosen=false;
+ int previousTab=0;
+ StreamSubscription<dynamic>? connection;
+ Timer? disconnect;
+ bool hasPlace=false;
+ void _connectionChanged(dynamic online){
+   disconnect?.cancel();
+   if(online==false){
+     disconnect=Timer(const Duration(milliseconds:450),(){
+       if(!mounted||offline)return;
+       setState((){
+         offline=true;
+         buses=[for(final b in buses){...Bus.from(b),'is_stale':true,'data_stale':true,
+           'prediction_applied':false,'prediction_available':false,'forecast_3m_available':false,
+           'movement_is_current':false}];
+         tripMarker=null;
+       });
+       detailTick.value++;
+       unawaited(_tactile(error:true));
+     });
+   }else if(online==true&&offline&&mounted){
+     setState(()=>offline=false);
+     _toast(context.tr('Back online · checking for updates','इंटरनेट वापस आ गया · अपडेट देख रहे हैं'));
+     unawaited(_retryLive());
+   }
+ }
+ Future<void> _retryLive() async {
+   if(checking||maintenanceMode)return;
+   setState(()=>checking=true);
+   try{
+     await MobileConfig.refresh();
+     if(!mounted||offline||maintenanceMode||cfg.revision==0)return;
+     if(hasPlace&&!loading)await _load(auto:true);
+   }finally{
+     if(mounted)setState(()=>checking=false);
+   }
+ }
+ void _mode(bool value,{bool restore=false}){
+   if(!mounted||simple==value)return;
+   FocusScope.of(context).unfocus();
+   final reload=value&&radius!=5&&hasPlace;
+   setState((){
+     simple=value;
+     if(value){
+       previousTab=tab;
+       tab=2;
+
+       radius=5;
+       expanded=false;
+       movePin=false;
+       if(reload){buses=[];refreshed=null;}
+     }else{tab=previousTab;}
+   });
+   if(reload)unawaited(_load(auto:true));
+   if(!restore){
+     modeChosen=true;
+     unawaited(_tactile());
+     SharedPreferences.getInstance().then((p)=>p.setBool('simple_mode',value));
+   }
+ }
+ Widget _modeBar(){
+   final t=context.tr;
+   final colors=Theme.of(context).colorScheme;
+   return Material(color:colors.surface,child:SafeArea(top:false,bottom:simple,
+     child:Padding(padding:const EdgeInsets.fromLTRB(14,5,14,4),child:Center(heightFactor:1,
+       child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:410),child:DecoratedBox(
+         decoration:BoxDecoration(color:colors.surfaceContainerHighest,borderRadius:BorderRadius.circular(28)),
+         child:Row(children:[for(final isSimple in [false,true])
+           Expanded(child:Semantics(selected:simple==isSimple,child:Padding(
+             padding:const EdgeInsets.all(3),child:TextButton.icon(
+               key:ValueKey(isSimple?'simpleMode':'normalMode'),
+               style:TextButton.styleFrom(minimumSize:const Size(0,48),padding:const EdgeInsets.symmetric(horizontal:6),
+                 backgroundColor:simple==isSimple?colors.primary:Colors.transparent,
+                 foregroundColor:simple==isSimple?colors.onPrimary:colors.onSurfaceVariant),
+               onPressed:()=>_mode(isSimple),
+               icon:Icon(isSimple?Icons.near_me_rounded:Icons.grid_view_rounded,size:18),
+               label:Text(isSimple?t('Simple Mode','सरल मोड'):t('Normal','सामान्य'),textAlign:TextAlign.center)
+             ))))
+         ])))))));
+ }
+ Widget _notice(){
+   final t=context.tr;
+   final colors=Theme.of(context).colorScheme;
+   final missing=cfg.revision==0;
+   if(!offline&&!missing&&!(error!=null&&hasPlace&&tab==2))return const SizedBox.shrink();
+   return Semantics(liveRegion:true,child:Material(color:colors.errorContainer,
+     child:Padding(padding:const EdgeInsets.symmetric(horizontal:12,vertical:6),
+       child:Row(children:[
+         Icon(offline?Icons.wifi_off:Icons.sync_problem,color:colors.onErrorContainer),
+         const SizedBox(width:10),
+         Expanded(child:Text(offline?t('You’re offline. Live updates paused.','इंटरनेट बंद है। लाइव अपडेट रुके हैं।'):
+           missing?t('Connecting to bus service… Saved routes available.','बस सेवा से जुड़ रहे हैं। सेव किए रूट देख सकते हैं।'):
+           t('GPS update failed. Positions may be old.','GPS अपडेट नहीं हुआ। बसों की जगह पुरानी हो सकती है।'),
+           style:TextStyle(color:colors.onErrorContainer))),
+         if(!offline)TextButton(onPressed:checking?null:_retryLive,
+           child:Text(checking?t('Checking…','जाँच जारी'):t('Retry','फिर से')))
+       ]))));
+ }
+ Widget _simpleHeading(){
+   final t=context.tr;
+   return ListTile(contentPadding:const EdgeInsets.symmetric(horizontal:8),
+     leading:locating?const SizedBox.square(dimension:22,child:CircularProgressIndicator(strokeWidth:2)):
+       const Icon(Icons.my_location),
+     title:Text(locating?t('Finding your location…','लोकेशन ढूँढ रहे हैं…'):
+       !hasPlace?t('Use my location','मेरी लोकेशन लें'):
+       locationLabel=='Current location'?t('Current location','मौजूदा लोकेशन'):
+       locationLabel=='Selected map location'?t('Map pin','मैप पर चुनी जगह'):locationLabel,
+       maxLines:2,overflow:TextOverflow.ellipsis),
+     subtitle:Text(t('Electric buses within 5 km','5 किमी के अंदर इलेक्ट्रिक बसें')),
+     onTap:locating?null:_location,
+     trailing:IconButton(tooltip:t('Refresh','अपडेट करें'),onPressed:loading||offline||locating?null:
+       (){if(hasPlace){_load();}else{_location();}},icon:const Icon(Icons.refresh)));
+ }
+ int tab=1;
+ bool expanded=false;
  Bus? tripMarker;
  final detailTick=ValueNotifier(0);
 
  void go(int index){
+  if(simple&&index!=2)_mode(false);
   unawaited(_tactile());
-  setState((){tab=index;if(index==2)builtMap=true;});
+  setState((){tab=index;});
  }
  void onMap(VoidCallback action){
   go(2);
-  WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&builtMap)action();});
+  WidgetsBinding.instance.addPostFrameCallback((_){if(mounted&&tab==2)action();});
  }
  void overlay(String id){
   final route=routeData.firstWhere((r)=>r['id']==id);
@@ -1957,13 +2081,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(16,8,16,30),children:[
    NearbyBoard(openFleet:_openFleet,openRoutes:_openRoutes,count:buses.length,radius:lastSearchRadius,checked:refreshed!=null,event:widget.event,effects:widget.frost,onToggle:()=>widget.toggleFrost?.call()),
    for(final slot in widget.slots)Card(child:ListTile(title:Text(slot.kind=='sponsor'?'Sponsored · ${slot.title}':slot.title),subtitle:Text(slot.body),onTap:slot.path.isEmpty?null:()=>_openWebsitePage(slot.path))),
-   const SizedBox(height:10),_searchCard(),
-   if(buses.isEmpty)_locationCard()else ExpansionTile(title:Text(locationLabel),children:[_locationCard()]),
+   const SizedBox(height:14),RouteReveal(milliseconds:420,child:_searchCard()),
+   const SizedBox(height:12),
+   if(tab==1)RouteReveal(milliseconds:460,child:_mapCard()),
+   const SizedBox(height:12),_locationCard(),const SizedBox(height:14),
    _header(),
    if(error!=null)_error(),
-   if(loading&&buses.isEmpty)const Skeleton(),
+   if(loading&&buses.isEmpty)const Skeleton(),if(loading&&buses.isNotEmpty)const LinearProgressIndicator(),
    if(!loading&&buses.isEmpty&&error==null)_empty(),
-   for(final (i,b) in buses.indexed)ride(b,i),
+   for(final b in buses)RouteReveal(key:ValueKey(b['bus_id']),child:_card(b)),
    Text(context.tr('Estimated directions can change at turns. Independent project · GPS from MARGDARSHI · UPSRTC','मोड़ पर दिशा का अनुमान बदल सकता है। GPS · मार्गदर्शी · UPSRTC'),textAlign:TextAlign.center)
   ]));
  }
@@ -1975,9 +2101,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  @override Widget build(BuildContext context){
   if(maintenanceMode)return _maintenancePage();
   final t=context.tr;
-  return Scaffold(appBar:AppBar(leading:Padding(padding:const EdgeInsets.all(10),child:Image.asset('assets/brand.png')),
-   titleSpacing:0,title:Text(t('Noida Bus Tracker','नोएडा बस ट्रैकर'),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
-   actions:[TextButton(onPressed:widget.language,child:Text(t('हिन्दी','EN'))),
+  return Scaffold(appBar:AppBar(leading:Padding(padding:const EdgeInsets.fromLTRB(14,8,0,8),child:Image.asset('assets/brand.png',fit:BoxFit.contain)),
+   titleSpacing:8,title:Text(t('Noida Bus Tracker','नोएडा बस ट्रैकर'),maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
+   actions:[TextButton(onPressed:widget.language,child:Text(t('हिन्दी','English'))),
    PopupMenuButton<String>(onSelected:(v){
     if(v=='saver'){setState(()=>saver=!saver);SharedPreferences.getInstance().then((p)=>p.setBool('saver',saver));if(_autoEnabled)_auto();}
     if(v=='routes')_openRoutes();if(v=='settings')_settings();if(v=='dark')widget.toggle();
@@ -1990,17 +2116,24 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     CheckedPopupMenuItem(value:'black',checked:widget.amoled&&widget.dark,child:const Text('AMOLED')),
     PopupMenuItem(value:'settings',child:Text(t('Settings','सेटिंग्स'))),
    ])]),
-   body:SeasonalViewport(event:widget.event,enabled:widget.frost,child:Stack(fit:StackFit.expand,children:[
+   body:Column(children:[_notice(),Expanded(child:SeasonalViewport(event:widget.event,enabled:widget.frost&&!simple,child:Stack(fit:StackFit.expand,children:[
     for(final (i,page) in <Widget>[
-     Commute(key:tripKey,lines:lines,saver:saver,saved:favs,save:_fav,track:trackTrip,overlay:overlay,active:tab==0),
-     nearby(),
-     if(!builtMap)const SizedBox.shrink()else ListView(key:const PageStorageKey('map'),padding:const EdgeInsets.all(8),children:[
+     Commute(key:tripKey,lines:lines,saver:saver,saved:favs,save:_fav,track:trackTrip,overlay:overlay,active:tab==0&&!offline,offline:offline),
+     if(tab!=1)const SizedBox.shrink()else nearby(),
+     if(tab!=2)const SizedBox.shrink()else ListView(key:const PageStorageKey('map'),padding:const EdgeInsets.all(8),children:[
+      if(simple)...[_simpleHeading(),_searchCard(),if(permissionBlocked)TextButton(onPressed:Geolocator.openAppSettings,child:Text(t('Open settings','सेटिंग्स खोलें'))),if(loading||locating)const LinearProgressIndicator(),
+        if(error!=null)_error()],
       _mapCard(),
+      if(simple)...[
+        if(!loading&&buses.isEmpty&&error==null&&!offline&&hasPlace&&refreshed!=null)_empty(),
+        for(final (index,b) in buses.indexed)ride(b,index),
+      ]else ...[
       Wrap(children:[TextButton.icon(onPressed:()=>setState(()=>expanded=!expanded),icon:const Icon(Icons.open_in_full),label:Text(expanded?t('Collapse','छोटा करें'):t('Expand','बड़ा करें'))),
       TextButton.icon(onPressed:_openFleet,icon:const Icon(Icons.view_in_ar),label:Text(t('3D fleet map','3D फ़्लीट मैप')))]),
       if(following&&followed!=null) ListTile(title:Text(t('Following $followed','$followed ट्रैक हो रही है')),subtitle:_find(followed!)==null?Text(t('Waiting for GPS','GPS का इंतज़ार')):null,trailing:TextButton(onPressed:()=>setState((){following=false;followed=null;tripMarker=null;}),child:Text(t('Stop','रोकें')))),
       if(_playPoints.isNotEmpty)_playbackControls(),
       if(selected!=null&&_find(selected!)!=null)_card(_find(selected!))
+      ]
      ]),
      ListView(key:const PageStorageKey('saved'),padding:const EdgeInsets.all(16),children:[
       ListTile(title:Text(t('Favourite buses','पसंदीदा बसें'),style:Theme.of(context).textTheme.headlineSmall),onTap:_openFavourites),
@@ -2010,13 +2143,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
        onTap:_find(id)==null?null:()=>details(Bus.from(_find(id))),trailing:IconButton(onPressed:()=>_fav(id),icon:const Icon(Icons.delete_outline)))
      ])
     ].indexed)IgnorePointer(ignoring:tab!=i,child:ExcludeSemantics(excluding:tab!=i,child:AnimatedOpacity(duration:motionTime(context,230),opacity:tab==i?1:0,child:TickerMode(enabled:tab==i,child:page)))),
-   ])),
-   bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:go,animationDuration:motionTime(context,230),destinations:[
+   ])))]),
+   bottomNavigationBar:Column(mainAxisSize:MainAxisSize.min,children:[
+    if(!simple)NavigationBar(height:64,selectedIndex:tab,onDestinationSelected:go,animationDuration:motionTime(context,230),destinations:[
     NavigationDestination(icon:const Icon(Icons.alt_route),label:t('Trips','सफ़र')),
     NavigationDestination(icon:const Icon(Icons.near_me_outlined),label:t('Nearby','आसपास')),
     NavigationDestination(icon:const Icon(Icons.map_outlined),label:t('Map','मैप')),
     NavigationDestination(icon:const Icon(Icons.star_border),label:t('Saved','सेव')),
-   ]));
+   ]),_modeBar()]));
  }
  SeasonalEvent? get _activeDecor => widget.frost?widget.event:null;
  BorderSide _seasonBorder(BuildContext context)=>BorderSide(color:_activeDecor==null?Colors.transparent:Color.alphaBlend(_activeDecor!.color.withValues(alpha:.65),Theme.of(context).colorScheme.surface),width:1.5);
@@ -2104,7 +2238,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 child: OutlinedButton.icon(
                   onPressed: Geolocator.openAppSettings,
                   icon: const Icon(Icons.settings_outlined),
-                  label: const Text('Open app settings'),
+                  label: Text(context.tr('Open app settings','ऐप सेटिंग्स खोलें')),
                 ),
               ),
             ),
@@ -2139,7 +2273,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   );
 }
 
- Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:InputDecoration(hintText:context.tr('Search stops, sectors or local places…','स्टॉप, सेक्टर या जगह खोजें…'),border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?const Text('Closest match · Local place'):x['kind']=='stop'?const Text('Mapped stop'):null,onTap:()=>_pick(x))), if(placeSearching) const ListTile(leading:SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text('Searching nearby places…')), if(!placeSearching && placeSearchFailure!=null) ListTile(title:Text(placeSearchFailure!),trailing:TextButton(onPressed:()=>_search(search.text),child:const Text('Retry'))), if(!placeSearching && placeSearchFailure==null && suggestions.isEmpty && _normalizePlace(search.text).length>=2) const ListTile(title:Text('No matching places'),subtitle:Text('Try a nearby sector, mapped bus stop or a different spelling.')) ])) ]));}
+ Widget _searchCard(){return Card(elevation:0,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),child:Column(children:[Padding(padding:const EdgeInsets.fromLTRB(15,5,8,5),child:Row(children:[const Icon(Icons.search_rounded),const SizedBox(width:8),Expanded(child:TextField(controller:search,onChanged:_search,decoration:InputDecoration(hintText:context.tr('Search stops, sectors or local places…','स्टॉप, सेक्टर या जगह खोजें…'),border:InputBorder.none))),if(search.text.isNotEmpty)IconButton(onPressed:(){_cancelPlaceSearch();search.clear();setState(()=>suggestions=[]);},icon:const Icon(Icons.close))])),AnimatedSize(duration: motionTime(context, 200), alignment: Alignment.topCenter, child: Column(children: [...suggestions.map((x)=>ListTile(leading:const Icon(Icons.place_outlined),title:Text(x['name'].toString()),subtitle:(x['score'] is num && x['score']>=1)?Text(context.tr('Closest match · Local place','सबसे नज़दीकी जगह')):x['kind']=='stop'?Text(context.tr('Mapped stop','बस स्टॉप')):null,onTap:()=>_pick(x))), if(placeSearching) ListTile(leading:const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)),title:Text(context.tr('Searching nearby places…','आसपास खोज रहे हैं…'))), if(!placeSearching && placeSearchFailure!=null) ListTile(title:Text(placeSearchFailure!),trailing:TextButton(onPressed:()=>_search(search.text),child:Text(context.tr('Retry','फिर से')))), if(!placeSearching && placeSearchFailure==null && suggestions.isEmpty && _normalizePlace(search.text).length>=2) ListTile(title:Text(context.tr('No matching places','जगह नहीं मिली')),subtitle:Text(context.tr('Try a nearby sector, mapped bus stop or a different spelling.','पास का सेक्टर या बस स्टॉप खोजें।'))) ])) ]));}
  Widget _mapCard() {
   final markers = <Marker>[];
   Widget animatedBuses(double t) {
@@ -2246,7 +2380,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
               ),
               Tooltip(
-                message: showRoutes ? 'Hide routes' : 'Show routes',
+                message: showRoutes ? context.tr('Hide routes','रूट छिपाएँ') : context.tr('Show routes','रूट दिखाएँ'),
                 child: IconButton(
                   onPressed: () {
                     if (routeData.isEmpty) unawaited(_loadRoutes());
@@ -2256,7 +2390,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
               ),
               Tooltip(
-                message: stops ? 'Hide stops' : 'Show stops',
+                message: stops ? context.tr('Hide stops','स्टॉप छिपाएँ') : context.tr('Show stops','स्टॉप दिखाएँ'),
                 child: IconButton(
                   onPressed: () => setState(() => stops = !stops),
                   icon: Icon(
@@ -2267,7 +2401,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ),
               ),
               Tooltip(
-                message: 'Use my location',
+                message: context.tr('Use my location','मेरी लोकेशन लें'),
                 child: IconButton(
                   onPressed: _location,
                   style:_activeDecor==null?null:IconButton.styleFrom(backgroundColor:Theme.of(context).colorScheme.primaryContainer,foregroundColor:Theme.of(context).colorScheme.onPrimaryContainer),
@@ -2308,7 +2442,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             ),
           ),
         SizedBox(
-          height: expanded?MediaQuery.sizeOf(context).height*.66:340,
+          height: simple?(MediaQuery.sizeOf(context).height*.29).clamp(168.0,265.0).toDouble():expanded?MediaQuery.sizeOf(context).height*.66:340,
           child: TransitMapView(map: FlutterMap(
             mapController: map,
             options: MapOptions(
@@ -2321,7 +2455,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 urlTemplate:
                     cfg.url('tiles'),
                 userAgentPackageName:
-                    'com.example.noida_bus_tracker',
+                    'com.noidabus.noida_bus_tracker',
               ),
               if (showRoutes && routeData.isNotEmpty)
                 PolylineLayer(
@@ -2420,7 +2554,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     color:Theme.of(context).colorScheme.surfaceContainerHighest,
                     borderRadius:BorderRadius.circular(15),
                   ),
-                  child:Stack(children:[Positioned.fill(child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?'Stationary':'Fresh GPS'))),if(_activeDecor!=null)Positioned(top:1,right:1,child:Icon(_activeDecor!.effect=='snow'?Icons.ac_unit:Icons.auto_awesome,size:13,color:Theme.of(context).colorScheme.primary))]),
+                  child:Stack(children:[Positioned.fill(child:CustomPaint(painter:BusCardArt(stale?'Last known':status=='stationary'?context.tr('Stationary','रुकी है'):'Fresh GPS'))),if(_activeDecor!=null)Positioned(top:1,right:1,child:Icon(_activeDecor!.effect=='snow'?Icons.ac_unit:Icons.auto_awesome,size:13,color:Theme.of(context).colorScheme.primary))]),
                 ),
                 const SizedBox(width:12),
                 Expanded(
@@ -2466,18 +2600,18 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                             dist.toStringAsFixed(2)+' km',
                             style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),
                           ),
-                          if(speed!=null)Text(
+                          if(speed!=null&&!stale)Text(
                             speed.toStringAsFixed(0)+' km/h',
                             style:const TextStyle(fontSize:12,color:Color(0xFF6B7280)),
                           ),
                           Text(
                             stale
-                                ? 'Last known GPS'
+                                ? context.tr('Last known GPS','पिछली लोकेशन')
                                 : isMoving
-                                    ? 'Live GPS'
+                                    ? context.tr('Live GPS','लाइव GPS')
                                     : status=='stationary'
-                                        ? 'Stationary'
-                                        : 'Not moving',
+                                        ? context.tr('Stationary','रुकी है')
+                                        : context.tr('Not moving','नहीं चल रही'),
                             style:TextStyle(fontSize:12,color:stale?const Color(0xFFB45309):const Color(0xFF6B7280),fontWeight:FontWeight.w700),
                           ),
                         ],
@@ -2512,8 +2646,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                       isMoving
                           ? 'Moving towards '+((dir is String&&dir.isNotEmpty)?dir:'destination')
                           : status=='stationary'
-                              ? 'Stationary'
-                              : 'Not moving',
+                              ? context.tr('Stationary','रुकी है')
+                              : context.tr('Not moving','नहीं चल रही'),
                       style:const TextStyle(fontWeight:FontWeight.w700),
                     ),
                   ),
@@ -2533,16 +2667,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (lastStop != null && lastStop.isNotEmpty)
-                      Text('Previous route location · $lastStop', style: const TextStyle(fontSize: 12)),
+                      Text(context.tr('Previous route location · $lastStop','पिछला स्टॉप · $lastStop'), style: const TextStyle(fontSize: 12)),
                     if (nextStop != null && nextStop.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
-                        child: Text('Upcoming route location · $nextStop', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        child: Text(context.tr('Upcoming route location · $nextStop','अगला स्टॉप · $nextStop'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                     if (destination.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
-                        child: Text('Likely destination · $destination', style: const TextStyle(fontSize: 12)),
+                        child: Text(context.tr('Likely destination · $destination','संभावित गंतव्य · $destination'), style: const TextStyle(fontSize: 12)),
                       ),
                     if (nearbyPlace.isNotEmpty)
                       Padding(
@@ -2561,12 +2695,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     if (positionConfidence.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
-                        child: Text('Position confidence · $positionConfidence', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                        child: Text(context.tr('Position confidence · $positionConfidence','लोकेशन का भरोसा · $positionConfidence'), style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
                       ),
                     if (!stale && etaMin != null && etaMax != null && etaMax >= etaMin && b['eta_status'] == 'estimated')
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
-                        child: Text('ETA range · $etaMin–$etaMax min', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                        child: Text(context.tr('ETA range · $etaMin–$etaMax min','आने का अनुमान · $etaMin–$etaMax मिनट'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                     if (!stale && b['forecast_3m_available']==true && forecast is Map && forecast['latitude'] is num && forecast['longitude'] is num)
                       Padding(padding: const EdgeInsets.only(top:5), child: Text('Estimated 3-min position · ${(forecast['latitude'] as num).toStringAsFixed(5)}, ${(forecast['longitude'] as num).toStringAsFixed(5)}', style: const TextStyle(fontSize:12))),
@@ -2593,7 +2727,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                   const SizedBox(width:8),
                   Expanded(
                     child:Text(
-                      'Moved '+moved.toStringAsFixed(2)+' km in the last 5 min',
+                      context.tr('Moved ${moved.toStringAsFixed(2)} km in the last 5 min','पिछले 5 मिनट में ${moved.toStringAsFixed(2)} किमी चली'),
                       style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700),
                     ),
                   ),
@@ -2606,8 +2740,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
               runSpacing:6,
               crossAxisAlignment:WrapCrossAlignment.center,
               children:[
-                _chip(followed==id&&following?'Following':'Track bus',Icons.center_focus_strong,()=>_follow(b)),
-                _chip('Share',Icons.share_outlined,()=>_share(b)),
+                _chip(followed==id&&following?context.tr('Following','ट्रैक हो रही है'):context.tr('Track bus','बस देखें'),Icons.center_focus_strong,()=>_follow(b)),
+                _chip(context.tr('Share','साझा करें'),Icons.share_outlined,()=>_share(b)),
                 PopupMenuButton<String>(
                   tooltip:'More bus actions',
                   onSelected:(value){
@@ -2616,11 +2750,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                     if(value=='play')_play(b);
                     if(value=='report')_report(b);
                   },
-                  itemBuilder:(context)=>const [
+                  itemBuilder:(context)=>[
                     PopupMenuItem(value:'eta',child:Text('ETA')),
-                    PopupMenuItem(value:'trail',child:Text('View trail')),
-                    PopupMenuItem(value:'play',child:Text('Playback')),
-                    PopupMenuItem(value:'report',child:Text('Report issue')),
+                    PopupMenuItem(value:'trail',child:Text(context.tr('View trail','पिछला रास्ता'))),
+                    PopupMenuItem(value:'play',child:Text(context.tr('Playback','दोबारा देखें'))),
+                    PopupMenuItem(value:'report',child:Text(context.tr('Report issue','समस्या बताएँ'))),
                   ],
                   child:const Padding(
                     padding:EdgeInsets.symmetric(horizontal:13,vertical:9),
@@ -2665,7 +2799,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              error ?? 'Unable to refresh bus data.',
+              context.hindi?(permissionBlocked?'सेटिंग्स में लोकेशन की अनुमति दें।':locationLabel=='Location services are off'?'GPS चालू करके फिर कोशिश करें।':!hasPlace?'लोकेशन नहीं मिली। GPS और अनुमति जाँचें या जगह खोजें।':buses.isEmpty?'बसों की जानकारी नहीं मिली। फिर कोशिश करें।':'अपडेट नहीं हुआ। पिछली लोकेशन दिखाई जा रही है।'):error ?? 'Unable to refresh bus data.',
               style: const TextStyle(
                 color: Color(0xFF92400E),
                 fontSize: 12,

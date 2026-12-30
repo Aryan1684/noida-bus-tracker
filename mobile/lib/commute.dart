@@ -17,9 +17,18 @@ extension LocalText on BuildContext {
   String tr(String en, String hi) => hindi ? hi : en;
 }
 
+int? estimatedFare(Line line,String from,String to){
+  if(!line.serves(from,to))return null;
+  final km=line.stops[line.names.indexOf(to)]-line.stops[line.names.indexOf(from)];
+  if(!km.isFinite || km<=0)return null;
+  if(line.id=='Expressway' && [from,to].any((n)=>n.contains('Botanical Garden')) &&
+      [from,to].any((n)=>n.contains('Pari Chowk')))return 30;
+  return km<12.5?20:km<=20?30:50;
+}
+
 class Commute extends StatefulWidget {
   final List<Line> lines;
-  final bool saver, active;
+  final bool saver, active, offline;
   final Set<String> saved;
   final ValueChanged<String> save;
   final ValueChanged<Bus> track;
@@ -32,6 +41,7 @@ class Commute extends StatefulWidget {
     required this.track,
     required this.overlay,
     required this.active,
+    this.offline=false,
     required this.saver,
   });
   @override
@@ -414,7 +424,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                     const Icon(Icons.bolt_rounded, color: Color(0xffa0f4c2)),
                     Expanded(
                       child: Text(
-                        t('SIMPLE MODE', 'सरल मोड'),
+                        t('TRIP PLANNER', 'सफ़र की योजना'),
                         style: const TextStyle(
                           color: Color(0xffa0f4c2),
                           letterSpacing: 1.5,
@@ -543,7 +553,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
               t('Next direct buses', 'अगली सीधी बसें'),
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            departure(failed ? null : best?.minutes),
+            departure(widget.offline || failed ? null : best?.minutes),
             if (cfg.enabled('alerts'))
               TextButton.icon(
                 onPressed: () => arm(''),
@@ -566,11 +576,11 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                   ),
                   onPressed: () => arm(a.bus['bus_id'], alarm: true),
                 ),
-            if (failed || cfg.revision == 0)
+            if (widget.offline || failed || cfg.revision == 0)
               Text(
                 t(
-                  'Offline · saved routes only. Live estimates paused.',
-                  'ऑफ़लाइन · सेव रूट उपलब्ध हैं। लाइव अनुमान रुके हैं।',
+                  'Live estimates paused. Saved routes are available.',
+                  'लाइव अनुमान रुके हैं। सेव किए रूट उपलब्ध हैं।',
                 ),
               )
             else if (next.isEmpty && busy)
@@ -595,7 +605,7 @@ class CommuteState extends State<Commute> with WidgetsBindingObserver {
                   track: () => widget.track(a.bus),
                 ),
             for (final line in direct) ...[
-              if (fare(line.id, from, to, DateTime.now()) case final amount?)
+              if ((fare(line.id, from, to, DateTime.now()) ?? estimatedFare(line,from,to)) case final amount?)
                 Text(
                   t(
                     'Estimated fare · ${line.id} · ₹$amount',

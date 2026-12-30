@@ -6,7 +6,7 @@ Duration motionTime(BuildContext context, [int milliseconds = 260]) =>
         : Duration(milliseconds: milliseconds);
 
 const appPalettes = <String,Color>{
-  'Mint Transit': Color(0xff00665a), 'Pacific': Color(0xff00649c),
+  'Mint Transit': Color(0xff286957), 'Pacific': Color(0xff00649c),
   'Indigo': Color(0xff5045bd), 'Orchid': Color(0xff914690),
   'Rose': Color(0xffac4265), 'Terracotta': Color(0xffa34b2b),
   'Saffron': Color(0xff926100), 'Olive': Color(0xff61752e),
@@ -23,9 +23,9 @@ ThemeData transitTheme(Brightness brightness, String palette, {Color? seasonalCo
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: brightness==Brightness.light?const Color(0xfffffcf5):amoled?Colors.black:colors.surfaceContainerLow,
+    scaffoldBackgroundColor: amoled&&brightness==Brightness.dark?Colors.black:colors.surfaceContainerLow,
     appBarTheme: AppBarTheme(
-      backgroundColor: brightness==Brightness.light?const Color(0xfffffcf5):amoled?Colors.black:colors.surfaceContainerLow,
+      backgroundColor: amoled&&brightness==Brightness.dark?Colors.black:colors.surfaceContainerLow,
       scrolledUnderElevation: 0,
       centerTitle: false,
     ),

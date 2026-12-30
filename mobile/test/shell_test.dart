@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:noida_bus_tracker/main.dart';
 
 void main() {
-  testWidgets('offline shell loads map on demand and retains tabs', (
+  testWidgets('classic nearby map and simple mode on 320px screen', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 740);
@@ -28,8 +28,17 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(FlutterMap), findsNothing);
-    for (final tab in ['Nearby', 'Map', 'Saved', 'Trips']) {
+    expect(find.byType(FlutterMap), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('simpleMode')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Electric buses within 5 km'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect((await SharedPreferences.getInstance()).getBool('simple_mode'),true);
+    await tester.tap(find.byKey(const ValueKey('normalMode')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    for (final tab in ['Map', 'Saved', 'Trips','Nearby']) {
       await tester.tap(
         find
             .descendant(
