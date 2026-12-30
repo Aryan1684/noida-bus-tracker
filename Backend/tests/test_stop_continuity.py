@@ -54,3 +54,86 @@ class StopContinuity(unittest.TestCase):
         self.assertIsNone(_published_row(repeat, first, start+121)["likely_next_stop"])
         self.assertIsNone(_published_row(dict(repeat, vehicle_status="no_signal"),
                                          first, start+30)["likely_next_stop"])
+
+    def test_signal_wait_has_fixed_expiry_and_no_eta(self):
+        from services.public_stops import public_stop
+        t = 1798644882
+        previous = dict(bus_id="UP80KT7192", latitude=28.561756, longitude=77.33706,
+                        gps_fix_time=t, likely_next_stop="Sector 37", enrichment_status="complete")
+        for age in (20, 60, 80, 140, 220, 300, 301):
+            bus = dict(bus_id=previous["bus_id"], latitude=28.561756, longitude=77.33706,
+                       gps_fix_time=t+age, vehicle_status="live", speed=0,
+                       enrichment_status="pending" if age < 80 else "complete")
+            retain_route_estimate(bus, previous, t+age)
+            card = public_stop(bus, t+age)
+            self.assertEqual(card.get("likely_next_stop"), "Sector 37" if age <= 300 else None)
+            self.assertIsNone(card.get("eta_minutes"))
+            previous = bus
+
+    def test_reject_invalidated_labels(self):
+        from services.public_stops import public_stop
+        t = 1798644882
+        previous = dict(bus_id="B", gps_fix_time=t, likely_next_stop="A",
+                        route_path_id="OUT", gps_heading=30, enrichment_status="complete")
+        for change in (dict(last_passed_stop="A"), dict(route_path_id="RETURN"),
+                       dict(gps_heading=210, speed=35), dict(route_match_status="off_route")):
+            bus = dict(bus_id="B", gps_fix_time=t+30, **change)
+            retain_route_estimate(bus, previous, t+30)
+            self.assertIsNone(public_stop(bus, t+30).get("likely_next_stop"))
+
+    def test_stopped_badge_can_coexist_with_position_backed_label(self):
+        from services.public_stops import public_stop
+        from unittest.mock import patch
+        t = 1798644882
+        bus = dict(bus_id="B", gps_fix_time=t, speed=0, latitude=28.5, longitude=77.4,
+                   previous_route_estimate=dict(next_stop="Advant", origin_fix_time=t-150,
+                                                latitude=28.5, longitude=77.4))
+        with patch("services.public_stops.with_route_only",
+                   side_effect=lambda row, now: dict(row, route_source="stationary_gps", route_id="R3")):
+            self.assertEqual(public_stop(bus,t)["likely_next_stop"],"Advant")
+            self.assertNotIn("likely_next_stop",public_stop(dict(bus, latitude=28.51),t))
+
+
+class StationaryStopTests(unittest.TestCase):
+    now = 1798644882
+
+    def card(self, metres=0, **kwargs):
+        from math import degrees
+        from services.public_stops import public_stop
+        row = dict(bus_id="B", gps_fix_time=self.now, speed=0,
+                   latitude=28.579635 + degrees(metres / 6371000), longitude=77.362541,
+                   route_path_id="N-R01-BOTANICAL-OUT", route_id="R1",
+                   route_confidence="High", eta_minutes=3, likely_next_stop="Sector 34")
+        row.update(kwargs)
+        return public_stop(row, self.now)
+
+    def test_radius_and_following_stop(self):
+        for metres in (0, 10, 100, 149.99, 150):
+            card = self.card(metres)
+            self.assertEqual(card["nearby_place"], "Stopped at Sector 34")
+            self.assertEqual(card["stopped_at"], "Sector 34")
+            self.assertEqual(card["likely_next_stop"], "Sector 52 Metro Station")
+            self.assertIsNone(card["eta_minutes"])
+        self.assertNotIn("stopped_at", self.card(150.01))
+
+    def test_no_claim_on_moving_or_bad_data(self):
+        for changes in [dict(speed=1), dict(speed_valid=False), dict(gps_fix_time=self.now-121),
+                        dict(is_stale=True), dict(speed=None)]:
+            self.assertNotIn("stopped_at", self.card(**changes))
+
+    def test_no_direction_or_diversion(self):
+        for changes in [dict(route_path_id=None, route_confidence="Low"), dict(possible_diversion=True)]:
+            card = self.card(**changes)
+            self.assertEqual(card["stopped_at"], "Sector 34")
+            self.assertIsNone(card["likely_next_stop"])
+
+    def test_recent_approach(self):
+        from services.stationary_stops import stop_index
+        from utils.distance import calculate_distance
+        entry = next(c for group in stop_index().values() for c in group
+                     if c[2] == "Sector 34" and c[4] == "N-R01-BOTANICAL-OUT")
+        lon, lat = next((x,y) for x,y in reversed(entry[-1]["road_legs"][0])
+                        if .07 < calculate_distance(y,x,*entry[:2]) < .5)
+        history = [dict(time=self.now-30, speed=18, latitude=lat, longitude=lon)]
+        card = self.card(route_path_id=None, route_confidence="Low", speed_history=history)
+        self.assertEqual(card["likely_next_stop"], "Sector 52 Metro Station")

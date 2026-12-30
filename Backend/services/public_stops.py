@@ -2,32 +2,31 @@
 import json
 
 from services.early_routes import with_early_route, with_route_only
-from services.gps_timestamp import parse_gps_timestamp
+from services.stationary_stops import stopped_card
+from services.stop_continuity import can_keep
 
 
 def public_stop(bus, now):
+    return stopped_card(_estimate(bus, now), now)
+
+
+def _estimate(bus, now):
     # The cached collector row is shared with other requests and ML consumers.
     # Only the response may expose an older label alongside the current GPS fix.
     hinted = with_route_only(bus, now)
     if hinted is bus:
         hinted = with_early_route(bus, now)
     if hinted is not bus:
-        if hinted.get("stop_source") != "early_gps" or bus.get("enrichment_status") != "pending":
+        if hinted.get("route_source") != "stationary_gps" and (
+                hinted.get("stop_source") != "early_gps" or bus.get("enrichment_status") != "pending"):
             return hinted
         # The card can show the new corridor immediately, but keep the last
         # completed stop until this fix is processed or the estimate expires.
         bus = hinted
     prior = bus.get("previous_route_estimate")
-    if not isinstance(prior, dict):
+    if not can_keep(bus, prior, now):
         return bus
-    origin = parse_gps_timestamp(prior.get("origin_fix_time"), now)
-    fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("timestamp"), now)
-    stop = prior.get("next_stop")
-    if (not isinstance(stop, str) or stop.strip().lower() in ("", "unknown", "unknownroute", "unavailable")
-            or origin is None or fix is None or not now - 120 <= origin <= fix <= now + 120
-            or origin > now or bus.get("data_stale") or bus.get("snapshot_stale") or bus.get("is_stale")
-            or bus.get("vehicle_status") in ("no_signal", "offline", "unavailable")):
-        return bus
+    stop = prior["next_stop"]
     if (bus.get("enrichment_status") == "complete" and bus.get("likely_next_stop")
             and (bus.get("stop_source") == "corridor_history"
                  or str(bus.get("route_confidence")).lower() in ("high", "medium"))):

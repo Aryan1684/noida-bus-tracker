@@ -19,6 +19,7 @@ from services.validation_service import is_local_electric_bus
 from services.history_config import GPS_HISTORY_SECONDS, LIVE_HISTORY_SECONDS, ROUTE_PREDICTION_SECONDS
 from services.gps_timestamp import parse_gps_timestamp
 from utils.distance import calculate_distance
+from services.stop_continuity import can_keep, position
 
 GPS_API_URL = "https://margdarshi.upsrtcvlt.com/php/getGpsLiveData.php"
 
@@ -862,17 +863,24 @@ def retain_route_estimate(bus, previous, now):
         return parse_gps_timestamp(row.get("gps_fix_time") or row.get("source_timestamp")
                                    or row.get("timestamp"), now)
 
-    prior = previous.get("previous_route_estimate")
-    if prior:
-        stop, origin = prior["next_stop"], prior["origin_fix_time"]
-    elif previous.get("enrichment_status") == "complete":
-        stop, origin = previous.get("likely_next_stop"), fix(previous)
-    else:
-        return
     old, current = fix(previous), fix(bus)
-    if (stop and str(stop).strip().lower() not in ("", "unknown", "unknownroute", "unavailable")
-            and None not in (origin, old, current) and now - 120 <= origin <= old <= current <= now + 120):
-        bus["previous_route_estimate"] = {"next_stop": str(stop), "origin_fix_time": origin}
+    if old is None or current is None or old > current or current - old > 120:
+        return
+    prior = previous.get("previous_route_estimate")
+    if not prior and previous.get("enrichment_status") == "complete":
+        prior = {"next_stop": previous.get("likely_next_stop"), "origin_fix_time": old}
+        for key in ("route_id", "route_path_id", "gps_heading", "latitude", "longitude"):
+            if previous.get(key) is not None:
+                prior[key] = previous[key]
+    if not can_keep(bus, prior, now):
+        return
+    if parse_gps_timestamp(prior["origin_fix_time"], now) > old:
+        return
+    # Legacy snapshots have a timestamp and label only. Anchor the first
+    # observed stop within the original freshness window.
+    if position(prior) is None and position(previous) and previous.get("speed") == 0:
+        prior = dict(prior, latitude=previous["latitude"], longitude=previous["longitude"])
+    bus["previous_route_estimate"] = dict(prior)
 
 
 def refresh_noida_electric_buses(enrich=None, captured=None):
