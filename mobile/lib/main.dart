@@ -14,6 +14,7 @@ import 'app_experience.dart';
 import 'feedback_rating.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
+import 'mode_wipe.dart';
 import 'speed_history_chart.dart';
 import 'update_gate.dart';
 import 'coach_view.dart';
@@ -1970,7 +1971,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ListTile(enabled:false,leading:const Icon(Icons.card_giftcard_outlined),
                   title:Text(context.tr('Refer & Earn','रेफ़र करें और कमाएँ')),
                   subtitle:Text(context.tr('Coming soon','जल्द आ रहा है')),trailing:const Icon(Icons.lock_outline_rounded,size:18)),
-                ListTile(leading:const Icon(Icons.notifications_active_outlined),title:Text(context.tr('Trip alerts','सफ़र अलर्ट')),onTap:(){Navigator.pop(sheetContext);_mode(true);_subpage(true);}),
+                ListTile(leading:const Icon(Icons.notifications_active_outlined),title:Text(context.tr('Trip alerts','सफ़र अलर्ट')),onTap:(){Navigator.pop(sheetContext);_mode(true,openPlanner:true);}),
                 ListTile(
                   leading: const Icon(Icons.new_releases_outlined),
                   title: const Text("What's New & Community"),
@@ -2100,8 +2101,23 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      if(mounted)setState(()=>checking=false);
    }
  }
- void _mode(bool value,{bool restore=false}){
-   if(!mounted||simple==value)return;
+ final modeWipe=GlobalKey<ModeWipeState>();
+ void _mode(bool value,{bool restore=false,bool openPlanner=false}){
+   if(!mounted)return;
+   if(simple==value){if(openPlanner)_subpage(true);return;}
+   if(!restore){
+     modeChosen=true;
+     unawaited(_tactile());
+   }
+   void commit(){
+     if(!mounted)return;
+     _applyMode(value,restore);
+     if(openPlanner)_subpage(true);
+   }
+   final wipe=modeWipe.currentState;
+   if(restore||wipe==null){commit();}else{wipe.switchMode(value,commit);}
+ }
+ void _applyMode(bool value,bool restore){
    FocusScope.of(context).unfocus();
    final reload=hasPlace&&radius!=(value?5:previousRadius);
    setState((){
@@ -2119,8 +2135,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    if(reload)unawaited(_load(auto:true));
    if(!restore){
      unawaited(_analytics('page_view',{'screen':value?'simple':'normal'}));
-     modeChosen=true;
-     unawaited(_tactile());
      SharedPreferences.getInstance().then((p)=>p.setBool('simple_mode',value));
    }
  }
@@ -2247,7 +2261,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
             shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),minimumSize:const Size(0,48)),
           onPressed:()=>_subpage(plan),child:Text(plan?t('Plan trip','सफ़र की योजना'):t('Nearby','आसपास'),textAlign:TextAlign.center)))])
      )),
-     Expanded(child:planning?Commute(key:tripKey,report:(event,fields)=>unawaited(_analytics(event,fields)),lines:lines,saver:saver,saved:favs,save:_fav,track:trackTrip,overlay:overlay,
+     Expanded(child:TweenAnimationBuilder<double>(
+       key:ValueKey(planning),tween:Tween(begin:.86,end:1.0),
+       duration:Duration(milliseconds:MediaQuery.disableAnimationsOf(context)?0:160),
+       curve:Curves.easeOut,builder:(_,opacity,child)=>Opacity(opacity:opacity,child:child),
+       child:planning?Commute(key:tripKey,report:(event,fields)=>unawaited(_analytics(event,fields)),lines:lines,saver:saver,saved:favs,save:_fav,track:trackTrip,overlay:overlay,
        active:!offline,offline:offline,compact:true):
        RefreshIndicator.noSpinner(onRefresh:()async{if(hasPlace)await _load();else await _location();},
        child:ListView(controller:nearbyScroll,key:const PageStorageKey('simpleMap'),physics:const AlwaysScrollableScrollPhysics(),
@@ -2262,7 +2280,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
          if(hasPlace)...[const SizedBox(height:12),_header(),
            if(!following&&!loading&&buses.isEmpty&&error==null&&!offline&&refreshed!=null)_empty(),
            for(final b in pin.ordered(buses))_nearbyBus(b)]
-       ])))
+       ]))))
    ]);
  }
  Widget _moreMenu(){
@@ -2297,11 +2315,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  @override Widget build(BuildContext context){
    if(maintenanceMode)return _maintenancePage();
    final t=context.tr;
-   return Scaffold(appBar:AppBar(leading:Padding(padding:const EdgeInsets.fromLTRB(14,8,0,8),child:Image.asset('assets/brand.png',fit:BoxFit.contain)),
+   return ModeWipe(key:modeWipe,child:Scaffold(appBar:AppBar(leading:Padding(padding:const EdgeInsets.fromLTRB(14,8,0,8),child:Image.asset('assets/brand.png',fit:BoxFit.contain)),
      titleSpacing:10,title:FittedBox(fit:BoxFit.scaleDown,child:Text(t('Noida Bus Tracker','नोएडा बस ट्रैकर'),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w800))),
      actions:[TextButton(onPressed:widget.language,child:Text(t('हिन्दी','English'))),_moreMenu()]),
-     body:Column(children:[_notice(),if(following)_pinnedBar(),Expanded(child:BusTransition(page:simple?(planning?2:1):0,child:simple?_simple():SeasonalViewport(event:widget.event,enabled:widget.frost,child:nearby())))]),
-     bottomNavigationBar:MediaQuery.viewInsetsOf(context).bottom>0?null:_modeBar());
+     body:Column(children:[_notice(),if(following)_pinnedBar(),Expanded(child:simple?_simple():SeasonalViewport(event:widget.event,enabled:widget.frost,child:nearby()))]),
+     bottomNavigationBar:MediaQuery.viewInsetsOf(context).bottom>0?null:_modeBar()));
  }
  SeasonalEvent? get _activeDecor => widget.frost?widget.event:null;
  BorderSide _seasonBorder(BuildContext context)=>BorderSide(color:_activeDecor==null?Colors.transparent:Color.alphaBlend(_activeDecor!.color.withValues(alpha:.65),Theme.of(context).colorScheme.surface),width:1.5);

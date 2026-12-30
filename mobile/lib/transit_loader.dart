@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
-/// The same electric low-floor coach at icon, loading and transition scales.
+/// The same electric low-floor coach at icon and loading scales.
 class TransitLoader extends StatefulWidget {
   final String label;
   final bool compact;
@@ -29,26 +29,22 @@ class _TransitLoaderState extends State<TransitLoader> with SingleTickerProvider
 
 class _Road extends CustomPainter{
  final Animation<double> clock;
- final bool dark,compact,crossing,reverse;
- _Road(this.clock,this.dark,{this.compact=false,this.crossing=false,this.reverse=false}):super(repaint:clock);
+ final bool dark,compact;
+ _Road(this.clock,this.dark,{this.compact=false}):super(repaint:clock);
  @override void paint(Canvas c,Size size){
-   final t=crossing?Curves.easeInOutSine.transform(clock.value):clock.value,w=size.width,h=size.height;
+   final t=clock.value,w=size.width,h=size.height;
    if(w<=0||h<=0)return;
    c.save();
    c.clipRect(Offset.zero&size);
-   if(reverse){c.translate(w,0);c.scale(-1,1);}
    final busWidth=compact?w*.9:math.min(w*.62,176.0);
-   final x=crossing?(w+busWidth)*t-busWidth:(w-busWidth)/2;
+   final x=(w-busWidth)/2;
    final p=Paint();
    if(!compact){
-     final alpha=crossing?math.min(1.0,math.min(t,1-t)*7):1.0;
      final sky=dark?const Color(0xff102c38):const Color(0xffdcf3f2);
      final town=dark?const Color(0xff244453):const Color(0xffa0cece);
      final y=h-18;
-     c.clipRRect(RRect.fromRectAndRadius(Offset.zero&size,Radius.circular(crossing?0:16)));
-     c.drawRect(Offset.zero&size,Paint()..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
-       colors:[sky.withValues(alpha:crossing?0:alpha),sky.withValues(alpha:alpha)]).createShader(Offset.zero&size));
-     if(!crossing){
+     c.clipRRect(RRect.fromRectAndRadius(Offset.zero&size,Radius.circular(16)));
+     c.drawRect(Offset.zero&size,p..color=sky);
        c.drawCircle(Offset(w*.76,24),13,p..color=Color(dark?0xfffff6cb:0xffffc878));
        for(int i=-1;i<=w~/60+1;i++){
          final start=i*60-t*60;
@@ -66,15 +62,14 @@ class _Road extends CustomPainter{
        }
        c.drawRect(Rect.fromLTWH(0,43,w,7),p..color=Color(dark?0xff507181:0xff779599));
        c.drawRect(Rect.fromLTWH(0,43,w,2),p..color=const Color(0xffc3d7dc));
-     }
-     c.drawRect(Rect.fromLTWH(0,y,w,18),p..color=const Color(0xff273643).withValues(alpha:alpha));
+     c.drawRect(Rect.fromLTWH(0,y,w,18),p..color=const Color(0xff273643));
      for(int i=-1;i<=w~/48+1;i++){
-       final px=48*i-(crossing?0.0:(t*480)%48);
-       c.drawRect(Rect.fromLTWH(px,y+11,24,1.7),p..color=Colors.white.withValues(alpha:alpha*.67));
+       final px=48*i-((t*480)%48);
+       c.drawRect(Rect.fromLTWH(px,y+11,24,1.7),p..color=Colors.white.withValues(alpha:.67));
      }
    }
    final scale=busWidth/246;
-   final distance=crossing?(w+busWidth)*t/scale:math.pi*24*9*t;
+   final distance=math.pi*24*9*t;
    c.translate(x,(compact?h*.91:h-13)-scale*91);
    c.scale(scale);
    _coach(c,distance,compact);
@@ -129,7 +124,7 @@ class _Road extends CustomPainter{
    box(191,57,40,3,0xff182832,1);
    box(194,20,34,7,0xff101615,1);
    if(!small){
-     c.save();if(reverse){c.translate(422,0);c.scale(-1,1);}
+     c.save();
      final sign=TextPainter(text:const TextSpan(text:'NOIDA',style:TextStyle(color:Color(0xffffb744),fontSize:6.5,fontWeight:FontWeight.w900,letterSpacing:1)),textDirection:TextDirection.ltr)..layout();
      sign.paint(c,Offset(211-sign.width/2,19));sign.dispose();c.restore();
    }
@@ -152,32 +147,5 @@ class _Road extends CustomPainter{
      c.restore();
    }
  }
- @override bool shouldRepaint(_Road old)=>old.clock!=clock||old.dark!=dark||old.compact!=compact||old.crossing!=crossing||old.reverse!=reverse;
-}
-
-class BusTransition extends StatefulWidget{
- final int page;
- final Widget child;
- const BusTransition({super.key,required this.page,required this.child});
- @override State<BusTransition> createState()=>_BusTransitionState();
-}
-class _BusTransitionState extends State<BusTransition> with SingleTickerProviderStateMixin{
- late final clock=AnimationController(vsync:this,duration:const Duration(milliseconds:850),value:1);
- bool back=false;
- @override void didUpdateWidget(BusTransition old){
-  super.didUpdateWidget(old);
-  if(widget.page!=old.page){
-    back=widget.page<old.page;
-    if(MediaQuery.disableAnimationsOf(context)){clock.stop();clock.value=1;}else{clock.forward(from:0);}
-  }
- }
- @override void dispose(){clock.dispose();super.dispose();}
- @override Widget build(BuildContext context)=>AnimatedBuilder(animation:clock,child:widget.child,builder:(context,child){
-   final t=clock.value,enter=Curves.easeOutCubic.transform((t*2.2).clamp(0.0,1.0));
-   return Stack(fit:StackFit.expand,clipBehavior:Clip.hardEdge,children:[
-     Transform.translate(offset:Offset((back?-22:22)*(1-enter),0),child:Opacity(opacity:.84+.16*enter,child:child)),
-     if(t<1)Positioned(left:0,right:0,bottom:0,height:93,child:IgnorePointer(child:RepaintBoundary(child:CustomPaint(
-       key:const ValueKey('coach-crossing'),painter:_Road(clock,Theme.of(context).brightness==Brightness.dark,crossing:true,reverse:back)))))
-   ]);
- });
+ @override bool shouldRepaint(_Road old)=>old.clock!=clock||old.dark!=dark||old.compact!=compact;
 }

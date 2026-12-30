@@ -40,6 +40,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('planTrip')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds:300));
+    expect(find.byKey(const ValueKey('mode-wipe')),findsNothing);
+    expect(find.byKey(const ValueKey('coach-crossing')),findsNothing);
     expect(find.text('Find buses'), findsOneWidget);
     expect(find.text('Where are you going?'), findsNothing);
     expect(find.text('Choose stop'),findsNWidgets(2));

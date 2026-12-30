@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:noida_bus_tracker/journey.dart';
 import 'package:noida_bus_tracker/nearby_card.dart';
 import 'package:noida_bus_tracker/speed_history_chart.dart';
-import 'package:noida_bus_tracker/transit_loader.dart';
+import 'package:noida_bus_tracker/mode_wipe.dart';
 import 'package:latlong2/latlong.dart';
 void main(){
  test('filter drops isolated jumps without bridging GPS gaps',(){
@@ -34,13 +34,29 @@ void main(){
    await t.tap(find.text('Demo'));await t.pumpAndSettle();
    expect(find.byType(SpeedHistoryChart),findsNothing);
  });
- testWidgets('switching pages mounts the destination immediately and leaves no overlay',(t)async{
-   Widget page(int n)=>MaterialApp(home:BusTransition(page:n,child:Text('Page $n')));
-   await t.pumpWidget(page(0));await t.pumpAndSettle();
-   await t.pumpWidget(page(1));await t.pump(const Duration(milliseconds:200));
-   expect(find.text('Page 1'),findsOneWidget);
-   expect(find.byKey(const ValueKey('coach-crossing')),findsOneWidget);
-   await t.pumpAndSettle();
-   expect(find.byKey(const ValueKey('coach-crossing')),findsNothing);
+ for(final simple in [true,false]){
+   testWidgets('fast mode wipe to simple=$simple switches once under cover',(t)async{
+     final key=GlobalKey<ModeWipeState>();
+     var changes=0;
+     await t.pumpWidget(MaterialApp(home:ModeWipe(key:key,child:const SizedBox.expand())));
+     key.currentState!.switchMode(simple,()=>changes++);
+     await t.pump();
+     for(var i=1;i<=8;i++){
+       await t.pump(const Duration(milliseconds:50));
+       expect(changes,i<4?0:1);
+       expect(find.byKey(const ValueKey('mode-wipe')),i<8?findsOneWidget:findsNothing);
+       expect(find.byKey(const ValueKey('coach-crossing')),findsNothing);
+       if(i==3)key.currentState!.switchMode(!simple,()=>changes++);
+     }
+   });
+ }
+ testWidgets('reduced motion skips the wipe',(t)async{
+   final key=GlobalKey<ModeWipeState>();
+   var changes=0;
+   await t.pumpWidget(MaterialApp(home:MediaQuery(data:const MediaQueryData(disableAnimations:true),child:ModeWipe(key:key,child:const SizedBox.expand()))));
+   key.currentState!.switchMode(true,()=>changes++);
+   expect(changes,1);
+   await t.pump();
+   expect(find.byKey(const ValueKey('mode-wipe')),findsNothing);
  });
 }
