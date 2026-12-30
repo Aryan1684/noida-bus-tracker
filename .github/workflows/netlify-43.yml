@@ -1,0 +1,22 @@
+name: Website 43 deployment
+on:
+  push:
+    branches: [android/website-delivery-43]
+    paths: ['.github/workflows/netlify-43.yml']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check release on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "45d8b886815957765970caf170ac8cc5e5373455"
+      - name: Request production build with existing Netlify hook
+        env:
+          NETLIFY_BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
+        run: |
+          if [ -z "$NETLIFY_BUILD_HOOK" ]; then echo 'No configured hook'; exit 1; fi
+          curl -fsS --max-time 30 -X POST "$NETLIFY_BUILD_HOOK" -o /dev/null
