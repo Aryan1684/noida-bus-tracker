@@ -40,6 +40,7 @@ from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffi
 from services.traffic_history import traffic_history
 from services import fleet_redis
 from services.public_stops import public_stop
+from services.stop_names import stop_text
 from services import android_push
 from services.stationary_stops import sector90_parking
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
@@ -1559,7 +1560,7 @@ def _fleet_endpoint(build):
         if not isinstance(payload, dict):
             return payload
         try:
-            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "4"})
+            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "5"})
         except TypeError:
             # Preserve FastAPI's normal conversion of datetime and other rich values.
             return payload
@@ -1807,7 +1808,7 @@ def _nearest_landmark_label(latitude, longitude):
 
 
 def _normalise_place_label(name, locality, latitude, longitude):
-    name = " ".join(str(name or "").replace(",", " ").split()).strip()
+    name = " ".join(stop_text(str(name or "")).replace(",", " ").split()).strip()
     locality = " ".join(str(locality or "").replace(",", " ").split()).strip()
     fallback = _nearest_landmark_label(latitude, longitude)
     is_greater_noida_west = 28.58 <= latitude <= 28.66 and 77.36 <= longitude <= 77.47
