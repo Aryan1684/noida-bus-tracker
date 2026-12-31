@@ -1,4 +1,4 @@
-const CACHE_NAME = "noida-bus-shell-v158";
+const CACHE_NAME = "noida-bus-shell-v159";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -9,7 +9,7 @@ const APP_SHELL = [
   "./embed.js?v=1",
   "./simple.mjs?v=6",
   "./direct-trips.mjs?v=2",
-  "./install.css?v=4",
+  "./install.css?v=5",
   "./assets/phonepe-appstore.png",
   "./assets/android-apk.svg",
   "./winter-window.css?v=10",
