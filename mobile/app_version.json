@@ -1,7 +1,7 @@
 {
-  "latest_version": "2.1.26",
+  "latest_version": "0.0.0",
   "minimum_version": "2.0.2",
-  "message": "Noida Bus Tracker v2.1.26 is here! Get optional service alerts, track your bus in Simple Mode and check live ETAs in Hindi or English. Update from the website, or wait for your store update if you installed from an app store.",
+  "message": "Legacy optional notices disabled.",
   "download_url": "https://noidabus.netlify.app/android-update.html",
   "published_version": "2.1.26",
   "published_sha256": "5931d080321c92ed128258d5bd64ae9e93e3ba86a38faaeebb655f207ab390d4",
@@ -9,6 +9,7 @@
   "optional_release": {
     "version": "2.1.26",
     "enabled": true,
-    "message": "Noida Bus Tracker v2.1.26 is here! Get optional service alerts, track your bus in Simple Mode and check live ETAs in Hindi or English. Update from the website, or wait for your store update if you installed from an app store."
+    "message": "Noida Bus Tracker v2.1.26 is here! Get optional service alerts, track your bus in Simple Mode and check live ETAs in Hindi or English. Update from the website, or wait for your store update if you installed from an app store.",
+    "from_version": "2.1.16"
   }
 }

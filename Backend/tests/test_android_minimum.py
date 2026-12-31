@@ -7,6 +7,17 @@ from fastapi import HTTPException
 import main
 
 class AndroidMinimumTest(unittest.TestCase):
+    def test_scoped_optional_notice(self):
+        offer = dict(version="2.1.26", from_version="2.1.16", message="Optional")
+        policy = dict(latest_version="2.1.26", minimum_version="2.1.16", required_versions=[],
+                      notice_version="2.1.17", notice_message="Old", download_url="apk", message="Required")
+        with patch.object(main, "_optional_release", return_value=offer), patch.object(main, "_get_mobile_version_policy", side_effect=lambda: dict(policy)):
+            for n in range(10, 28):
+                result = main.public_android_version(main.Response(), f"2.1.{n}")
+                self.assertEqual(result["notice_version"], "2.1.26" if 16 <= n < 26 else None)
+                if n < 16:
+                    self.assertEqual(result["minimum_version"], "2.1.16")
+
     def test_optional_prompt_on_every_request_without_card(self):
         offer = dict(version="2.1.24", enabled=True, title="Release", body="Details", message="Optional")
         release = dict(latest_version=offer["version"], published_bytes=123, published_sha256="a"*64,

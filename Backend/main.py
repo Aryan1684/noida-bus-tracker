@@ -676,7 +676,10 @@ def public_android_version(response: Response, x_app_version: str | None = Heade
     response.headers["Cache-Control"] = "no-store"
     response.headers["Vary"] = "X-App-Version"
     offer = _optional_release() if isinstance(x_app_version, str) and re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", x_app_version) else None
-    if offer and _version_tuple(x_app_version) >= _version_tuple(offer["version"]):
+    # A scoped release supersedes any older saved announcement, never a mandatory rule.
+    scoped = bool(offer and offer.get("from_version"))
+    eligible = bool(offer and _version_tuple(offer.get("from_version")) <= _version_tuple(x_app_version) < _version_tuple(offer["version"]))
+    if not eligible:
         offer = None
     if x_app_version in SHARED_ANDROID_BUILDS:
         # Store and website builds share a header. Never force a store upgrade.
@@ -689,6 +692,8 @@ def public_android_version(response: Response, x_app_version: str | None = Heade
                 "notice_version": None, "notice_message": None,
                 "download_url": None, "message": None}
     policy = _get_mobile_version_policy()
+    if scoped and not eligible:
+        policy.update(notice_version=None, notice_message=None)
     if offer and _version_tuple(policy["notice_version"]) < _version_tuple(offer["version"]):
         policy.update(notice_version=offer["version"], notice_message=offer["message"])
     if x_app_version in policy["required_versions"] and _version_tuple(policy["target_version"]) > _version_tuple(policy["minimum_version"]):

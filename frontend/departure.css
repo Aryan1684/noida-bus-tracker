@@ -291,3 +291,21 @@
   .beta-launch-bottom .departure-phone { width: 84px; }
   .beta-launch-bottom .departure-coach { --trip: 30px; }
 }
+
+.beta-launch-bottom .indus-qr {
+  display:grid; justify-items:center; gap:8px; background:#fff; color:#362a4d; padding:14px; justify-self:center; box-sizing:border-box; text-align:center;
+  font-size:13px; line-height:1.55; text-decoration:none; border-radius:14px;
+}
+.indus-qr img {display:block; box-sizing:content-box; background:white; padding:14px; border-radius:16px}
+.indus-qr strong {display:block; font-size:16px; color:#542698; margin-bottom:3px}
+.indus-qr:hover strong {text-decoration:underline}
+.indus-qr:focus-visible {outline:3px solid #ffbda9; outline-offset:4px}
+@media (min-width:701px) {
+  .beta-launch-bottom .departure-stage {display:none}
+}
+@media (max-width:700px) {
+  .beta-launch-bottom .indus-qr {grid-column:1/-1; grid-row:7; grid-template-columns:auto 1fr;
+    align-items:center; text-align:left; border:1px solid #54269822; padding:5px 10px 5px 0; width:100%}
+  .indus-qr img {width:114px; height:114px; padding:9px}
+  .indus-qr strong {font-size:14px}
+}
