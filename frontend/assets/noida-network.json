@@ -1770,7 +1770,7 @@
       77.513178,
       28.429209
     ],
-    "Akash (Yamuna Expressway)": [
+    "Galgotia University": [
       77.537924,
       28.365739
     ],
@@ -7425,7 +7425,7 @@
         "LG Gol Chakkar — UP",
         "Jagat Farm",
         "Pari Chowk Gol Chakkar",
-        "Akash (Yamuna Expressway)",
+        "Galgotia University",
         "Airport Surface Parking"
       ],
       "paths": [
@@ -13958,7 +13958,7 @@
             "LG Gol Chakkar — UP",
             "Jagat Farm",
             "Pari Chowk Gol Chakkar",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Airport Surface Parking"
           ]
         },
@@ -13967,7 +13967,7 @@
           "status": "Road-routed return preview; actual bus alignment to verify",
           "stops": [
             "Airport Surface Parking",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Pari Chowk Gol Chakkar",
             "Jagat Farm",
             "LG Gol Chakkar — DOWN",
@@ -32213,7 +32213,7 @@
         "Sector 37 (Phase 2)",
         "Advant Sector 142",
         "Pari Chowk Gol Chakkar",
-        "Akash (Yamuna Expressway)",
+        "Galgotia University",
         "Airport Surface Parking"
       ],
       "paths": [
@@ -37336,7 +37336,7 @@
             "Sector 37 (Phase 2)",
             "Advant Sector 142",
             "Pari Chowk Gol Chakkar",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Airport Surface Parking"
           ]
         },
@@ -37345,7 +37345,7 @@
           "status": "Public-source road-routed candidate",
           "stops": [
             "Airport Surface Parking",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Pari Chowk Gol Chakkar",
             "Advant Sector 142",
             "Sector 37 (Phase 2)",
@@ -37363,7 +37363,7 @@
         "Sector 37 (Phase 2)",
         "Advant Sector 142",
         "Pari Chowk Gol Chakkar",
-        "Akash (Yamuna Expressway)",
+        "Galgotia University",
         "Airport Surface Parking"
       ],
       "paths": [
@@ -42486,7 +42486,7 @@
             "Sector 37 (Phase 2)",
             "Advant Sector 142",
             "Pari Chowk Gol Chakkar",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Airport Surface Parking"
           ]
         },
@@ -42495,7 +42495,7 @@
           "status": "Public-source road-routed candidate",
           "stops": [
             "Airport Surface Parking",
-            "Akash (Yamuna Expressway)",
+            "Galgotia University",
             "Pari Chowk Gol Chakkar",
             "Advant Sector 142",
             "Sector 37 (Phase 2)",
@@ -48639,7 +48639,7 @@
         ],
         "method": "shared_roundabout_reference"
       },
-      "Akash (Yamuna Expressway)": {
+      "Galgotia University": {
         "coordinates": [
           77.537924,
           28.365739
@@ -49078,7 +49078,7 @@
         ],
         "method": "shared_or_road_reference"
       },
-      "Akash (Yamuna Expressway)": {
+      "Galgotia University": {
         "coordinates": [
           77.537924,
           28.365739
@@ -49122,7 +49122,7 @@
         ],
         "method": "shared_or_road_reference"
       },
-      "Akash (Yamuna Expressway)": {
+      "Galgotia University": {
         "coordinates": [
           77.537924,
           28.365739

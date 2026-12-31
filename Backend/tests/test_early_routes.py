@@ -44,7 +44,7 @@ class EarlyRoutes(unittest.TestCase):
     def test_shared_roads_and_unobserved_airport(self):
         for reg, path, leg, stop in [
             ("UP21FT7963", "N-R8-OUT", 4, "Airport Surface Parking"),
-            ("UP21FT7964", "N-R8-OUT", 3, "Akash (Yamuna Expressway)"),
+            ("UP21FT7964", "N-R8-OUT", 3, "Galgotia University"),
             ("UP80LT4113", "VIJAY-NAGAR-OUT", 7, "Bisrakh Chowk"),
         ]:
             row = with_early_route(packet(reg, path, leg), time.time())

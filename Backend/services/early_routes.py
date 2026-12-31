@@ -175,11 +175,11 @@ def with_early_route(bus, now):
         return bus
     family, stop = result
     if families == _AIRPORT:
-        if not stop.startswith(("Pari Chowk", "Akash (Yamuna", "Airport Surface Parking")):
+        if not stop.startswith(("Pari Chowk", "Galgotia University", "Airport Surface Parking")):
             return bus
         if registration == "UP21FT7964" and stop.startswith("Airport"):
             return bus
-    elif stop.startswith(("Akash (Yamuna", "Airport Surface Parking")):
+    elif stop.startswith(("Galgotia University", "Airport Surface Parking")):
         return bus
     return dict(bus, route_id=family, route=family or "Shared corridor", route_confidence="Low",
                 route_source="early_gps", route_origin_fix_time=fix,
