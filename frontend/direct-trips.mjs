@@ -76,7 +76,7 @@ export function direct(lines, from, to) {
         const via = viaName(line,line.stops.slice(start+1,end));
         const preferred = line.id==="Expressway" &&
             [from,to].includes("Botanical Garden") && [from,to].includes("Pari Chowk Gol Chakkar");
-        const fare = preferred ? 30 : fareFor(rideKm);
+        const fare = fareFor(rideKm);
         return [{...line, from, to, origin, destination, boarding, rideKm, ridePath, via, preferred, fare}];
     }).sort((a,b)=>a.rideKm-b.rideKm);
 }
@@ -87,9 +87,9 @@ export function fresh(bus) {
 }
 
 export function fareFor(km) {
-    const estimate = km*2;
-    // Use the lower band for exact ties.
-    return [20,30,50].reduce((a,b)=>Math.abs(estimate-b)<Math.abs(estimate-a)?b:a);
+    // GNIDA proposal, 30 December 2026. Compare unrounded passenger distance.
+    if (!Number.isFinite(km) || km <= 0) return null;
+    return km <= 5 ? 10 : km <= 15 ? 20 : km <= 25 ? 30 : km <= 35 ? 40 : 50;
 }
 
 function trail(bus) {

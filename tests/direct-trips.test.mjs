@@ -34,7 +34,7 @@ test("rejects stale, stopped, ambiguous, reverse, off-route and already passed f
 test("Jagat Farm and fare bands use the passenger journey",()=>{
     const routes = direct(all,"Jagat Farm","Pari Chowk Gol Chakkar");
     assert.ok(routes.some(r=>r.id==="R1"));
-    assert.deepEqual([12,12.5,14,20,21,60].map(fareFor),[20,20,30,30,50,50]);
+    assert.deepEqual([0,0.1,5,5.001,15,15.001,25,25.001,35,35.001,60].map(fareFor),[null,10,10,20,20,30,30,40,40,50,50]);
     assert.ok(routes.every(r=>r.rideKm>0 && r.fare===fareFor(r.rideKm)));
 });
 
@@ -49,7 +49,7 @@ test("45-minute GPS trail matches direction without a route tag and handles a sh
     const match = (bus,start="B",end="C")=>arrivals(mock,direct(paths,start,end),[bus]);
     const [next] = match(fix);
     assert.equal(next.minutes,2);
-    assert.equal(next.line.fare,30);
+    assert.equal(next.line.fare,20);
     assert.equal(next.historical,true);
     assert.equal(match(fix,"B","A").length,0);
     assert.equal(match({...fix,speed_history:fix.speed_history.map(p=>({...p,time:p.time-2700}))}).length,0);
@@ -94,10 +94,10 @@ test("ranks the mapped ride in either direction and clips paths at both stops",(
     assert.deepEqual(part.ridePath,[[77.1,28],[77.2,28]]);
 });
 
-test("the ₹30 Expressway preference applies only to the full Botanical–Pari trip",()=>{
+test("Expressway remains preferred and follows distance slabs in both directions",()=>{
     for (const [a,b] of [["Botanical Garden","Pari Chowk Gol Chakkar"],["Pari Chowk Gol Chakkar","Botanical Garden"]]) {
         const rides = direct(all,a,b);
-        assert.deepEqual(rides.filter(r=>r.preferred).map(r=>[r.id,r.fare]),[["Expressway",30]]);
+        assert.deepEqual(rides.filter(r=>r.preferred).map(r=>[r.id,r.fare]),[["Expressway",40]]);
         assert.ok(rides.filter(r=>!r.preferred).every(r=>r.fare===fareFor(r.rideKm)));
     }
     const partial = direct(all,"Advant Sector 142","Pari Chowk Gol Chakkar").find(r=>r.id==="Expressway");
