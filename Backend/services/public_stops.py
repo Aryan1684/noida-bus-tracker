@@ -6,8 +6,8 @@ from services.stationary_stops import stopped_card
 from services.stop_continuity import can_keep
 
 
-def public_stop(bus, now):
-    return stopped_card(_estimate(bus, now), now)
+def public_stop(bus, now, parking=()):
+    return stopped_card(_estimate(bus, now), now, parking)
 
 
 def _estimate(bus, now):

@@ -153,5 +153,7 @@ test('nearby location always renders independently of route enrichment and geoco
     assert.equal(busPlaceLabel(bus,[]),'Greater Noida West (approx.)');
     assert.equal(busPlaceLabel({latitude:28.4,longitude:77.6},[]),'GPS 28.40000, 77.60000');
     assert.equal(busPlaceLabel(bus,landmarks,'Near Cached stop'),'Near Cached stop');
+    assert.equal(busPlaceLabel({...bus,nearby_place_source:"gps_depot",nearby_place:"At Sector 90 Depot"},landmarks,"Near Sector 137"),"At Sector 90 Depot");
+    assert.equal(busPlaceLabel({...bus,nearby_place_source:"gps_stop",nearby_place:"Stopped at Pari Chowk"},landmarks,"Near Cached stop"),"Stopped at Pari Chowk");
     assert.equal(busPlaceLabel({latitude:null,longitude:null}), 'GPS location unavailable');
 });

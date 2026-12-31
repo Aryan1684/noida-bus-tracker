@@ -164,3 +164,24 @@ class DepotTests(unittest.TestCase):
                     self.card(ages=(600, 20)), self.card(28.5149, 77.40855),
                     self.card(28.5350, 77.3890), self.card(28.57684, 77.35787)):
             self.assertNotIn("likely_depot", row)
+
+
+class ParkingClusterTests(unittest.TestCase):
+    def test_sector90_threshold(self):
+        from services.stationary_stops import sector90_parking
+        from services.public_stops import public_stop
+        now = 1798644882
+        rows = [dict(bus_id=str(i), latitude=28.5149, longitude=77.40855,
+                     speed=0, gps_fix_time=now) for i in range(10)]
+        rows[-1].update(data_stale=True, fix_unchanged=True, gps_freshness="fresh",
+                        gps_fix_time=now-100)
+        excluded = [dict(rows[0], bus_id="moving", speed=10),
+                    dict(rows[0], bus_id="stale", gps_fix_time=now-121),
+                    dict(rows[0], bus_id="far", latitude=28.517)]
+        self.assertFalse(sector90_parking(rows[:9]+[rows[0]]+excluded, now))
+        parking = sector90_parking(rows+excluded, now)
+        self.assertEqual(len(parking), 10)
+        for row in rows:
+            self.assertEqual(public_stop(row, now, parking)["nearby_place"], "At Sector 90 Depot")
+        for row in excluded:
+            self.assertNotIn("likely_depot", public_stop(row, now, parking))

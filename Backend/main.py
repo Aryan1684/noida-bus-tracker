@@ -40,6 +40,7 @@ from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffi
 from services.traffic_history import traffic_history
 from services import fleet_redis
 from services.public_stops import public_stop
+from services.stationary_stops import sector90_parking
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import CollectorElection, start_collector_guard
 
@@ -1557,7 +1558,9 @@ def get_buses():
             "expires_at": sleep.get("expires_at"),
         }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
     now = time.time()
-    buses = [public_stop(bus, now) for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    visible = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    parking = sector90_parking(visible, now)
+    buses = [public_stop(bus, now, parking) for bus in visible]
 
     return {
         "count": len(buses),
@@ -1914,6 +1917,7 @@ def get_nearby_buses(
 
     now = time.time()
     buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
+    parking = sector90_parking(buses, now)
     nearby_buses = []
 
     for source_bus in buses:
@@ -1927,7 +1931,7 @@ def get_nearby_buses(
             continue
 
         if distance <= radius:
-            bus = dict(public_stop(source_bus, now))
+            bus = dict(public_stop(source_bus, now, parking))
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)

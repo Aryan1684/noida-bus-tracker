@@ -109,9 +109,10 @@
             const label = String(value || "").trim();
             return /^(unknown|unavailable|gps location|last known location|nearby location(?: is)? being resolved|finding nearest landmark\.*)$/i.test(label) ? "" : label;
         };
+        const supplied = clean(bus?.nearby_place);
+        if (supplied && ["gps_depot", "gps_stop"].includes(bus?.nearby_place_source)) return supplied;
         const cached = clean(cachedLabel);
         if (cached) return cached;
-        const supplied = clean(bus?.nearby_place);
         if (supplied && bus?.nearby_place_source !== "area_fallback") return supplied;
         const lat = bus?.latitude == null || bus.latitude === "" ? NaN : Number(bus.latitude);
         const lon = bus?.longitude == null || bus.longitude === "" ? NaN : Number(bus.longitude);

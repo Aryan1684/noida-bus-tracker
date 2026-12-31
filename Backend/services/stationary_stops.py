@@ -45,21 +45,49 @@ def stop_index():
     return index
 
 
-def stopped_card(bus, now):
+def _stationary_fix(bus, now):
     speed = number(bus.get("speed"))
     if (speed is None or speed != 0 or bus.get("speed_valid") is False
             or bus.get("vehicle_status") in ("offline", "no_signal", "unavailable")
             or bus.get("gps_freshness") in ("stale", "unknown")
-            or any(bus.get(k) for k in ("data_stale", "snapshot_stale", "is_stale"))):
-        return bus
+            # Repeated stationary packets can be flagged stale even within
+            # the 120 s location window. Never refresh the original fix time.
+            or (bus.get("data_stale") and not (bus.get("fix_unchanged")
+                                               and bus.get("gps_freshness") == "fresh"))
+            or bus.get("snapshot_stale") or bus.get("is_stale")):
+        return None
     fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
     here = position(bus)
-    history = bus.get("speed_history")
     if not here or fix is None or not 0 <= now-fix <= 120:
+        return None
+    return here, fix
+
+
+SECTOR90_PARKING = (28.5149, 77.40855)
+
+
+def sector90_parking(buses, now):
+    """Count distinct fresh stopped vehicles before nearby radius filtering."""
+    parked = set()
+    for bus in buses:
+        key = str(bus.get("bus_id") or "").strip().upper()
+        sample = _stationary_fix(bus, now)
+        if key and sample and calculate_distance(*sample[0], *SECTOR90_PARKING) <= STOP_RADIUS_KM:
+            parked.add(key)
+    return parked if len(parked) >= 10 else set()
+
+
+def stopped_card(bus, now, parking=()):
+    sample = _stationary_fix(bus, now)
+    if not sample:
         return bus
-    depot = parked_depot(here, fix, history)
+    here, fix = sample
+    history = bus.get("speed_history")
+    clustered = (str(bus.get("bus_id") or "").strip().upper() in parking
+                 and calculate_distance(*here, *SECTOR90_PARKING) <= STOP_RADIUS_KM)
+    depot = "Sector 90 Depot" if clustered else parked_depot(here, fix, history)
     if depot:
-        result = dict(bus, likely_depot=depot, nearby_place="Likely at " + depot,
+        result = dict(bus, likely_depot=depot, nearby_place=("At " if clustered else "Likely at ") + depot,
                       nearby_place_source="gps_depot", movement_status="stationary",
                       likely_next_stop=None, likely_towards=None, stop_source=None,
                       eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",

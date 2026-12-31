@@ -186,6 +186,10 @@ function list() {
         const info = text("span",bus.bus_id);
         const age = bus.gps_age_seconds;
         const time = Number.isFinite(age) ? (age<60?age+"s":Math.floor(age/60)+"m")+" ago" : "age unknown";
+        if (bus.nearby_place && ["gps_stop", "gps_depot"].includes(bus.nearby_place_source)
+            && (bus.uncertain || bus.shared || bus.line)) {
+            info.append(text("small", bus.nearby_place));
+        }
         info.append(text("small",bus.uncertain ? "Check destination" : bus.shared ? "Shared corridor to "+to.value : bus.line ? routeName(bus.line) : bus.nearby_place || "GPS location"));
         if (trip) {
             const progress = bus.arrived ? Math.round(bus.boardingMetres)+" m from stop" :
