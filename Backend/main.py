@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
 from services.payloads import FleetCompression
+from services.android_timeline import AndroidTimeline
 from services import settings_pool, shared_state, runtime_metrics
 from services.analytics_service import verify_monitor_token
 from datetime import datetime, timezone
@@ -283,6 +284,8 @@ app = FastAPI(title="Noida Electric Bus Tracker")
 app.include_router(android_push.router)
 app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG, election=election,
                    cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
+if BACKEND_ROLE != "processing":
+    app.add_middleware(AndroidTimeline)
 app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
 app.add_middleware(shared_state.SubmissionLimit)
