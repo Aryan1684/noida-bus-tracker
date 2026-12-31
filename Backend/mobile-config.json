@@ -1,6 +1,7 @@
 {
   "schema": 1,
-  "revision": 9,
+  "revision": 10,
+  "firebase_android_client_key": "AIzaSyDa2RQFOXGhRSxlAXnBn2H_Q5dCrjOmFjU"
   "updateReminders": {
     "frequency": "launch",
     "minutes": 1440,
