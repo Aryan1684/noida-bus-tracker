@@ -19,6 +19,7 @@ DATABASE_URL = CONFIG["analytics"]
 SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite3")
 
 ALLOWED_EVENTS = {
+    "notification_permission",
     "app_open",
     "first_open",
     "app_heartbeat",
@@ -1125,6 +1126,19 @@ def _distribution_activity(rows):
     return [{"name": label, "count": counts[key]} for key,label in (("website","Website APK build"),("phonepe","PhonePe build"),("play","Play Store build"),("unknown","Earlier / unknown build"))]
 
 
+def notification_counts(rows):
+    # _read_rows returns oldest first. A status change replaces the previous state.
+    latest = {}
+    states = ("allowed", "denied", "later", "revoked", "unasked")
+    for row in rows:
+        visitor = row.get("visitor_id")
+        status = (row.get("metadata") or {}).get("permission_status")
+        if visitor and status in states:
+            latest[visitor] = status
+    counts = Counter(latest.values())
+    return {status: counts[status] for status in states}
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1204,6 +1218,7 @@ def mobile_dashboard(days=30, hours=None):
         "tracked_first_opens_all_time": len(install_ids),
         **installation_evidence,
         **installation_activity_summary(first_opens, native_activity),
+        "notification_permissions": notification_counts(activity_rows),
         "tracked_first_opens_in_window": len(period_install_ids),
         "active_installations": len(active_install_ids),
         "active_sessions": len(active_sessions),

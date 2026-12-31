@@ -40,6 +40,7 @@ from services.traffic_control import TrafficGuardMiddleware, fleet_cache, traffi
 from services.traffic_history import traffic_history
 from services import fleet_redis
 from services.public_stops import public_stop
+from services import android_push
 from services.stationary_stops import sector90_parking
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import CollectorElection, start_collector_guard
@@ -278,6 +279,7 @@ def submit_web3forms(access_key: str | None, payload: dict, timeout=10):
     return {"success": True}
 
 app = FastAPI(title="Noida Electric Bus Tracker")
+app.include_router(android_push.router)
 app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG, election=election,
                    cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
 app.add_middleware(FleetCompression)

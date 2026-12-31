@@ -1075,6 +1075,7 @@ async function login() {
         loadTraffic();
         load();
         androidVersionPolicy(false);
+        loadPush();
         loadMaintenance();
     }catch(error){
         if(error.status===401){sessionStorage.removeItem(KEY);token="";}
@@ -1163,3 +1164,93 @@ async function saveNightSleep(action){
 document.getElementById("nightSleepSave").onclick=()=>saveNightSleep();
 document.getElementById("nightSleepWake").onclick=()=>saveNightSleep("wake");
 document.getElementById("nightSleepAuto").onclick=()=>saveNightSleep("auto");
+
+function pushElement(id) { return document.getElementById(id); }
+
+async function loadPush() {
+    const send = pushElement("pushSend");
+    send.disabled = true;
+    try {
+        const data = await request("/api/admin/push");
+        const counts = pushElement("permissionCounts");
+        counts.replaceChildren();
+        const reported = Object.values(data.permissions).some(n => n > 0);
+        for (const [label, number] of Object.entries(data.permissions)) {
+            const tile = document.createElement("div");
+            const name = document.createElement("span");
+            const value = document.createElement("b");
+            name.textContent = label;
+            value.textContent = reported ? number : "—";
+            tile.append(name, value);
+            counts.append(tile);
+        }
+        pushElement("pushState").textContent = (data.configured
+            ? "Firebase configured. Acceptance does not confirm delivery."
+            : "Firebase setup incomplete. Sending disabled.") + (reported ? "" : " No permission reports yet.");
+        const history = pushElement("pushHistory");
+        history.replaceChildren();
+        for (const row of data.history) {
+            const item = document.createElement("li");
+            item.textContent = [new Date(row.created).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})+" IST",row.status,row.title,row.body].join(" · ");
+            history.append(item);
+        }
+        send.disabled = !data.configured;
+    } catch (error) {
+        pushElement("pushState").textContent = "Push service unavailable. " + error.message;
+    }
+}
+
+pushElement("pushRefresh").onclick = loadPush;
+(function initPush(form) {
+    if (!form) return;
+    const fields = form.elements;
+    const result = document.getElementById("pushResult");
+    let target = fields.body;
+    for (const input of [fields.title, fields.body]) input.onfocus = () => { target = input; };
+    for (const emoji of ["🚌","📍","🚧","⏳","⚠️","🎉","✅","🔔"]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = emoji;
+        button.onclick = () => {
+            target.setRangeText(emoji,target.selectionStart,target.selectionEnd,"end");
+            target.focus();
+        };
+        document.getElementById("pushEmoji").append(button);
+    }
+    function updateFields() {
+        for (const [name,kind] of [["deadline","countdown"],["progress","progress"]]) {
+            fields[name].required = fields.kind.value === kind;
+            fields[name].parentElement.hidden = !fields[name].required;
+        }
+    }
+    fields.kind.onchange = updateFields;
+    updateFields();
+    const submit = form.querySelector('[type="submit"]');
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (submit.disabled) return;
+        const payload = {id:crypto.randomUUID(),kind:fields.kind.value,title:fields.title.value.trim(),body:fields.body.value.trim(),
+            version:fields.version.value.trim() || null,silent:fields.silent.checked};
+        if (payload.kind === "progress") payload.progress = Number(fields.progress.value);
+        if (payload.kind === "countdown") payload.deadline = Math.floor(new Date(fields.deadline.value).getTime()/1000);
+        if (payload.kind === "list" && payload.body.split("\n").length > 7) {
+            result.textContent = "Use 7 lines or fewer."; return;
+        }
+        const audience = payload.version ? "version "+payload.version : "all subscribed versions";
+        const extra = payload.deadline ? new Date(payload.deadline*1000).toLocaleString() : payload.progress != null ? payload.progress+"%" : "";
+        if (!confirm(["Send now to "+audience+"?",payload.title,payload.body,extra].join("\n"))) return;
+        submit.disabled = true; pushElement("pushRefresh").disabled = true;
+        result.textContent = "Sending…";
+        try {
+            const response = await fetch(API+"/api/admin/push", {method:"POST", headers:{...auth(),"Content-Type":"application/json"}, body:JSON.stringify(payload)});
+            const data = await response.json();
+            if (!response.ok || !data.accepted) throw new Error(typeof data.detail === "string" ? data.detail : "Check the notification fields.");
+            result.textContent = "Firebase accepted the message. Delivery is not yet confirmed.";
+            fields.title.value = fields.body.value = "";
+        } catch (error) {
+            result.textContent = error.message || "Could not confirm the send. Check before resending.";
+        } finally { await loadPush(); pushElement("pushRefresh").disabled = false; }
+    });
+})(document.getElementById("pushForm"));
+
+if (token) loadPush();

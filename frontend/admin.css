@@ -322,3 +322,16 @@ summary{cursor:pointer;font-weight:650;padding:10px 0}
   #activitySection .daily-users-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
   #activitySection .daily-users-cards>div:last-child { grid-column:1/-1 }
 }
+#pushForm{display:grid;gap:14px;max-width:650px;margin-top:20px}
+#pushForm label:not([hidden]){display:grid;gap:6px;font-size:14px}
+#pushForm label[hidden]{display:none}
+#pushForm label:has(input[type=checkbox]){display:flex;align-items:center}
+#pushForm input:not([type=checkbox]),#pushForm select{border:1px solid var(--admin-border);border-radius:10px;min-height:44px;padding:10px;width:100%;min-width:0}
+#pushEmoji{display:flex;gap:6px;flex-wrap:wrap}
+#pushEmoji button{background:#edf3f8;padding:0;width:44px;height:44px;font-size:21px}
+#pushForm button[type=submit]{min-height:46px}
+
+#pushForm textarea{font:inherit;width:100%;border:1px solid #aab6c5;border-radius:9px;padding:10px;color:inherit;background:transparent}
+#pushForm button:disabled{opacity:.55;cursor:not-allowed}
+#pushPanel p,#pushHistory{font-size:13px;line-height:1.6;overflow-wrap:anywhere}
+#permissionCounts span{text-transform:capitalize}
