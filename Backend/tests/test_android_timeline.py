@@ -1,0 +1,103 @@
+"""Run from Backend with python -m unittest discover -s tests -p test_android_timeline.py."""
+import asyncio
+import gzip
+import json
+import unittest
+from unittest.mock import patch
+
+from starlette.responses import JSONResponse
+from services.android_timeline import AndroidTimeline, format_response, platforms, timeline, ROADS
+from services.payloads import FleetCompression
+
+NOW = 1800000000
+PATH = "N-R01-BOTANICAL-OUT"
+BUS = dict(route_path_id=PATH, route_id="R1", route_confidence="High",
+           likely_next_stop="Pari Chowk Gol Chakkar", gps_fix_time=NOW-10,
+           gps_age_seconds=10, speed=25, eta_status="estimated", eta_minutes=5,
+           eta_speed_kmh=25, eta_label="~5 min to Pari Chowk", enrichment_status="complete",
+           speed_history=[dict(time=NOW-70, latitude=28.480972, longitude=77.498614)])
+APP = [(b"x-app-platform",b"android"), (b"x-app-version",b"2.1.26")]
+
+
+async def request(headers, path="/api/buses/nearby", status=200):
+    messages = []
+    async def send(message):
+        messages.append(message)
+    async def endpoint(scope, receive, send):
+        await JSONResponse({"buses":[BUS], "padding":"x"*1100},status_code=status)(scope,receive,send)
+    scope = dict(type="http", path=path, method="GET", headers=headers)
+    await FleetCompression(AndroidTimeline(endpoint))(scope,None,send)
+    metadata = dict(messages[0]["headers"])
+    body = messages[1]["body"]
+    assert len(body)==int(metadata[b"content-length"])
+    if metadata.get(b"content-encoding")==b"gzip":
+        body = gzip.decompress(body)
+    return json.loads(body)["buses"][0],metadata
+
+
+class AndroidTimelineTests(unittest.TestCase):
+    def test_scope_and_compression(self):
+        with patch("services.android_timeline.time.time",return_value=NOW):
+            row, meta = asyncio.run(request(APP+[(b"accept-encoding",b"gzip")]))
+            self.assertEqual(meta[b"content-encoding"],b"gzip")
+            self.assertIn(b"X-App-Platform",meta[b"vary"])
+            self.assertIn("Jagat Farm",row["eta_label"])
+            self.assertIn("P3 Gol Chakkar",row["eta_label"])
+            self.assertEqual({**row,"eta_label":BUS["eta_label"]},BUS)
+            for args in [([],), (APP,"/api/buses"),(APP,"/api/buses/nearby",503),
+                         ([APP[0],(b"x-app-version",b"2.1.17")],)]:
+                self.assertEqual(asyncio.run(request(*args))[0],BUS)
+
+    def test_delay_threshold_preserves_actual_age(self):
+        for age in (119,120,121,179,180,181):
+            bus = dict(BUS,gps_fix_time=NOW-age,gps_age_seconds=age,is_stale=age>120)
+            row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
+            self.assertEqual("GPS delayed" in row["eta_label"],age>=180)
+            self.assertEqual("ETA paused" in row["eta_label"],age>120)
+            self.assertEqual(row["gps_age_seconds"],age)
+            self.assertEqual(row["is_stale"],age>120)
+
+    def test_parked_and_unmatched(self):
+        parked = timeline(dict(BUS,vehicle_status="stationary"),NOW)
+        self.assertIn("Stationary",parked)
+        self.assertIn("ETA paused",parked)
+        self.assertNotIn("~",parked)
+        self.assertIn("P3 Gol Chakkar",parked)
+        unmapped = timeline(dict(BUS,route_confidence="Low",eta_status="unavailable"),NOW)
+        self.assertIn("Previous fix",unmapped)
+        self.assertNotIn("P3",unmapped)
+
+    def test_rendered_text_survives_changes_of_state(self):
+        for patch_data in ({}, {"enrichment_status":"pending","likely_next_stop":None},
+                           {"movement_status":"stationary"}, {"is_stale":True,"gps_age_seconds":220},
+                           {"gps_fix_time":None}, {}):
+            payload = {"buses":[dict(BUS,**patch_data)]}
+            row = json.loads(format_response(json.dumps(payload),NOW))["buses"][0]
+            key = "nearby_place" if row["enrichment_status"]=="pending" else "eta_label"
+            self.assertIn("timeline",row[key])
+            if not patch_data:
+                self.assertIn("~",row[key])
+
+    def test_gap_pending_and_bad_payload(self):
+        gap = dict(BUS,speed_history=[dict(BUS["speed_history"][0],time=NOW-180)])
+        self.assertNotIn("Jagat Farm",timeline(gap,NOW))
+        waiting = dict(BUS,enrichment_status="pending",nearby_place="Near Jagat Farm")
+        row = json.loads(format_response(json.dumps({"buses":[waiting]}),NOW))["buses"][0]
+        self.assertEqual(row["enrichment_status"],"pending")
+        self.assertTrue(row["nearby_place"].startswith("Near Jagat Farm\n\nRoute timeline"))
+        self.assertIn("ETA paused",row["nearby_place"])
+        self.assertNotIn("~",row["nearby_place"])
+        self.assertEqual(format_response(b"broken",NOW),b"broken")
+        for path in ROADS:
+            self.assertTrue(platforms(path))
+
+    def test_delayed_clock_is_frozen_only_for_same_bus_fix_and_route(self):
+        bus = dict(BUS,bus_id="CLOCK")
+        live = timeline(bus,NOW)
+        delayed = dict(bus,is_stale=True,eta_minutes=None,eta_status="unavailable")
+        old = timeline(delayed,NOW+300)
+        self.assertIn("Last estimate",old)
+        self.assertEqual(old.splitlines()[-2:],live.splitlines()[-2:])
+        self.assertNotIn("Last estimate",timeline(dict(delayed,route_id="R5"),NOW+300))
+        self.assertNotIn("Last estimate",timeline(dict(delayed,bus_id="OTHER"),NOW+300))
+        self.assertNotIn("Last estimate",timeline(dict(delayed,gps_fix_time=NOW+5),NOW+300))

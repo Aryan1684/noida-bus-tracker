@@ -58,3 +58,26 @@ test("missing values, stationary speed and escaping",()=>{
     assert.doesNotMatch(card.innerHTML,/<script>|<img>|>0 m</);
     assert.match(card.innerHTML,/&lt;img&gt;/);
 });
+
+test('Nearby selection centres the bus, preserves closer zoom and keeps trip details in view',()=>{
+    const select=src.slice(src.indexOf('function selectBus('),src.indexOf('function clearBusSelection('));
+    const calls=[];
+    const ctx={
+        currentBuses:[sample], selectedBusId:null, followedBusId:null,
+        document:{getElementById:id=>id==='nearby-map'?{scrollIntoView:()=>calls.push('scroll')}:null,
+            querySelectorAll:()=>[]},
+        displayBuses(){}, updateSelectedBusPanel(){},highlightSelectedRoute(){},
+        getBusDisplayPosition:()=>({latitude:28.46,longitude:77.51}),
+        map:{getZoom:()=>13,setView:([lat,lon],zoom)=>calls.push([lat,lon,zoom])},
+        matchMedia:()=>({matches:true}),uxReducedMotion:()=>true
+    };
+    const focus=vm.runInNewContext(select+'\nselectBus',ctx);
+    focus(sample.bus_id,'card');
+    assert.equal(ctx.selectedBusId,sample.bus_id);
+    assert.deepEqual(calls,[[28.46,77.51,15],'scroll']);
+    calls.length=0;
+    ctx.map.getZoom=()=>17;
+    focus(sample.bus_id,'details');
+    focus(sample.bus_id,'refresh');
+    assert.deepEqual(calls,[[28.46,77.51,17]]);
+});

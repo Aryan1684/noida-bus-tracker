@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
 from services.payloads import FleetCompression
+from services.android_timeline import AndroidTimeline
 from services import settings_pool, shared_state, runtime_metrics
 from services.analytics_service import verify_monitor_token
 from datetime import datetime, timezone
@@ -283,6 +284,8 @@ app = FastAPI(title="Noida Electric Bus Tracker")
 app.include_router(android_push.router)
 app.add_middleware(BackendRoleMiddleware, config=BACKEND_CONFIG, election=election,
                    cache_allowed=lambda: not get_cached_maintenance_settings().get("enabled"))
+if BACKEND_ROLE != "processing":
+    app.add_middleware(AndroidTimeline)
 app.add_middleware(FleetCompression)
 app.add_middleware(TrafficGuardMiddleware)
 app.add_middleware(shared_state.SubmissionLimit)
@@ -390,8 +393,6 @@ def startup_live_gps_collector():
     start_database_health()
     if BACKEND_ROLE != "processing":
         threading.Thread(target=android_push.verify_on_startup, name="fcm-validation", daemon=True).start()
-        from services.route_observations import warm_admin_report
-        threading.Thread(target=warm_admin_report, name="admin-history-warmup", daemon=True).start()
         traffic_history.start()
 
 
@@ -1737,6 +1738,8 @@ def _enrich_nearby_buses_with_history(buses):
                 route_history.append(dict(time=fix_time, latitude=latitude, longitude=longitude,
                                           speed=bus.get("speed") or 0))
         history = [point for point in route_history if point["time"] >= _sample_time - LIVE_HISTORY_SECONDS]
+        bus["history_window_minutes"] = LIVE_HISTORY_MINUTES
+        bus["history_server_time"] = _sample_time
         bus["route_context_window_minutes"] = ROUTE_PREDICTION_MINUTES
         bus["route_context_points"] = len(route_history)
         bus["route_context_span_minutes"] = round((route_history[-1]["time"] - route_history[0]["time"]) / 60, 1) if len(route_history) >= 2 else 0

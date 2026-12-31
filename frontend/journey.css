@@ -1,0 +1,84 @@
+.journey {
+  --track:#08796c; --rail:#b9cfcf;
+  margin:12px 0; padding:14px; background:#f7fbfb; color:#183536;
+  border:1px solid #d5e4e5; border-radius:16px; font:500 13px/1.4 system-ui; text-align:left;
+}
+.journey-head,.journey-list li {display:flex; align-items:center; justify-content:space-between; gap:8px}
+.journey-head {font-size:15px;font-weight:750}
+.journey-head span,.journey-note {font:500 11px/1.45 system-ui; color:#486566}
+.journey-list {position:relative; margin:10px 0; padding:0; max-height:320px; overflow:auto; list-style:none}
+.journey-list li {position:relative; min-height:50px; padding:5px 5px 5px 26px; box-sizing:border-box}
+.journey-list li::before,.journey-list li::after {content:"";position:absolute;left:10px; background:var(--rail)}
+.journey-list li::before {width:2px;top:0;bottom:0}
+.journey-list li:first-child::before {top:50%}
+.journey-list li:last-child::before {bottom:50%}
+.journey-list li::after {left:6px;width:10px;height:10px;box-sizing:border-box;border-radius:50%;border:2px solid var(--track);background:#fff}
+.journey-list li span:last-child {white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
+.journey-list .journey-past {color:#637878}
+.journey-list .journey-past::after {background:var(--rail);border:none}
+.journey-list .journey-now {background:#dcf4ed;color:#06574d;border-radius:9px;font-weight:700;flex-wrap:wrap;gap:2px 6px}
+.journey-list .journey-now::after {background:var(--track);box-shadow:0 0 0 4px #08796c29}
+.journey-list .journey-next {color:#07685d;font-weight:750}
+.journey-note {border-top:1px solid #d5e4e5;padding-top:8px}
+.journey .journey-earlier > summary {
+  color:#496663; cursor:pointer; font:600 12px/1.5 system-ui; padding:7px 0 0; min-height:0;
+}
+.journey .journey-earlier > summary::after {display:none}
+.journey .journey-earlier > summary::before {content:"+";margin-right:6px}
+.journey .journey-earlier[open] > summary::before {content:"−"}
+.journey + .ride-extra .bus-eta {display:none}
+.journey .journey-time {text-align:right; font-weight:650}
+.journey .journey-time small {display:block; margin:1px 0 0; font:500 11px/1.35 system-ui; color:inherit}
+.journey .journey-next .journey-time {font-size:14px}
+.journey-preview {
+  display:flex; gap:8px; justify-content:space-between; align-items:center;
+  background:#e2f4ed; color:#075b51; border-radius:9px; padding:8px 10px;
+  font:600 12px/1.35 system-ui; text-align:left; cursor:pointer;
+}
+.journey-preview span {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.journey-preview strong {white-space:nowrap; font:700 13px/1.35 system-ui}
+.journey-preview:has(+ details[open]) {display:none}
+.fleet-journey summary {cursor:pointer;display:flex;align-items:center;gap:6px}
+.fleet-journey summary::after {content:"⌄"}
+.fleet-journey[open] summary::after {content:"⌃"}
+.fleet-journey .journey-preview {flex:1;min-width:0}
+.bus-card .journey-preview {margin-top:10px}
+
+/* Give Nearby enough room for a whole card, including its action buttons.
+   A single result and narrow screens grow with the document. */
+#nearby-results:has(#busList .bus-card) {
+  max-height:none;
+  align-self:start;
+  min-width:0;
+}
+#nearby-results:has(.bus-card) .results-section {flex:auto;overflow:visible}
+#nearby-results:has(.bus-card) .bus-list-scroll {
+  flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;
+}
+#nearby-results:has(.bus-card) #busList {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;
+  height:auto!important;max-height:none!important;overflow:visible!important;
+}
+#nearby-results .journey-list {max-height:none;overflow:visible}
+#nearby-results .journey-earlier > summary {min-height:40px;padding:0}
+#nearby-results .journey-earlier > summary::before {margin:0}
+#nearby-results .journey-list li {min-height:44px}
+#nearby-results .journey-now {min-height:40px}
+#nearby-results .journey-head {flex-wrap:wrap;gap:3px 8px}
+#nearby-results .journey-list li span:not(:last-child) {min-width:0}
+#nearby-results .journey-preview {min-height:44px;box-sizing:border-box}
+@media(min-width:851px) {
+  #nearby-results:has(.bus-card + .bus-card) #busList {
+    max-height:max(46dvh,var(--card-room,390px))!important;
+    overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:auto!important;
+  }
+}
+@container (max-width:330px) {
+  #nearby-results .journey {padding:10px 8px}
+  #nearby-results .journey-list li {padding-left:21px;gap:5px;font-size:12px}
+  #nearby-results .journey-list li span:last-child {white-space:normal}
+}
+body.dark .journey {background:#142d2e;color:#e9f8f4;border-color:#395455;--rail:#62807e;--track:#65d6bf}
+body.dark .journey :is(.journey-past,.journey-note,.journey-head span,.journey-earlier summary){color:#b2cbc8}
+body.dark .journey .journey-next {color:#84e8ce}
+body.dark :is(.journey-now,.journey-preview) {color:#b2ffe7;background:#164b41}
