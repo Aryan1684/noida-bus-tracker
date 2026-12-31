@@ -18,6 +18,7 @@ import 'mode_wipe.dart';
 import 'fleet_entry.dart';
 import 'speed_history_chart.dart';
 import 'update_gate.dart';
+import 'update_reminders.dart';
 import 'coach_view.dart';
 import 'dart:async';
 import 'transit_ui.dart';
@@ -503,18 +504,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
  Future<void> _checkForUpdate() async {
   try {
+    final source=cfg;
     final info = await PackageInfo.fromPlatform();
+    if(!mounted)return;
+    bool current()=>mounted && cfg.revision==source.revision && !maintenanceMode;
+    Future<void> present(String offered,Future<void> Function() show)=>updateReminders.present(
+      rules:source.data['updateReminders'],installed:info.version,channel:distributionChannel,
+      offered:offered,current:current,show:show);
     if(storeDistribution){
       final policy=cfg.policy(distributionChannel);
       if(policy==null || !policy.announce || needsAndroidUpdate(info.version,policy.minimum) ||
          !needsAndroidUpdate(info.version,policy.published))return;
-      final prefs=await SharedPreferences.getInstance();
-      final key='optional_${distributionChannel}_${policy.published}';
-      if(!mounted || prefs.getBool(key)==true)return;
-      await prefs.setBool(key,true);
-      if(!mounted)return;
       final design=ServiceDesign.of(context,'optional');
-      await showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+      await present(policy.published,()=>showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
         shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(design.radius)),
         icon:design.badge(Icons.system_update_rounded),
         title:Text(design.text('title',context.tr('Update available','अपडेट उपलब्ध है'))),
@@ -524,7 +526,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           FilledButton(style:design.button,child:Text(design.text('action',context.tr('Update','अपडेट'),limit:24)),onPressed:()async{
             try{if(await launchUrl(policy.listing,mode:LaunchMode.externalApplication)){if(ctx.mounted)Navigator.pop(ctx);return;}}catch(_){}
             if(mounted)_toast(context.tr('Store unavailable','स्टोर नहीं खुला'));
-          })]));
+          })])));
       return;
     }
     final decoded=await versionManifest(info.version);
@@ -535,12 +537,6 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
     if(needsAndroidUpdate(info.version,data['minimum_version']?.toString()??'0.0.0'))return;
     final latest = data['notice_version']?.toString();
     if (latest == null || !RegExp(r'^\d+\.\d+\.\d+$').hasMatch(latest) || !_isVersionNewer(latest, info.version)) return;
-    final prefs = await SharedPreferences.getInstance();
-    final noticeKey = 'android_optional_notice_seen_$latest';
-    if (prefs.getBool(noticeKey) == true || !mounted) return;
-    await prefs.setBool(noticeKey, true);
-    if (!mounted) return;
-
     final message = data['notice_message']?.toString() ?? 'A newer version of Noida Bus Tracker is available.';
     final rawUrl = cfg.url(cfg.downloadKey(info.version));
     final updateUri = Uri.tryParse(rawUrl);
@@ -551,7 +547,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
         [cfg.url('download'),cfg.url('legacy'),cfg.url('android-update.html')].contains(updateUri.toString());
 
     final design=ServiceDesign.of(context,'optional');
-    await showDialog<void>(
+    await present(latest,()=>showDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => PopScope(
@@ -705,7 +701,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
           ),
         ),
       ),
-    );
+    ));
   } catch (_) {}
  }
 
