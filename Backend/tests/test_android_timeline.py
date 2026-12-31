@@ -90,3 +90,14 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertEqual(format_response(b"broken",NOW),b"broken")
         for path in ROADS:
             self.assertTrue(platforms(path))
+
+    def test_delayed_clock_is_frozen_only_for_same_bus_fix_and_route(self):
+        bus = dict(BUS,bus_id="CLOCK")
+        live = timeline(bus,NOW)
+        delayed = dict(bus,is_stale=True,eta_minutes=None,eta_status="unavailable")
+        old = timeline(delayed,NOW+300)
+        self.assertIn("Last estimate",old)
+        self.assertEqual(old.splitlines()[-2:],live.splitlines()[-2:])
+        self.assertNotIn("Last estimate",timeline(dict(delayed,route_id="R5"),NOW+300))
+        self.assertNotIn("Last estimate",timeline(dict(delayed,bus_id="OTHER"),NOW+300))
+        self.assertNotIn("Last estimate",timeline(dict(delayed,gps_fix_time=NOW+5),NOW+300))

@@ -927,7 +927,8 @@ function displayBuses(buses) {
         const existing = existingCards.get("bus-card-" + bus.bus_id);
         const expanded = existing?.querySelector(".ride-details")?.open;
         if (existing) existing.remove();
-        createBusCard(bus, index, expanded, existing?.querySelector(".journey-earlier")?.open);
+        const card = createBusCard(bus, index, expanded, existing?.querySelector(".journey-earlier")?.open);
+        cardSizes?.observe(card);
     });
 
     Array.from(existingCards.values()).forEach(card => {
@@ -1291,7 +1292,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false, earlier = false) {
     });
 
     document.getElementById("busList").appendChild(card);
-    cardSizes?.observe(card);
+    return card;
 }
 
 function selectBus(busId, source = "card") {

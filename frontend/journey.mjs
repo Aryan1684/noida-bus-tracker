@@ -106,6 +106,19 @@ export function busTimeline(network,bus,status,expanded=true) {
         ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",
         pending:bus.enrichment_status==="pending"}) || matchedDirection(network,bus);
     const previous = lastRoutes.get(bus.bus_id);
+    // Keep absolute arrival clocks only for the same observation. Never
+    // count down, renew or transfer them across fixes or conflicting routes.
+    const sameFix = previous && previous.fix===fix &&
+        (!bus.route_id || bus.route_id===previous.direction.routeId) &&
+        (!bus.route_path_id || bus.route_path_id===previous.pathId) &&
+        (!bus.matched_route_id || bus.matched_route_id===previous.pathId) &&
+        distance(previous.point,[bus.longitude,bus.latitude])<=50;
+    if (delayed && sameFix && previous.forecast) {
+        const old = previous.forecast;
+        return {...old, state, frozen:true, speed:null, rows:old.rows.map(row=>({
+            ...row, lastArrival:row.arrival, arrival:null, eta:""
+        }))};
+    }
     if (network && previous && (!direction || direction.confidence==="low")) {
         const dt = fix-previous.fix;
         if (dt>=0 && dt<=150 && (!bus.route_id || bus.route_id===previous.direction.routeId) &&
@@ -122,7 +135,9 @@ export function busTimeline(network,bus,status,expanded=true) {
     const trip = journey(network,direction,data,expanded);
     if (trip) {
         if (bus.bus_id && !direction.historical) {
-            lastRoutes.set(bus.bus_id,{direction,fix,pathId:bus.route_path_id||bus.matched_route_id,point:[bus.longitude,bus.latitude]});
+            const forecast = trip.rows.some(row=>row.arrival) ? {...trip,direction} :
+                sameFix ? previous.forecast : null;
+            lastRoutes.set(bus.bus_id,{direction,fix,forecast,pathId:bus.route_path_id||bus.matched_route_id,point:[bus.longitude,bus.latitude]});
             if (lastRoutes.size>512) lastRoutes.delete(lastRoutes.keys().next().value);
         }
         return {...trip,direction,state};
@@ -185,7 +200,7 @@ export function preview(trip,compact=false) {
     const count = trip.rows.length-trip.next;
     const label = compact ? "Timeline · "+count+(count===1?" stop left":" stops left") : "Next · "+stop.name;
     strip.append(element("span","",label),
-        element("strong","",trip.state || (stop.arrival ? (compact?"Next ~":"~")+ist(stop.arrival) : stop.eta || (stop.km<=.05?"Near stop":"ETA pending"))));
+        element("strong","",stop.lastArrival ? "Last ~"+ist(stop.lastArrival) : trip.state || (stop.arrival ? (compact?"Next ~":"~")+ist(stop.arrival) : stop.eta || (stop.km<=.05?"Near stop":"ETA pending"))));
     return strip;
 }
 
@@ -215,10 +230,10 @@ export function timeline(trip,direction) {
 
     function stopRow(stop,i) {
         const row = element("li",i<next?"journey-past":i===next?"journey-next":"");
-        const stamp = stop.passed || stop.arrival;
+        const stamp = stop.passed || stop.arrival || stop.lastArrival;
         const time = element("span","journey-time",stamp ? "~"+ist(stamp) : "—");
         const note = i<next ? (stamp?"Passed":"No GPS record") :
-            stop.eta || (stop.km<=.05?"Near stop":"ETA unavailable");
+            stop.lastArrival ? "Last estimate" : stop.eta || (stop.km<=.05?"Near stop":"ETA unavailable");
         time.append(element("small","",note));
         row.append(element("span","",stop.name),time);
         return row;
@@ -248,6 +263,6 @@ export function timeline(trip,direction) {
     }
     root.append(list,element("div","journey-note",
         (direction.historical?"Direction estimated from GPS history. ":"") +
-        (trip.state?"IST · Last recorded position. Arrival estimates paused.":"IST · Passing times estimated from GPS. Arrivals based on recent pace and road distance.")));
+        (trip.frozen?"IST · Last estimates before GPS delay. Waiting for a new fix.":trip.state?"IST · Last recorded position. Arrival estimates paused.":"IST · Passing times estimated from GPS. Arrivals based on recent pace and road distance.")));
     return root;
 }

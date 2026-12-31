@@ -1,4 +1,5 @@
 """Compact Nearby text for the existing Flutter ETA field, before compression."""
+from threading import Lock
 import json
 import math
 import re
@@ -76,6 +77,32 @@ def visit(history, lat, lon, before):
     return None
 
 
+# Process-local display cache. Never change the shared fleet or live ETA fields.
+_last = {}
+_guard = Lock()
+
+
+def saved_times(bus, fix, next_stop, rows=None):
+    key = bus.get("bus_id")
+    if not isinstance(key, str) or not key:
+        return None
+    path = bus.get("route_path_id")
+    route = bus.get("route_id")
+    with _guard:
+        old = _last.get(key)
+        if old and old[0] < fix:
+            del _last[key]
+            old = None
+        if rows and (not old or old[0] == fix):
+            _last[key] = (fix, path, route, next_stop, tuple(rows))
+            if len(_last)>512:
+                del _last[next(iter(_last))]
+        elif old and old[0]==fix and (not path or old[1]==path) and (not route or old[2]==route):
+            if not next_stop or next_stop==old[3]:
+                return old[4]
+    return None
+
+
 def timeline(bus, now):
     fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
     if not fix or fix > now+120:
@@ -121,10 +148,17 @@ def timeline(bus, now):
         rows.append(f"·  {clock(history[0][0])} · Previous fix")
     rows.append(f"●  {clock(fix)} · {status}")
     eta = bus.get("eta_minutes")
-    if not paused and next_stop and bus.get("eta_status")=="arriving":
+    last = saved_times(bus,fix,next_stop)
+    delayed = age>120 or bus.get("vehicle_status")=="no_signal" or any(
+        bus.get(k) for k in ("is_stale","data_stale","snapshot_stale"))
+    if delayed and last:
+        rows.append("Last estimate · IST")
+        rows.extend(last)
+    elif not paused and next_stop and bus.get("eta_status")=="arriving":
         rows.append("○  Arriving · "+next_stop)
     elif (not paused and next_stop and bus.get("eta_status")=="estimated"
           and isinstance(eta,(int,float)) and 0<eta<=120):
+        first = len(rows)
         rows.append(f"○  ~{clock(now+eta*60)} · {next_stop}")
         speed = bus.get("eta_speed_kmh")
         if index is not None and isinstance(speed,(int,float)) and 3<=speed<=85:
@@ -135,6 +169,7 @@ def timeline(bus, now):
                     break
                 rows.append(f"○  ~{clock(now+minutes*60)} · {name}")
                 previous = minutes
+        saved_times(bus,fix,next_stop,rows[first:])
     elif next_stop:
         rows.append("○  "+next_stop+" · ETA paused")
         if index is not None:

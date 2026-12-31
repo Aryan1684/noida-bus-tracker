@@ -92,3 +92,15 @@ test("unmapped bus keeps a GPS timeline bounded to 90 minutes",()=>{
     assert.deepEqual(trip.points.map(p=>p.time),[6200,4720]);
     assert.deepEqual(busTimeline(null,{...b,speed_history:null},"Last known").points,[]);
 });
+
+test("GPS delay freezes the last clock without a countdown until the next fix",()=>{
+    const bus={...fixture(dir.path),bus_id:"FREEZE"};
+    const live=busTimeline(network,bus,"Moving");
+    const stale={...bus,gps_age_seconds:240,is_stale:true,speed_history:[]};
+    const saved=busTimeline(network,stale,"Last known");
+    assert.ok(saved.frozen && saved.rows.some(s=>s.lastArrival));
+    assert.deepEqual(saved.rows.map(s=>s.lastArrival),live.rows.map(s=>s.arrival));
+    assert.ok(saved.rows.every(s=>!s.eta && !s.arrival));
+    assert.ok(!busTimeline(network,{...stale,route_id:"R5"},"Last known").frozen);
+    assert.ok(!busTimeline(network,{...stale,gps_fix_time:1001},"Last known").frozen);
+});
