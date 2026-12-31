@@ -8,8 +8,7 @@ import 'package:flutter/material.dart';
 class RouteCatalogue {
   final List<Map<String,dynamic>> routes;
   final Map<String,LatLng> stops;
-  final Map<String,LatLng> timelineStops;
-  const RouteCatalogue(this.routes,this.stops,[this.timelineStops=const {}]);
+  const RouteCatalogue(this.routes,this.stops);
 
   factory RouteCatalogue.parse(String source) {
     final data=jsonDecode(source) as Map<String,dynamic>;
@@ -52,8 +51,7 @@ class RouteCatalogue {
       final p=point(entry.value);
       if(nearRoad(p)) pins[entry.key]=p;
     }
-    final platforms=(data['stops'] as Map<String,dynamic>).map((key,value)=>MapEntry(key,point(value)));
-    return RouteCatalogue(primary,pins,platforms);
+    return RouteCatalogue(primary,pins);
   }
 
   static String? busRoute(dynamic bus) {
