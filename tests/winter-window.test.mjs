@@ -88,7 +88,11 @@ test("download options replace the welcome notice",()=>{
     const home=read("index.html");
     const dialog=home.match(/<dialog id="androidDownload"[\s\S]*?<\/dialog>/)[0];
     assert.doesNotMatch(home,/Namaste|PhonePe Appstore <span>Coming/i);
-    assert.match(dialog,/www\.phonepeappstore\.com\/apps\/travel-and-local\/noida-bus-tracker\/com\.noidabus\.noida_bus_tracker/);
+    for(const cls of ["phonepe-store","store-link"]) {
+        const section=cls==="store-link"?dialog:home;
+        assert.ok(section.includes('class="'+cls+'" href="https://indusapp.store/4uc8170l"'));
+    }
+    assert.equal(home.match(/src="assets\/phonepe-appstore.png"/g)?.length,2);
     assert.match(dialog,/data-beta-download href="\/downloads\/noida-bus-tracker-install\.apk"/);
     assert.match(dialog,/<button disabled[^>]*><span>Google Play Store/);
     assert.match(dialog,/Continue to web tracker/);
