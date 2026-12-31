@@ -7,6 +7,16 @@ from fastapi import HTTPException
 import main
 
 class AndroidMinimumTest(unittest.TestCase):
+    def test_persistent_legacy_card(self):
+        with patch.object(main, "_read_season_experience", return_value=main.seasonal_config.schedule([])):
+            for _ in range(2):
+                slots = main.public_app_experience(main.Response(), "", "Dart/3.10 (dart:io)")["slots"]
+                self.assertEqual(slots[0]["path"], "about.html")
+                self.assertLessEqual(len(slots[0]["body"]), 180)
+                self.assertEqual(slots[0]["id"], "android-legacy-update")
+            for client, agent in [("configured", "Dart/3.10"), ("", "Mozilla/5.0")]:
+                self.assertNotIn("android-legacy-update", [item["id"] for item in main.public_app_experience(main.Response(), client, agent)["slots"]])
+
     def test_scoped_optional_notice(self):
         offer = dict(version="2.1.26", from_version="2.1.16", message="Optional")
         policy = dict(latest_version="2.1.26", minimum_version="2.1.16", required_versions=[],

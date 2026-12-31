@@ -925,9 +925,20 @@ def _read_season_experience(force=False):
             raise HTTPException(status_code=503, detail="Seasonal configuration temporarily unavailable")
 
 @app.get("/api/app-experience")
-def public_app_experience(response: Response):
+def public_app_experience(response: Response, client: str = "", user_agent: str = Header("")):
     response.headers["Cache-Control"] = "no-store"
-    return seasonal_config.public_schedule(_read_season_experience())
+    response.headers["Vary"] = "User-Agent"
+    schedule = seasonal_config.public_schedule(_read_season_experience())
+    # Older APKs share an unversioned Dart feed. Keep configured clients separate.
+    if client == "" and isinstance(user_agent, str) and user_agent.lower().startswith("dart/"):
+        card = {
+            "id": "android-legacy-update", "kind": "announcement", "enabled": True,
+            "title": "On v2.1.16 or v2.1.17? Get v2.1.26",
+            "body": "Try Simple Mode in Hindi or English. Compare fares and live ETAs, pin your bus and get trip alerts. Tap here, then choose Download Android APK.",
+            "path": "about.html",
+        }
+        schedule = {**schedule, "slots": [card, *schedule["slots"]]}
+    return schedule
 
 @app.get("/api/admin/seasonal-theme")
 def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):
