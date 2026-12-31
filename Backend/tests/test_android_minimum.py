@@ -11,6 +11,8 @@ class AndroidMinimumTest(unittest.TestCase):
         with patch.object(main, "_read_season_experience", return_value=main.seasonal_config.schedule([])):
             for _ in range(2):
                 slots = main.public_app_experience(main.Response(), "", "Dart/3.10 (dart:io)")["slots"]
+                self.assertEqual(slots[0]["title"], "Update available")
+                self.assertNotRegex(slots[0]["body"], r"\d+\.\d+")
                 self.assertEqual(slots[0]["path"], "about.html")
                 self.assertLessEqual(len(slots[0]["body"]), 180)
                 self.assertEqual(slots[0]["id"], "android-legacy-update")

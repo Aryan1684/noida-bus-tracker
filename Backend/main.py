@@ -933,8 +933,8 @@ def public_app_experience(response: Response, client: str = "", user_agent: str 
     if client == "" and isinstance(user_agent, str) and user_agent.lower().startswith("dart/"):
         card = {
             "id": "android-legacy-update", "kind": "announcement", "enabled": True,
-            "title": "On v2.1.16 or v2.1.17? Get v2.1.26",
-            "body": "Try Simple Mode in Hindi or English. Compare fares and live ETAs, pin your bus and get trip alerts. Tap here, then choose Download Android APK.",
+            "title": "Update available",
+            "body": "Tap here, then select Download Android APK.",
             "path": "about.html",
         }
         schedule = {**schedule, "slots": [card, *schedule["slots"]]}
