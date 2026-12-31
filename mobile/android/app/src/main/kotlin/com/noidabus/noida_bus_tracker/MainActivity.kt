@@ -34,6 +34,30 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/notifications").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "enabled" -> {
+                    val enabled = ServiceAlerts.enabled(this)
+                    if (enabled) runCatching {
+                        if (TrackerApplication.initialize(this, call.arguments as? String)) {
+                            ServiceAlerts.subscribe(this)
+                        }
+                    }
+                    result.success(enabled)
+                }
+                "settings" -> {
+                    val settings = if (android.os.Build.VERSION.SDK_INT >= 26) {
+                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName"))
+                    runCatching { startActivity(settings) }
+                        .onSuccess { result.success(null) }
+                        .onFailure { result.error("settings", "Android settings unavailable", null) }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/network")
             .setStreamHandler(object : EventChannel.StreamHandler {
                 override fun onCancel(arguments: Any?) = stopMonitoring()

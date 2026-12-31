@@ -2087,7 +2087,26 @@ def route_history_page():
     })
 
 
+from services import push_alerts
+
+@app.post("/api/admin/push")
+def admin_push(payload: push_alerts.Alert, x_admin_token: str | None = Header(default=None)):
+    if not verify_admin_token(x_admin_token):
+        raise HTTPException(status_code=401, detail="Invalid admin token")
+    try:
+        message = push_alerts.message(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not os.getenv("FCM_PROJECT_ID"):
+        raise HTTPException(status_code=503, detail="Firebase sender is not configured.")
+    try:
+        return {"accepted": True, "message": push_alerts.send(message)}
+    except Exception:
+        raise HTTPException(status_code=502, detail="Firebase acceptance could not be confirmed. Check before resending.") from None
+
+
 # Vercel imports main:app. Export a separate ASGI app there so none of the
 # primary startup hooks, database jobs, admin routes or ML collectors run.
 if os.getenv("VERCEL") == "1":
     from services.gps_backup import app as app
+

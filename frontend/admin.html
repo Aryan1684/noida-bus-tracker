@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Noida Bus Tracker Admin</title>
 <link rel="icon" type="image/svg+xml" href="assets/noida-bus-tracker-mark.svg">
-<link rel="stylesheet" href="admin.css?v=motion-15">
+<link rel="stylesheet" href="admin.css?v=alerts-16">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
 <link rel="stylesheet" href="departure.css">
 </head>
@@ -28,7 +28,7 @@
 </section>
 
 <section id="dash" hidden>
-  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#nightSleepPanel">Sleep mode</a><a href="#seasonalThemePanel">Seasonal themes</a><a href="#androidPolicyHeading">Updates</a></nav>
+  <nav class="dashboard-nav" aria-label="Dashboard sections"><a href="#trafficHeading">Traffic</a><a href="#overviewSection">Overview</a><a href="#dailyUsersSection">Daily users</a><a href="#audienceSection">Active users</a><a href="#downloadSection">Downloads</a><a href="#activitySection">Events</a><a href="#mobileAnalyticsSection">Android</a><a href="#pushPanel">Notifications</a><a href="#demandSection">Demand map</a><a href="#fleetSection">Fleet &amp; ML</a><a href="#maintenancePanel">Maintenance</a><a href="#nightSleepPanel">Sleep mode</a><a href="#seasonalThemePanel">Seasonal themes</a><a href="#androidPolicyHeading">Updates</a></nav>
   <section class="panel" aria-labelledby="trafficHeading">
     <div class="panel-head"><div><span class="eyebrow">TRAFFIC CONTROL</span><h2 id="trafficHeading">Backend traffic monitoring</h2></div><span id="trafficState" class="badge">Checking…</span></div>
     <p>Live process counters reset on deployment. Saved request history below survives restarts. Requests are not visitors.</p>
@@ -187,6 +187,30 @@
     <h3>Downloads by APK version</h3><div id="downloadVersions" class="table"></div><p id="downloadNote" role="status">Download clicks are not confirmed completed downloads or installs.</p>
   </section>
 
+  <section class="panel" id="pushPanel">
+    <span class="eyebrow">ANDROID NOTIFICATIONS</span><h2>Service alerts</h2>
+    <p>Latest reported choice per installation in the selected analytics window. Older versions without permission reports are excluded.</p>
+    <div class="cards mobile-summary">
+      <div><span>Allowed</span><b id="push-allowed">—</b></div>
+      <div><span>Permission denied</span><b id="push-denied">—</b></div>
+      <div><span>Not now</span><b id="push-later">—</b></div>
+      <div><span>Switched off</span><b id="push-revoked">—</b></div>
+      <div><span>Not asked yet</span><b id="push-unasked">—</b></div>
+    </div>
+    <form id="pushForm">
+      <label>Notification type<select name="kind"><option value="text">Announcement</option><option value="countdown">Live countdown</option><option value="list">List (up to 7 lines)</option><option value="progress">Progress</option></select></label>
+      <label>Title<input name="title" maxlength="90" required placeholder="🚌 Route update"></label>
+      <label>Message<textarea name="body" rows="4" required maxlength="600" placeholder="Write in Hindi or English. Emojis welcome."></textarea></label>
+      <div id="pushEmoji" aria-label="Insert emoji"></div>
+      <label hidden>Countdown ends (your local time)<input type="datetime-local" name="deadline"></label>
+      <label hidden>Progress (%)<input type="number" min="0" max="100" name="progress"></label>
+      <label>App version (blank for all subscribed versions)<input name="version" placeholder="All versions" pattern="[0-9]+[.][0-9]+[.][0-9]+"></label>
+      <label><input type="checkbox" name="silent"> Quiet notification</label>
+      <p>Each send creates a separate notification. Countdown starts on receipt and ends at the selected time.</p>
+      <button type="submit">Review and send</button>
+      <p id="pushResult" role="status"></p>
+    </form>
+  </section>
   <section id="mobileAnalyticsSection" class="panel mobile-analytics-panel">
     <div class="panel-head"><div><span class="eyebrow">DEDICATED MOBILE ANALYTICS</span><h2>Android app installs and usage</h2></div><span id="mobileAnalyticsStatus" class="badge">Loading mobile data…</span></div>
     <p id="mobileTrackingNote">First opens count installation instances first observed after this analytics feature is released. They are not exact Play Store install counts or a count of unique physical phones. Historical area estimates were inferred from network IP; new GPS demand is shown separately.</p>
@@ -388,7 +412,7 @@
     <script src="map-provider.js?v=5"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=49"></script>
+<script src="admin.js?v=50"></script>
 <script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>

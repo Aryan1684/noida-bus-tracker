@@ -1,4 +1,5 @@
 import 'press_feedback.dart';
+import 'notification_reminder.dart';
 import 'service_design.dart';
 import 'departure_intro.dart';
 import 'nearby_card.dart';
@@ -169,6 +170,13 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> with WidgetsBindingObserver {
 
+ final alerts=NotificationReminder();
+ Future<void> _checkAlerts()async{
+  if(kIsWeb||!Platform.isAndroid||!mounted||maintenanceMode)return;
+  await alerts.check(context,context.hindi,(value){
+    if(mounted)unawaited(_sendAnalytics('notification_permission',{'permission_status':value}));
+  });
+ }
  String? analyticsVisitorId;
  bool _analyticsInitialized=false;
  Timer? _heartbeatTimer, _openRetry;
@@ -299,6 +307,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   analyticsSessionId=DateTime.now().microsecondsSinceEpoch.toString()+'-'+hashCode.toString();
   _initApp();_loadRoutes();_checkForUpdate();
+  WidgetsBinding.instance.addPostFrameCallback((_)=>_checkAlerts());
   _startTimers();
   _pollMaintenanceStatus();
   _visibilityTimer=Timer.periodic(const Duration(seconds:1),(_)=>_pruneExpiredBuses());
@@ -310,6 +319,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  }
  void _configured(){
   if(!mounted)return;
+  if(alerts.status=='allowed')unawaited(_checkAlerts());
   setState((){_retryAt=null;_pollFailures=0;_pollSeconds=cfg.seconds('nearby');});
   _startTimers();
   _pollMaintenanceStatus();
@@ -331,6 +341,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   }
   if (state == AppLifecycleState.resumed && _wasBackgrounded) {
     _wasBackgrounded = false;
+    unawaited(_checkAlerts());
     _pruneExpiredBuses();
 
     unawaited(_checkForUpdate());
@@ -476,6 +487,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
      'metadata':{
       ...analyticsDeviceMetadata,
       'install_id':visitor,
+      if(alerts.status!=null)'permission_status':alerts.status!,
       if(name=='app_open'&&startupMs!=null)'startup_ms':startupMs!,
       'mode':simple?'simple':'normal',
       'section':planning?'planner':'nearby',
@@ -1980,6 +1992,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ListTile(enabled:false,leading:const Icon(Icons.card_giftcard_outlined),
                   title:Text(context.tr('Refer & Earn','रेफ़र करें और कमाएँ')),
                   subtitle:Text(context.tr('Coming soon','जल्द आ रहा है')),trailing:const Icon(Icons.lock_outline_rounded,size:18)),
+                ListTile(leading:const Icon(Icons.notifications_outlined),title:Text(context.tr('Notification permission','नोटिफ़िकेशन की अनुमति')),onTap:() async {
+                  Navigator.pop(sheetContext);
+                  await NotificationReminder.settings();
+                }),
                 ListTile(leading:const Icon(Icons.notifications_active_outlined),title:Text(context.tr('Trip alerts','सफ़र अलर्ट')),onTap:(){Navigator.pop(sheetContext);_mode(true,openPlanner:true);}),
                 ListTile(
                   leading: const Icon(Icons.new_releases_outlined),

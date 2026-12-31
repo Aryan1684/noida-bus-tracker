@@ -19,6 +19,7 @@ DATABASE_URL = CONFIG["analytics"]
 SQLITE_PATH = os.getenv("ANALYTICS_SQLITE_PATH", "/tmp/noidabus_analytics.sqlite3")
 
 ALLOWED_EVENTS = {
+    "notification_permission",
     "trip_search", "arrival_error", "nearby_performance",
     "app_open",
     "first_open",
@@ -1184,6 +1185,19 @@ def ride_quality(rows, now=None):
                 eta_n=len(errors), eta_mae=round(sum(errors)/len(errors)) if errors else None)
 
 
+def notification_counts(rows):
+    # _read_rows returns oldest first. A status change replaces the previous state.
+    latest = {}
+    states = ("allowed", "denied", "later", "revoked", "unasked")
+    for row in rows:
+        visitor = row.get("visitor_id")
+        status = (row.get("metadata") or {}).get("permission_status")
+        if visitor and status in states:
+            latest[visitor] = status
+    counts = Counter(latest.values())
+    return {status: counts[status] for status in states}
+
+
 def mobile_dashboard(days=30, hours=None):
     activity_rows = [
         row for row in _read_rows(days=days, hours=hours)
@@ -1260,6 +1274,7 @@ def mobile_dashboard(days=30, hours=None):
         "period_label": period_label,
         "window_hours": hours,
         "window_days": days if hours is None else None,
+        "notification_permissions": notification_counts(activity_rows),
         "ride_quality": ride_quality(activity_rows),
         "tracked_first_opens_all_time": len(install_ids),
         **installation_evidence,
