@@ -29,7 +29,7 @@ class RollingHistoryTests(unittest.TestCase):
         from services.history_config import GPS_HISTORY_MINUTES, LIVE_HISTORY_MINUTES, ROUTE_PREDICTION_MINUTES
         self.assertEqual(GPS_HISTORY_MINUTES,240)
         self.assertEqual(ROUTE_PREDICTION_MINUTES,240)
-        self.assertEqual(LIVE_HISTORY_MINUTES,45)
+        self.assertEqual(LIVE_HISTORY_MINUTES,90)
         db=sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.execute("CREATE TABLE bus_positions(bus_id TEXT,event_time REAL)")

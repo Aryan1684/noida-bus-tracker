@@ -1,4 +1,4 @@
-"""Run from Backend with python -m unittest test_android_timeline."""
+"""Run from Backend with python -m unittest discover -s tests -p test_android_timeline.py."""
 import asyncio
 import gzip
 import json

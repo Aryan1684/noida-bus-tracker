@@ -2,7 +2,10 @@ import math
 import json
 from pathlib import Path
 from utils.distance import calculate_distance
-from services.history_config import ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES, LIVE_HISTORY_SECONDS
+from services.history_config import ROUTE_PREDICTION_SECONDS, ROUTE_PREDICTION_MINUTES
+
+# A longer public chart must not extend the lifetime of direction evidence.
+RECENT_CORRIDOR_SECONDS = 45 * 60
 
 MIN_MOVEMENT_KM = 0.08
 
@@ -454,7 +457,7 @@ def _route_context(history):
             continue
         _, family, provisional = ranked[0]
         weights[family] = weights.get(family, 0.0) + weight * (0.65 if provisional else 1.0)
-        if age <= LIVE_HISTORY_SECONDS and not provisional:
+        if age <= RECENT_CORRIDOR_SECONDS and not provisional:
             recent[family] = recent.get(family, 0) + 1
     return ({family: value / total for family, value in weights.items()} if total else {}), recent
 
@@ -659,7 +662,7 @@ def _corridor_stop(history, bearing):
     # Across GPS gaps only vote for road families, never infer travel direction.
     sampled = last
     for point in reversed(history[:-1]):
-        if last["time"] - point["time"] > LIVE_HISTORY_SECONDS:
+        if last["time"] - point["time"] > RECENT_CORRIDOR_SECONDS:
             break
         if sampled["time"] - point["time"] < 60 or _safe_speed(point.get("speed")) < 3:
             continue
