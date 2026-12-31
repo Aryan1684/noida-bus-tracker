@@ -56,44 +56,6 @@
 <link rel="stylesheet" href="support-prompt.css?v=4">
 <script src="support.js?v=6" defer></script>
     <style>
-        .android-options {
-            display: flex;
-            flex-direction: column;
-            gap: 9px;
-            grid-column: 1 / -1;
-            grid-row: 4;
-            width: min(100%, 440px);
-            margin-top: 14px;
-        }
-        .android-options .beta-download { width: 100%; margin: 0; }
-        .android-stores {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), 1fr));
-            gap: 8px;
-        }
-        .android-stores button:disabled {
-            position: relative;
-            padding: 23px 4px 10px;
-            border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
-            border-radius: 10px;
-            background: color-mix(in srgb, currentColor 6%, transparent);
-            color: inherit;
-            font-family: inherit;
-            font-size: 13px;
-            font-weight: 700;
-            opacity: .7;
-            cursor: not-allowed;
-        }
-        .android-stores span {
-            position: absolute;
-            top: 3px;
-            right: 4px;
-            padding: 2px 6px;
-            background: color-mix(in srgb, currentColor 12%, transparent);
-            border-radius: 6px;
-            font-size: 10px;
-            line-height: 1.2;
-        }
         .view-nearby .app-coming-soon-card { max-height: calc(100dvh - 40px); overflow-y: auto; }
     </style>
     <style>
@@ -132,7 +94,7 @@
     </style>
     <link rel="stylesheet" href="nearby.css?v=6">
     <script src="nearby.js?v=4" defer></script>
-    <link rel="stylesheet" href="install.css?v=2">
+    <link rel="stylesheet" href="install.css?v=3">
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
     <link rel="stylesheet" href="city.css?v=11">
@@ -459,13 +421,11 @@
                 <h2 id="beta-launch-title">Take the tracker <em>with you.</em></h2>
                 <p>See ETAs, compare fares and pin your bus. <a href="/android-update.html">What’s new in v2.1.26 →</a></p>
                 <div class="android-options" role="group" aria-label="Android download options">
+                    <a class="phonepe-store" href="https://indusapp.store/4uc8170l" target="_blank" rel="noopener noreferrer">
+                        <img src="assets/phonepe-appstore.png" width="620" height="198" alt="Get it on PhonePe Appstore">
+                    </a>
                     <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
-                    <div class="android-stores">
-                        <button type="button" disabled>Google Play Store <span>Coming Soon</span></button>
-                        <a class="phonepe-store" href="https://indusapp.store/4uc8170l" target="_blank" rel="noopener noreferrer">
-                    <img src="assets/phonepe-appstore.png" width="620" height="198" alt="Get it on PhonePe Appstore">
-                </a>
-                    </div>
+                    <button disabled type="button"><span>Google Play Store</span><small>Coming soon</small></button>
                 </div>
                 <small data-beta-status role="status">Android only · Free public beta</small>
                 <details class="beta-verification"><summary>Release &amp; APK verification</summary><div class="apk-integrity"><span>SHA-256</span> <code data-beta-sha>Checking release manifest…</code><small>Built from <a href="https://github.com/Aryan1684/noida-bus-tracker/tree/5040d088b79dae3c4df46cb5df44424059d2f8da/mobile">mobile/</a> by <a href="https://github.com/Aryan1684/noida-bus-tracker/actions/runs/52830206945">GitHub Actions</a>. <a href="downloads/android.json">Release manifest</a></small></div></details>

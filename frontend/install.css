@@ -25,16 +25,24 @@ html:has(#androidDownload[open]) {overflow:hidden}
 .install-city img {position:absolute;right:9%;bottom:2px;width:108px}
 .install-body {padding:18px 24px 16px;text-align:center}
 .install-body p {margin:0 auto 16px;max-width:37ch;font-size:14px;line-height:1.45;color:inherit}
-.install-links {display:grid;gap:9px}
-.install-links > * {border-radius:14px;min-height:52px;width:100%}
+.android-options, .install-links {display:grid; gap:12px; grid-template-columns:minmax(0,1fr)}
+.android-options {grid-column:1/-1; grid-row:4; width:min(100%,440px); margin-top:14px}
+:is(.android-options,.install-links) > :is(a,button,.direct-install) {
+  box-sizing:border-box; width:100%; min-height:60px; margin:0; border-radius:12px;
+}
+:is(.phonepe-store,.store-link) {
+  display:grid; place-items:center; background:#100f0d; outline:1px solid #f15a22; outline-offset:-1px;
+}
+:is(.phonepe-store,.store-link) img {display:block; width:auto; height:60px; max-width:100%; object-fit:contain; clip-path:inset(1px round 9px)}
+
 .direct-install {position:relative;background:#0a514a;color:white}
-.direct-install a[data-beta-download] {display:block;padding:10px 10px 27px;font-size:15px;font-weight:700;color:white}
+.direct-install a[data-beta-download] {display:block;box-sizing:border-box;min-height:60px;padding:10px 10px 27px;font-size:15px;font-weight:700;color:white}
 .direct-install small {display:block;color:#c8ede6;font-size:11px;line-height:16px;margin:-24px 0 8px;pointer-events:none}
 .direct-install .apk-handoff {padding:8px 12px;color:white}
 .direct-install:has(.apk-handoff) small {display:none}
 .direct-install .apk-handoff a {color:white;text-decoration:underline!important}
-.install-links button:disabled {display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;border:1px solid var(--line,#d8dfdf);padding:10px 14px;font-size:14px;font-weight:650;color:var(--muted,#516362);cursor:default!important}
-.install-links button small {padding:4px 8px;background:var(--surface2,#eff3f2);border-radius:30px;font-weight:500}
+:is(.android-options,.install-links) button:disabled {display:flex;justify-content:space-between;align-items:center;gap:8px;background:transparent;border:1px solid var(--line,#d8dfdf);padding:10px 14px;font-size:14px;font-weight:650;color:var(--muted,#516362);cursor:default!important}
+:is(.android-options,.install-links) button small {padding:4px 8px;background:var(--surface2,#eff3f2);border-radius:30px;font-weight:500}
 .install-web {display:block;margin:8px auto 3px;border:0;background:transparent;color:inherit;font-size:15px;font-weight:750;min-height:44px}
 .install-web:hover {text-decoration:underline}
 .install-body label {display:inline-flex;align-items:center;gap:7px;font-size:13px;min-height:32px;cursor:pointer}
@@ -46,12 +54,30 @@ html:has(#androidDownload[open]) {overflow:hidden}
  .install-city{height:76px}
  .install-body{padding:12px 14px}
  .install-body p{font-size:13px;margin-bottom:10px}
- .install-links{gap:6px}
+ .install-links{gap:10px}
 }
 
-.android-stores .phonepe-store, .install-links .store-link {
-  display:grid; place-items:center; min-width:0; min-height:44px;
-  width:100%; max-width:224px; justify-self:center; border-radius:10px;
+
+:is(.android-options,.install-links) > :is(a,.direct-install), .install-web, .indus-qr {
+  touch-action:manipulation;
+  transition:translate .16s ease, scale .16s ease, box-shadow .16s ease, filter .16s ease;
 }
-.phonepe-store img, .store-link img {display:block; width:100%; height:auto}
-:is(.phonepe-store,.store-link):focus-visible {outline:3px solid #f97335; outline-offset:3px}
+@media (hover:hover) and (pointer:fine) {
+  :is(.android-options,.install-links) > :is(a,.direct-install):hover, .indus-qr:hover, .install-web:hover {
+    translate:0 -3px; filter:brightness(1.09); box-shadow:0 6px 12px #160e2c35;
+  }
+}
+:is(.android-options,.install-links) > :is(a,.direct-install):active, .indus-qr:active, .install-web:active {
+  translate:0 1px; scale:.975; filter:brightness(.9); transition-duration:60ms;
+}
+:is(.android-options,.install-links) a:focus-visible, .install-web:focus-visible {
+  outline:3px solid #f97335; outline-offset:3px; border-radius:12px;
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(.android-options,.install-links) > :is(a,.direct-install), .install-web, .indus-qr {
+    translate:none!important; scale:none!important; transition:none!important;
+  }
+}
+.beta-launch .android-options .beta-download {
+  grid-row:auto; font-size:15px; font-weight:700; background:#0a514a; color:white;
+}
