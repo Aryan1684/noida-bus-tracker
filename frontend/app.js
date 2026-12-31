@@ -956,7 +956,12 @@ function pruneExpiredBuses() {
     if (visible.length !== currentBuses.length) displayBuses(visible);
     else if(routeMode==="auto"&&selectedBusId)highlightSelectedRoute(currentBuses.find(b=>String(b.bus_id)===String(selectedBusId)));
 }
-setInterval(() => { if (!document.hidden) pruneExpiredBuses(); }, 1000);
+setInterval(() => {
+    if (!document.hidden) pruneExpiredBuses();
+    document.querySelectorAll(".journey[data-expires],.journey-preview[data-expires]").forEach(panel=>{
+        if (lastNearbyFailure || Date.now()>=Number(panel.dataset.expires)) panel.remove();
+    });
+}, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pruneExpiredBuses(); });
 
 function getBusDisplayPosition(bus) {
@@ -980,32 +985,47 @@ function getBusDisplayPosition(bus) {
     };
 }
 
-function animateBusMarker(marker, targetPosition) {
+let journeyTools;
+function liveDirection(bus) {
+    if (!routeNetwork || !routeDirectionHelpers || !bus) return null;
+    const fresh=getBusFreshness(bus);
+    return routeDirectionHelpers.busDirection(routeNetwork,reportedRoute(bus),{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
+}
+
+function journeyDirection(bus) {
+    if (!journeyTools || !routeNetwork || lastNearbyFailure ||
+        !routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline) ||
+        getBusMovementState(bus)!=="moving" || getBusFreshness(bus).stale ||
+        bus.snapshot_stale || bus.is_stale) return null;
+    return liveDirection(bus) || journeyTools.matchedDirection(routeNetwork,bus);
+}
+
+function animateBusMarker(marker, bus) {
+    const targetPosition = getBusDisplayPosition(bus);
     const target = L.latLng(targetPosition.latitude, targetPosition.longitude);
     const from = marker.getLatLng();
-    const distance = map.distance(from, target);
-
-    if (!Number.isFinite(distance) || distance < 2) {
+    const previous = marker.lastBus;
+    marker.lastBus = bus;
+    const state = busMarkerAnimations.get(marker.busId);
+    if (state?.frame) cancelAnimationFrame(state.frame);
+    busMarkerAnimations.delete(marker.busId);
+    const seconds = Number(bus.gps_fix_time) - Number(previous?.gps_fix_time);
+    const metres = map.distance(from,target);
+    const safe = !document.hidden && !uxReducedMotion() && seconds>0 && seconds<=120 &&
+        metres>5 && metres/seconds<=25 && (previous.route_path_id || previous.matched_route_id)===(bus.route_path_id || bus.matched_route_id) &&
+        !previous.prediction_applied && !bus.prediction_applied &&
+        !previous.snapshot_stale && !previous.is_stale && !getBusFreshness(previous).stale;
+    const leg = safe && journeyTools?.roadLeg([from.lng,from.lat],[target.lng,target.lat],journeyDirection(bus));
+    if (!leg) {
         marker.setLatLng(target);
         return;
     }
-
-    const state = busMarkerAnimations.get(marker.busId);
-    if (state?.frame) cancelAnimationFrame(state.frame);
-
     const startedAt = performance.now();
-    const start = {lat: from.lat, lng: from.lng};
-
     const tick = now => {
-        const progress = Math.min(1, (now - startedAt) / BUS_MARKER_ANIMATION_MS);
-        const eased = progress < 0.5
-            ? 2 * progress * progress
-            : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-
-        marker.setLatLng([
-            start.lat + (target.lat - start.lat) * eased,
-            start.lng + (target.lng - start.lng) * eased
-        ]);
+        const progress = document.hidden || uxReducedMotion() ? 1 :
+            Math.max(0,Math.min(1,(now-startedAt)/BUS_MARKER_ANIMATION_MS));
+        const [lon,lat] = journeyTools.roadPoint(leg,progress);
+        marker.setLatLng([lat,lon]);
         if (String(selectedBusId || "") === String(marker.busId || "")) positionSelectedBusPanel();
 
         if (progress < 1) {
@@ -1030,7 +1050,7 @@ function updateOrCreateBusMarker(bus) {
         return;
     }
 
-    animateBusMarker(existing, getBusDisplayPosition(bus));
+    animateBusMarker(existing, bus);
 
     if (Number.isFinite(Number(bus.heading))) {
         const body = document.getElementById("marker-" + bus.bus_id)?.querySelector(".bus-body");
@@ -1079,6 +1099,7 @@ function createBusMarker(bus) {
     });
 
     marker.busId = bus.bus_id;
+    marker.lastBus = bus;
     if (bus.gps_fix_time != null && Number.isFinite(Number(bus.gps_fix_time))) marker.uxFixTime=Number(bus.gps_fix_time);
     document.getElementById('marker-'+bus.bus_id)?.classList.toggle('ux-stale',getBusFreshness(bus).stale);
     busMarkers.push(marker);
@@ -1198,14 +1219,36 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
             </div>
         </details>`;
 
+    const details = card.querySelector(".ride-details");
+    async function setupJourney() {
+        if (old || !details || movementState!=="moving") return;
+        await initializeRouteCatalog();
+        if (!details.isConnected || !journeyTools) return;
+        const direction = journeyDirection(bus);
+        const trip = journeyTools.journey(routeNetwork,direction,bus);
+        if (!trip || trip.next<0) return;
+        const strip = journeyTools.preview(trip,showNext && nextStop===trip.rows[trip.next].name);
+        strip.dataset.expires = bus._visibilityDeadline - 3480000;
+        details.before(strip);
+        const show = () => {
+            if (!details.open || !strip.isConnected || details.querySelector(".journey")) return;
+            const panel = journeyTools.timeline(trip,direction);
+            panel.dataset.expires = strip.dataset.expires;
+            details.querySelector("summary").after(panel);
+        };
+        details.addEventListener("toggle",show);
+        show();
+    }
+    setupJourney();
     const openBus = () => {
-        selectBus(bus.bus_id);
+        details.open = !details.open;
     };
     const titleButton = card.querySelector(".bus-select-title");
     if (titleButton) {
         titleButton.addEventListener("click", event => {
             event.stopPropagation();
             openBus();
+            if (details.open) selectBus(bus.bus_id);
         });
     }
     const favButton = card.querySelector(".favorite-button");
@@ -1431,6 +1474,7 @@ function initializeRouteCatalog() {
             routeDirectionHelpers = directions;
             routeNetwork = await motion.loadNetwork();
             routeHelpers = helpers;
+            journeyTools = await import("./journey.mjs").catch(()=>null);
             const placeInput=document.getElementById("placeSearch");
             if(placeInput?.getAttribute("aria-busy")==="true" && placeInput.value.trim().length>=2){const box=document.getElementById("searchSuggestions");if(box&&!box.classList.contains("hidden"))renderPlaceSuggestions(getLocalPlaceMatches(placeInput.value),placeInput,box,"Searching places…",true);}
             selectedRouteColor = palette.selectedRouteColor;
@@ -1544,8 +1588,7 @@ function highlightSelectedRoute(bus) {
         if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));
     }
     if(routeMode==="auto"&&bus&&route){
-        const fresh=getBusFreshness(bus);
-        direction=routeDirectionHelpers.busDirection(routeNetwork,id,{pathId:bus.route_path_id,confidence:bus.route_confidence,fresh:fresh.hasAge&&!fresh.stale&&routeDirectionHelpers.directionIsFresh(bus._visibilityDeadline)&&!bus.snapshot_stale&&!bus.is_stale&&!lastNearbyFailure,moving:getBusMovementState(bus)==="moving",ambiguous:String(bus.destination_confidence).toLowerCase()==="unknown",pending:bus.enrichment_status==="pending"});
+        direction=liveDirection(bus);
     }
     const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
     if(status&&status.textContent!==message)status.textContent=message;

@@ -1,3 +1,4 @@
+import { journey, preview, timeline, matchedDirection } from "./journey.mjs";
 import {
     loadNetwork,
     eligibleBus,
@@ -370,9 +371,21 @@ function renderDetail() {
             node("p", "detail-body", "Depot · " + e.fix.depot),
         );
         const direction=selectedDirection();
-        if(route)nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
+        const tripDirection = direction || (status==="Moving" && matchedDirection(network,e.fix.bus));
+        const trip = journey(network,tripDirection,e.fix.bus);
+        if (trip && trip.next>=0) {
+            const drawer = node("details","fleet-journey");
+            drawer.dataset.bus = id;
+            const summary = node("summary");
+            summary.append(preview(trip));
+            drawer.append(summary,timeline(trip,tripDirection));
+            const previous = detail.querySelector(".fleet-journey");
+            drawer.open = previous?.dataset.bus===id && previous.open;
+            nodes.push(drawer);
+        }
+        if(route && (direction || !trip))nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
-        if (e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
+        if (!trip && e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
         if (e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
         if (status !== "Last known" && e.fix.forecast && Number.isFinite(e.fix.forecast.latitude) && Number.isFinite(e.fix.forecast.longitude)) nodes.push(node("p", "detail-body", "Estimated 3-min position · " + e.fix.forecast.latitude.toFixed(5) + ", " + e.fix.forecast.longitude.toFixed(5)));
         if (view && status !== "Last known") {
@@ -511,6 +524,7 @@ async function refresh(enrichmentOnly = false) {
         for (const raw of body.buses) {
             if (!eligibleBus(raw) || !NoidaTrafficPolling.busVisible(raw)) continue;
             const fix = observation(raw);
+            fix.bus = raw;
             fix.visibleUntil = NoidaTrafficPolling.busVisibilityDeadline(raw);
             seen.add(fix.id);
             accept(fix);
@@ -727,7 +741,20 @@ async function init() {
     }
     refresh();
     let lastDirectionKey=null;
-    setInterval(() => { if (!document.hidden) {pruneExpiredFleet();if(selection?.kind==="bus"){const key=selectedDirection()?.key||null;if(key!==lastDirectionKey){lastDirectionKey=key;layers();renderDetail();}}} }, 1000);
+    setInterval(() => {
+        if (document.hidden) return;
+        pruneExpiredFleet();
+        if (selection?.kind!=="bus") return;
+        const key=selectedDirection()?.key || null;
+        const entry=fleet.get(selection.id);
+        if (key!==lastDirectionKey) {
+            lastDirectionKey=key;
+            layers();
+            renderDetail();
+        } else if (entry && visualState(entry)!=="Moving" && $("detail").querySelector(".journey")) {
+            renderDetail();
+        }
+    }, 1000);
     document.addEventListener("visibilitychange", () => {
         if (document.hidden) {
             clearTimeout(pollTimer);

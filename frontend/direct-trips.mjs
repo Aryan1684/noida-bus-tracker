@@ -209,3 +209,5 @@ export function arrivals(network,routes,buses,{includeDirection=false}={}) {
     const group = b=>b.arrived ? -1 : b.passed ? 2 : b.uncertain ? 1 : 0;
     return matches.sort((a,b)=>group(a)-group(b) || a.minutes-b.minutes || a.km-b.km || b.remaining-a.remaining);
 }
+
+export {project, measure, trail};
