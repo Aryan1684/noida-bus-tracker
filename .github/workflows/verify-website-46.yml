@@ -1,0 +1,29 @@
+name: Verify website APK 46
+on:
+  push:
+    branches: [android/website-delivery-46]
+    paths: ['.github/workflows/verify-website-46.yml']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact website binary before staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=frontend/downloads/noida-bus-tracker-install.apk
+          : > "$file"
+          for blob in 80593c4ec8dae239e39ad0323618f8ab361fffca 64d0e693224b117d7e372bc40d5d96e3ec1b9482 fb650b6d8ade023b5c3f40c65d511cb30e126d1a b96c29d132f5f9df5160c474fbbc91f12e6c8aa2 1e7b8e2e926524d9c14427ddd741392ad07def41 a9bf6c999be92bbb5556a66a5ac061b169a4d70f 19b6b25c49efef033a23a02e6af41b92bb9bc2c0 74533fb301e9c9bcfffaa4b82ea53c75c8cd79be f79f6da80853a3c1d2629b82f67cc5e653b108f9 bcf85c3cd5a2fd2899afd22d4ed5fbd3e4c82e4a 94545e59b4050c33cf4f03f853b301b9adf6b405 f73e44dde97635a37f6446358c7cab1a13af0585 b4e3a06d172281dbf613e9c5d8a8241ff4c3ec04; do
+            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/git/blobs/$blob" >> "$file"
+          done
+          echo "5931d080321c92ed128258d5bd64ae9e93e3ba86a38faaeebb655f207ab390d4  $file" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 0f4947f9b3607f546ef00ba8edd958b7dffa8061d00ec5c1e06cef67784e9c0c'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$file"
+          git commit -m 'Verify permanent signed website binary for release 2.1.26'
+          git push origin HEAD:refs/heads/android/website-delivery-46
