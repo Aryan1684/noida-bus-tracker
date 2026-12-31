@@ -7,93 +7,353 @@ import 'route_catalogue.dart';
 
 class NearbyCard extends StatelessWidget {
   final Bus bus;
-  final bool saved, following,expanded;
-  final VoidCallback? toggle;
+  final bool saved, following, expanded;
+  final VoidCallback? toggle, etaAction, more;
   final VoidCallback save, follow;
-  const NearbyCard({super.key,required this.bus,required this.saved,required this.following,
-    this.toggle,this.expanded=false,required this.save,required this.follow});
+  const NearbyCard({
+    super.key,
+    required this.bus,
+    required this.saved,
+    required this.following,
+    this.toggle,
+    this.etaAction,
+    this.more,
+    this.expanded = false,
+    required this.save,
+    required this.follow,
+  });
 
   @override
-  Widget build(BuildContext context){
-    final t=context.tr, scheme=Theme.of(context).colorScheme;
-    final id=bus['bus_id'].toString(), type=vehicleType(id);
-    final dd=type=='double', known=dd||type=='normal';
-    final dark=scheme.brightness==Brightness.dark;
-    final accent=dd?(dark?const Color(0xffffb095):const Color(0xffa43313)):
-      known?(dark?const Color(0xff86ddbe):const Color(0xff00654f)):scheme.onSurfaceVariant;
-    final age=gpsAge(bus), fresh=live(bus);
-    final status=fresh?t('Live','लाइव'):t('Last known','पिछली लोकेशन');
-    final ago=age==null?t('Time unknown','समय अज्ञात'):age<60?t('${age}s ago','$age सेकंड पहले'):t('${age~/60}m ago','${age~/60} मिनट पहले');
-    final km=number(bus['distance_km']);
-    final next=bus['likely_next_stop']?.toString();
-    final minutes=number(bus['eta_minutes'])?.ceil();
-    final eta=fresh && bus['eta_status']=='arriving'?t('Arriving','पहुँच रही है'):
-      fresh && bus['eta_status']=='estimated' && minutes!=null && minutes>0?t('~$minutes min','~$minutes मिनट'):
-      t('ETA unavailable','समय उपलब्ध नहीं');
-    final direction=[bus['likely_destination'],bus['likely_towards']].whereType<String>().where((e)=>e.isNotEmpty).firstOrNull;
-    final route=RouteCatalogue.busRoute(bus);
-    final speed=number(bus['speed']);
-    return Card(margin:const EdgeInsets.only(top:12),elevation:0,color:scheme.surface,
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(21),side:BorderSide(color:following?scheme.primary:scheme.outlineVariant,width:following?2:1)),
-      clipBehavior:Clip.antiAlias,child:InkWell(onTap:toggle,child:Padding(padding:const EdgeInsets.fromLTRB(14,10,10,10),
-      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Row(children:[if(following) Icon(Icons.push_pin_rounded,size:19,color:scheme.primary),Expanded(child:Text(id,style:const TextStyle(fontWeight:FontWeight.w900,fontSize:17,letterSpacing:.4))),
-          IconButton(onPressed:save,icon:Icon(saved?Icons.star_rounded:Icons.star_outline_rounded,color:saved?const Color(0xffcf8218):scheme.onSurfaceVariant),
-          tooltip:saved?t('Remove favourite','पसंदीदा से हटाएँ'):t('Save bus','बस सेव करें'))]),
-        Row(children:[Container(width:86,height:63,decoration:BoxDecoration(color:accent.withValues(alpha:.09),borderRadius:BorderRadius.circular(13)),
-          child:CustomPaint(painter:_SideBus(dd,known))),const SizedBox(width:12),
-          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-            Text(dd?t('Double-decker','डबल डेकर'):known?t('Normal','सामान्य'):t('Type unconfirmed','प्रकार की पुष्टि नहीं'),style:TextStyle(color:accent,fontWeight:FontWeight.w800,fontSize:14)),
-            if(km!=null)Text(km<1?t('${(km*1000).round()} m away','${(km*1000).round()} मीटर दूर'):t('${km.toStringAsFixed(1)} km away','${km.toStringAsFixed(1)} किमी दूर'),style:const TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
-            if(fresh&&speed!=null)Text(speed<3?t('Stopped','रुकी है'):t('${speed.round()} km/h','${speed.round()} किमी/घं'),style:TextStyle(fontSize:12,color:scheme.onSurfaceVariant))
-          ]))]),
-        const SizedBox(height:10),
-        if(direction!=null||route!=null)Text([if(route!=null)route,if(direction!=null)t('Towards $direction','$direction की ओर')].join(' · '),style:const TextStyle(fontWeight:FontWeight.w700)),
-        if(fresh)Padding(padding:const EdgeInsets.only(top:5),child:Text(
-          [if(next!=null&&next.isNotEmpty)t('Next · $next','अगला स्टॉप · $next'),eta].join(' · '),
-          style:TextStyle(fontWeight:FontWeight.w700,color:scheme.primary))),
-        if(!fresh)Text(t('Location may have changed','बस की जगह बदल सकती है।')),
-        if(toggle!=null)...[
-          const SizedBox(height:8),
-          Row(children:[Icon(Icons.show_chart_rounded,color:accent,size:20),const SizedBox(width:6),
-            Expanded(child:Text(t('Speed history','गति का इतिहास'),style:TextStyle(fontWeight:FontWeight.w600,color:accent))),
-            AnimatedRotation(turns:expanded ? 0.5 : 0,duration:const Duration(milliseconds:200),child:const Icon(Icons.expand_more))]),
-          AnimatedSize(duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:280),alignment:Alignment.topCenter,
-            curve:Curves.easeOutCubic,child:expanded?SpeedHistoryChart(samples:bus['speed_history'],serverTime:bus['history_server_time']??bus['gps_fix_time'],currentSpeed:speed,currentValid:fresh&&bus['speed_valid']!=false):const SizedBox.shrink())
-        ],
-        const Divider(height:18),
-        Row(children:[Icon(fresh?Icons.sensors:Icons.history,size:17,color:fresh?scheme.primary:scheme.error),const SizedBox(width:6),
-          Expanded(child:Text('$status · $ago',style:TextStyle(fontSize:12,color:fresh?scheme.onSurfaceVariant:scheme.error))),
-          TextButton(key:ValueKey("track-$id"),onPressed:follow,child:Text(following?t('Stop tracking','ट्रैकिंग रोकें'):t('Track bus','ट्रैक करें'))),
-          const SizedBox(width:4)])
-      ]))));
+  Widget build(BuildContext context) {
+    final t = context.tr, scheme = Theme.of(context).colorScheme;
+    final id = bus['bus_id'].toString(), type = vehicleType(id);
+    final dd = type == 'double', known = dd || type == 'normal';
+    final dark = scheme.brightness == Brightness.dark;
+    final accent = dark ? const Color(0xffcdbfff) : const Color(0xff52417f);
+    final age = gpsAge(bus), fresh = live(bus);
+    final ago = age == null
+        ? t('Time unknown', 'समय अज्ञात')
+        : age < 60
+        ? t('${age}s ago', '$age सेकंड पहले')
+        : t('${age ~/ 60}m ago', '${age ~/ 60} मिनट पहले');
+    final km = number(bus['distance_km']);
+    final speed = bus['speed_valid'] == false ? null : number(bus['speed']);
+    String? label(List<String> keys) => keys
+        .map((k) => bus[k])
+        .whereType<String>()
+        .map((v) => v.trim())
+        .where(
+          (v) => v.isNotEmpty && !['unknown', 'null'].contains(v.toLowerCase()),
+        )
+        .firstOrNull;
+    final current = label(['stopped_at', 'current_stop']);
+    final place = label(['nearby_place', 'location_label']);
+    final last = label(['last_passed_stop', 'last_stop']);
+    final location =
+        current ??
+        place ??
+        (last != null
+            ? t('Last passed · $last', 'पिछला स्टॉप · $last')
+            : t('Location unavailable', 'स्थान उपलब्ध नहीं'));
+    final safe =
+        fresh &&
+        bus['possible_diversion'] != true &&
+        bus['gps_route_anomaly'] != true &&
+        bus['route_match_status'] != 'off_route';
+    final candidate = label(['likely_next_stop', 'likely_towards']);
+    final next = safe && candidate != current ? candidate : null;
+    final route = RouteCatalogue.busRoute(bus) ?? label(['route_id']);
+    final minutes = number(bus['eta_minutes'])?.ceil();
+    final eta = safe && bus['eta_status'] == 'arriving'
+        ? t('Arriving', 'पहुँच रही है')
+        : safe &&
+              bus['eta_status'] == 'estimated' &&
+              minutes != null &&
+              minutes > 0
+        ? t('~$minutes min', '~$minutes मिनट')
+        : t('ETA unavailable', 'समय उपलब्ध नहीं');
+    final moving = fresh && speed != null && speed >= 3;
+    final status = !fresh
+        ? t('Last known', 'पिछली स्थिति')
+        : moving
+        ? t('Moving', 'चल रही है')
+        : speed == null
+        ? t('Live', 'लाइव')
+        : t('Stopped', 'रुकी है');
+    final badge = !fresh
+        ? scheme.error
+        : moving
+        ? (dark ? const Color(0xff71eac1) : const Color(0xff007655))
+        : accent;
+    final caption = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: scheme.onSurfaceVariant,
+    );
+    Widget point(String title, String value, bool first) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: first ? null : accent,
+              border: Border.all(color: accent, width: 2),
+              borderRadius: BorderRadius.circular(first ? 6 : 2),
+            ),
+          ),
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: caption),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final stops = Stack(
+      children: [
+        Positioned(
+          left: 4,
+          top: 14,
+          bottom: 14,
+          child: Container(width: 1, color: accent.withValues(alpha: .4)),
+        ),
+        Column(
+          children: [
+            point(
+              fresh
+                  ? t('Current location', 'वर्तमान स्थान')
+                  : t('Last known location', 'पिछला स्थान'),
+              location,
+              true,
+            ),
+            const SizedBox(height: 10),
+            point(
+              t('Likely towards', 'संभावित अगला स्टॉप'),
+              next ??
+                  (safe
+                      ? t('Checking route…', 'रूट की जाँच…')
+                      : t('Unavailable', 'उपलब्ध नहीं')),
+              false,
+            ),
+          ],
+        ),
+      ],
+    );
+    final metrics = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(t('Distance', 'दूरी'), style: caption),
+        Text(
+          km == null
+              ? '—'
+              : km < 1
+              ? '${(km * 1000).round()} m'
+              : '${km.toStringAsFixed(1)} km',
+          style: TextStyle(
+            color: accent,
+            fontWeight: FontWeight.w900,
+            fontSize: 19,
+          ),
+        ),
+        if (fresh && speed != null)
+          Text(
+            '${speed.toStringAsFixed(1)} km/h',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+      ],
+    );
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      elevation: 0,
+      color: dark ? scheme.surfaceContainer : const Color(0xfff0f2f8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: accent, width: following ? 2.5 : 1.4),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: toggle,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.directions_bus_outlined,
+                      color: dark ? Colors.black : Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    flex: 2,
+                    child: Text(
+                      id,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badge.withValues(alpha: .09),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '● $status',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: badge,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: save,
+                    icon: Icon(
+                      saved ? Icons.bookmark : Icons.bookmark_border,
+                      color: accent,
+                    ),
+                    tooltip: saved
+                        ? t('Remove favourite', 'पसंदीदा से हटाएँ')
+                        : t('Save bus', 'बस सेव करें'),
+                  ),
+                ],
+              ),
+              Wrap(
+                spacing: 10,
+                children: [
+                  if (route != null)
+                    Text(
+                      t('Route $route', 'रूट $route'),
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  Text(
+                    dd
+                        ? t('Double-decker', 'डबल डेकर')
+                        : known
+                        ? t('Normal', 'सामान्य')
+                        : t('Type unconfirmed', 'प्रकार की पुष्टि नहीं'),
+                    style: caption,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, c) =>
+                    c.maxWidth < 248 ||
+                        MediaQuery.textScalerOf(context).scale(14) > 18
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [stops, metrics],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(child: stops),
+                          const SizedBox(width: 8),
+                          SizedBox(width: 84, child: metrics),
+                        ],
+                      ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(t('Updated $ago', 'अपडेट $ago'), style: caption),
+                  if (toggle != null || more != null)
+                    TextButton.icon(
+                      onPressed: toggle ?? more,
+                      icon: Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                      ),
+                      label: Text(t('Trip details', 'यात्रा विवरण')),
+                    ),
+                ],
+              ),
+              if (expanded) ...[
+                if (last != null)
+                  Text(t('Last passed · $last', 'पिछला स्टॉप · $last')),
+                Text(t('Speed history', 'गति का इतिहास'), style: caption),
+                SpeedHistoryChart(
+                  samples: bus['speed_history'],
+                  serverTime: bus['history_server_time'] ?? bus['gps_fix_time'],
+                  currentSpeed: speed,
+                  currentValid: fresh && speed != null,
+                ),
+              ],
+              const Divider(height: 12),
+              Wrap(
+                alignment: WrapAlignment.spaceAround,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: etaAction,
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(
+                      eta == t('ETA unavailable', 'समय उपलब्ध नहीं')
+                          ? 'ETA'
+                          : eta,
+                    ),
+                  ),
+                  FilledButton.icon(
+                    key: ValueKey("track-$id"),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: dark ? Colors.black : Colors.white,
+                    ),
+                    onPressed: follow,
+                    icon: const Icon(Icons.near_me, size: 17),
+                    label: Text(
+                      following
+                          ? t('Stop tracking', 'ट्रैकिंग रोकें')
+                          : t('Follow', 'ट्रैक करें'),
+                    ),
+                  ),
+                  if (more != null)
+                    TextButton.icon(
+                      onPressed: more,
+                      icon: const Icon(Icons.more_horiz),
+                      label: Text(t('More', 'और')),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
-}
-
-class _SideBus extends CustomPainter {
-  final bool dd, known;
-  const _SideBus(this.dd,this.known);
-  @override
-  void paint(Canvas c,Size size){
-    final p=Paint();
-    void box(double x,double y,double w,double h,int color,[double r=0])=>c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x,y,w,h),Radius.circular(r)),p..color=Color(color));
-    final body=dd?0xffd94e26:known?0xff07866f:0xff697780;
-    final y=dd?9.0:22.0;
-    box(6,50,75,4,0x28162930,3);
-    box(16,y-3,36,5,0xffb7c7cc,2);
-    box(5,y,76,49-y,body,6);
-    for(final top in [26.0,if(dd)12.0]){
-      box(7,top,72,11,0xff152d39,2);
-      for(int i=0;i<7;i++)box(9+i*10,top+1,8,8,i.isEven?0xff709aab:0xff548093,1);
-    }
-    box(5,39,75,2,0xffffeac2);
-    box(55,26,12,22,0xff142936,1);
-    box(56,27,4,17,0xff6294a7);box(62,27,4,17,0xff6294a7);
-    box(77,43,4,3,0xffffe994,1);
-    for(final x in [18.0,71.0]){
-      c.drawCircle(Offset(x,48),5.8,p..color=const Color(0xff182834));
-      c.drawCircle(Offset(x,48),2.8,p..color=const Color(0xffcfdbdb));
-    }
-  }
-  @override bool shouldRepaint(_SideBus old)=>dd!=old.dd||known!=old.known;
 }

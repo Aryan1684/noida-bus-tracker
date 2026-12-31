@@ -81,15 +81,15 @@ void main() {
     addTearDown(()=>config.value=MobileConfig.offline());
     Future<void> show(int age,String status) async {
       final bus=fix(.018)..addAll({'gps_fix_time':DateTime.now().millisecondsSinceEpoch~/1000-age,
-        'eta_status':status,'eta_minutes':7,'likely_next_stop':'Advant','distance_km':.48});
+        'eta_status':status,'eta_minutes':7,'nearby_place':'Dadri','likely_next_stop':'Advant','distance_km':.48});
       await tester.pumpWidget(MaterialApp(home:Scaffold(body:SizedBox(width:292,child:NearbyCard(
         bus:bus,saved:false,following:false,save:(){},follow:(){})))));
     }
     await show(10,'estimated');
     expect(find.text('Double-decker'),findsOneWidget);
-    expect(find.text('Next · Advant · ~7 min'),findsOneWidget);
+    expect(find.text('Dadri'),findsOneWidget); expect(find.text('Advant'),findsOneWidget); expect(find.text('~7 min'),findsOneWidget);
     await show(5,'arriving');
-    expect(find.text('Next · Advant · Arriving'),findsOneWidget);
+    expect(find.text('Arriving'),findsOneWidget);
     await show(125,'estimated');
     expect(find.textContaining('~7 min'),findsNothing);
     expect(tester.takeException(),isNull);

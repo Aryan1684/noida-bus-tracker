@@ -2271,7 +2271,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
    final b=Bus.from(raw),id=b['bus_id'].toString();
    return NearbyCard(key:ValueKey(id),bus:b,following:following&&followed==id,saved:favs.contains(id),
      expanded:!simple&&expandedBus==id,toggle:simple?null:()=>setState(()=>expandedBus=expandedBus==id?null:id),
-     save:()=>_fav(id),follow:()=>_follow(b));
+     save:()=>_fav(id),follow:()=>_follow(b),etaAction:()=>_eta(b),more:()=>details(b));
  }
  Widget _simple(){
    final t=context.tr;

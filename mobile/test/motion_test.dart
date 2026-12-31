@@ -29,7 +29,7 @@ void main(){
    await t.tap(find.text('Demo'));await t.pumpAndSettle();
    expect(find.text('40'),findsOneWidget);
    expect(find.text('20'),findsOneWidget);
-   await t.tap(find.text('Track bus'));await t.pumpAndSettle();
+   await t.tap(find.text('Follow'));await t.pumpAndSettle();
    expect(expanded,true);
    await t.tap(find.text('Demo'));await t.pumpAndSettle();
    expect(find.byType(SpeedHistoryChart),findsNothing);

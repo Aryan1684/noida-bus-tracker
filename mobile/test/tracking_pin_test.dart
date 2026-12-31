@@ -41,7 +41,7 @@ void main(){
     await t.tap(find.text('BUS123'));
     await t.pump();
     expect([follow,save],[0,0]);
-    await t.tap(find.text('Track bus'));
+    await t.tap(find.text('Follow'));
     await t.tap(find.byTooltip('Save bus'));
     expect([follow,save],[1,1]);
     expect(t.takeException(),isNull);
