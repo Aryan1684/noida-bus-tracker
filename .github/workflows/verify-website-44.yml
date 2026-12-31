@@ -18,7 +18,8 @@ jobs:
           file=frontend/downloads/noida-bus-tracker-install.apk
           : > "$file"
           for blob in 01b16ba2b2838ef6348ea2449c3f46e722b2e1e7 aea1c1f769b8cc143538d0b7441cd05a7c5b8dc0 b11fb776660d1903c9b64edd620cccde12bd5324 16ef5acba636db6c39a04f2c6810dac48d11788b cc9dc7b38fc6d42f4037c9779857766fe1fa8c5b 11d7adeacf51829f26f77ff9cb71c7dfb53235aa c504061a3599e0405249884d9359d4103024b6a6 5b6ccab02a8f5ee53bddc8d9a9d1a6994b2e12d2 1643174fcdb772b84df74e218ae9fbf14c051e42 1e5e7fb134897d8e8c3e6175ae38f821d9e7a62f cb88638a38ce6381b12921be9baea7937f364777 f318852cb69657574a5af43a54ac67a7d1ee7d53 9da3ea0bc6c580887d1b66bf90ecadc1822f285d; do
-            gh api -H "Accept: application/vnd.github.raw+json" "repos/$GITHUB_REPOSITORY/git/blobs/$blob" >> "$file"
+            curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/git/blobs/$blob" -o "$RUNNER_TEMP/part"
+            cat "$RUNNER_TEMP/part" >> "$file"
           done
           echo "9c37cd2fe54ed8d210d3e14f4b433ca737ccc3ad81438b7225a153a52d8ab22b  $file" | sha256sum -c -
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$file" | grep -F 'Signer #1 certificate SHA-256 digest: 0f4947f9b3607f546ef00ba8edd958b7dffa8061d00ec5c1e06cef67784e9c0c'
