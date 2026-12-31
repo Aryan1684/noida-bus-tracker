@@ -7,8 +7,8 @@ from fastapi import HTTPException
 import main
 
 class AndroidMinimumTest(unittest.TestCase):
-    def test_repeat_card_and_optional_prompt_require_live_website(self):
-        offer = dict(version="2.1.23", enabled=True, title="Release", body="Details", message="Optional")
+    def test_optional_prompt_on_every_request_without_card(self):
+        offer = dict(version="2.1.24", enabled=True, title="Release", body="Details", message="Optional")
         release = dict(latest_version=offer["version"], published_bytes=123, published_sha256="a"*64,
                        optional_release=offer, minimum_version="2.0.2")
         live = dict(version=offer["version"], bytes=123, sha256="b"*64)
@@ -19,12 +19,11 @@ class AndroidMinimumTest(unittest.TestCase):
             self.assertIsNone(status("2.1.17")["notice_version"])
             live["sha256"]=release["published_sha256"]
             for _ in range(2):
-                self.assertEqual(cards()[0]["path"],"about.html")
-                self.assertEqual(len(cards()),1)
-                for v in ("2.1.16","2.1.17","2.1.21"):
+                self.assertFalse(cards())
+                for v in ("2.1.16","2.1.17","2.1.18","2.1.21"):
                     self.assertEqual(status(v)["minimum_version"],"2.0.2")
-                    self.assertEqual(status(v)["notice_version"],"2.1.23")
-            self.assertIsNone(status("2.1.23")["notice_version"])
+                    self.assertEqual(status(v)["notice_version"],"2.1.24")
+            self.assertIsNone(status("2.1.24")["notice_version"])
             offer["enabled"]=False
             self.assertFalse(cards())
             self.assertIsNone(status("2.1.17")["notice_version"])

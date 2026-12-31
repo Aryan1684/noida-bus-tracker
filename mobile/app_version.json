@@ -3,14 +3,12 @@
   "minimum_version": "2.0.2",
   "message": "A new Noida Bus Tracker update is available.",
   "download_url": "https://noidabus.netlify.app/android-update.html",
-  "published_version": "2.1.23",
-  "published_sha256": "a867000744f4f1f83d01e254525c203c02f429e75d3be3ff0751b142a0e087a5",
-  "published_bytes": 57959673,
+  "published_version": "2.1.24",
+  "published_sha256": "9c37cd2fe54ed8d210d3e14f4b433ca737ccc3ad81438b7225a153a52d8ab22b",
+  "published_bytes": 57976141,
   "optional_release": {
-    "version": "2.1.23",
+    "version": "2.1.24",
     "enabled": true,
-    "message": "Simple Mode, Hindi, trip planning with fares and ETAs, pinned tracking, speed charts and double-decker markers. Tap the Android 2.1.23 card on Nearby Buses for details. Website release only. If you use a store, wait for its listing.",
-    "title": "Android 2.1.23 · What’s new",
-    "body": "Try Simple Mode, Hindi, trip planning and pinned bus tracking. Tap for all features and the optional website download."
+    "message": "Simple Mode with Hindi, live ETAs and trip planning. Check estimated fares, pin a bus, spot double-deckers and see smoother speed charts. Fleet Map now explains its overnight pause. Website download only. Store users can wait for their store update."
   }
 }

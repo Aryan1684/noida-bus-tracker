@@ -160,9 +160,8 @@ def _optional_release():
         return None
     if card.get("version") != release.get("latest_version"):
         return None
-    for key, limit in (("message", 300), ("title", 65), ("body", 180)):
-        if not isinstance(card.get(key), str) or not 0 < len(card[key].strip()) <= limit:
-            return None
+    if not isinstance(card.get("message"), str) or not 0 < len(card["message"].strip()) <= 300:
+        return None
     return card if _release_ready(release, _website_release()) else None
 
 
@@ -919,15 +918,7 @@ def _read_season_experience(force=False):
 @app.get("/api/app-experience")
 def public_app_experience(response: Response):
     response.headers["Cache-Control"] = "no-store"
-    result = seasonal_config.public_schedule(_read_season_experience())
-    offer = _optional_release()
-    if offer:
-        # Existing APKs show this card on every Nearby visit. Only allow
-        # an in-app supported destination and keep the cached defaults intact.
-        card = {"id": "announcement", "kind": "announcement", "enabled": True,
-                "title": offer["title"], "body": offer["body"], "path": "about.html"}
-        return {**result, "slots": [card] + [slot for slot in result["slots"] if slot["id"] != card["id"]]}
-    return result
+    return seasonal_config.public_schedule(_read_season_experience())
 
 @app.get("/api/admin/seasonal-theme")
 def admin_seasonal_theme(x_admin_token: str | None = Header(default=None)):
