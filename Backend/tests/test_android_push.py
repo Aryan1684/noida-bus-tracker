@@ -53,6 +53,14 @@ class AndroidPushTests(unittest.TestCase):
             self.assertEqual(push.setup_issue(), "")
             self.assertTrue(mock.call_args.kwargs["validate_only"])
 
+    def test_render_column_labels_only_for_exact_key(self):
+        with patch.dict(push.os.environ, {"Key":"OTHER", "Value":"example"}, clear=True):
+            self.assertEqual(push.service_account_json(), "")
+            push.os.environ["Key"] = "FCM_SERVICE_ACCOUNT_JSON"
+            self.assertEqual(push.service_account_json(), "example")
+            push.os.environ["FCM_SERVICE_ACCOUNT_JSON"] = "preferred"
+            self.assertEqual(push.service_account_json(), "preferred")
+
     def test_once(self):
         with patch.object(push, "setup_issue", return_value=""), patch.object(push, "deliver", return_value=True) as mock:
             push.send(self.msg, "test")

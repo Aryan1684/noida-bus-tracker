@@ -388,6 +388,7 @@ def startup_live_gps_collector():
             activate()
     start_database_health()
     if BACKEND_ROLE != "processing":
+        threading.Thread(target=android_push.verify_on_startup, name="fcm-validation", daemon=True).start()
         from services.route_observations import warm_admin_report
         threading.Thread(target=warm_admin_report, name="admin-history-warmup", daemon=True).start()
         traffic_history.start()

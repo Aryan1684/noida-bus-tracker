@@ -16,23 +16,38 @@ router = APIRouter()
 PROJECT = "noidabustracking28934210"
 
 
+def service_account_json():
+    primary = os.getenv("FCM_SERVICE_ACCOUNT_JSON", "").strip()
+    if primary:
+        return primary
+    # Compatibility for a Render import that preserved the two column labels.
+    if os.getenv("Key", "").strip() == "FCM_SERVICE_ACCOUNT_JSON":
+        return os.getenv("Value", "").strip()
+    return ""
+
+
+def verify_on_startup():
+    # Log only fixed diagnostic messages, never the credentials or response body.
+    print("Android FCM validation:", setup_issue() or "passed (dry run)", flush=True)
+
+
 def credentials():
     from google.oauth2.service_account import Credentials
-    info = json.loads(os.environ["FCM_SERVICE_ACCOUNT_JSON"])
+    info = json.loads(service_account_json())
     if info["project_id"] != PROJECT or info["token_uri"] != "https://oauth2.googleapis.com/token":
         raise ValueError("Wrong project or token endpoint")
     return Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
 
 
 def setup_issue():
-    if not os.getenv("FCM_SERVICE_ACCOUNT_JSON"):
+    if not service_account_json():
         return "Missing FCM_SERVICE_ACCOUNT_JSON on Render. Add the Firebase service account in Environment."
     try:
         credentials()
     except Exception:
         return "Check the service account JSON and Firebase project " + PROJECT
     try:
-        response = requests.get("https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/android/2.1.18-private-38/Backend/mobile-config.json", timeout=5)
+        response = requests.get("https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/android/2.1.18-private-38/Backend/mobile-config.json?revision=10", timeout=5)
         response.raise_for_status()
         if not re.fullmatch(r"AIza[A-Za-z0-9_-]{35}", response.json().get("firebase_android_client_key", "")):
             return "Missing firebase_android_client_key in Android mobile-config.json. Increase revision after adding it."
