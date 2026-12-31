@@ -1742,7 +1742,7 @@
       77.371887,
       28.586583
     ],
-    "Sector 121 CNG Station": [
+    "Parthala": [
       77.400424,
       28.597563
     ],
@@ -1959,7 +1959,7 @@
         "Botanical Garden (R1)",
         "Sector 34",
         "Sector 52 Metro Station",
-        "Sector 121 CNG Station",
+        "Parthala",
         "Ek Murti Chowk — UP",
         "Chaar Murti / Gaur Chowk — UP",
         "D-Mart Chowk",
@@ -7368,7 +7368,7 @@
             "Botanical Garden (R1)",
             "Sector 34",
             "Sector 52 Metro Station",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Ek Murti Chowk — UP",
             "Chaar Murti / Gaur Chowk — UP",
             "D-Mart Chowk",
@@ -7399,7 +7399,7 @@
             "D-Mart Chowk",
             "Ek Murti Chowk — DOWN",
             "Chaar Murti / Gaur Chowk — DOWN",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Sector 52 Metro Station",
             "Sector 34",
             "Botanical Garden (R1)"
@@ -7415,7 +7415,7 @@
         "Botanical Garden (R1)",
         "Sector 34",
         "Sector 52 Metro Station",
-        "Sector 121 CNG Station",
+        "Parthala",
         "Chaar Murti / Gaur Chowk — UP",
         "D-Mart Chowk",
         "Bisrakh Chowk",
@@ -13948,7 +13948,7 @@
             "Botanical Garden (R1)",
             "Sector 34",
             "Sector 52 Metro Station",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Chaar Murti / Gaur Chowk — UP",
             "D-Mart Chowk",
             "Bisrakh Chowk",
@@ -13977,7 +13977,7 @@
             "Bisrakh Chowk",
             "D-Mart Chowk",
             "Chaar Murti / Gaur Chowk — DOWN",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Sector 52 Metro Station",
             "Sector 34",
             "Botanical Garden (R1)"
@@ -32137,7 +32137,7 @@
         "Botanical Garden (R1)",
         "Sector 34",
         "Sector 52 Metro Station",
-        "Sector 121 CNG Station",
+        "Parthala",
         "Ek Murti Chowk — UP",
         "Chaar Murti / Gaur Chowk — UP",
         "D-Mart Chowk",
@@ -32165,7 +32165,7 @@
             "Botanical Garden (R1)",
             "Sector 34",
             "Sector 52 Metro Station",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Ek Murti Chowk — UP",
             "Chaar Murti / Gaur Chowk — UP",
             "D-Mart Chowk",
@@ -32196,7 +32196,7 @@
             "D-Mart Chowk",
             "Ek Murti Chowk — DOWN",
             "Chaar Murti / Gaur Chowk — DOWN",
-            "Sector 121 CNG Station",
+            "Parthala",
             "Sector 52 Metro Station",
             "Sector 34",
             "Botanical Garden (R1)"
@@ -48434,7 +48434,7 @@
         "method": "midpoint_of_directional_road_references",
         "direction_separation_m": 21.4
       },
-      "Sector 121 CNG Station": {
+      "Parthala": {
         "coordinates": [
           77.400424,
           28.597563
@@ -48590,7 +48590,7 @@
         ],
         "method": "shared_or_road_reference"
       },
-      "Sector 121 CNG Station": {
+      "Parthala": {
         "coordinates": [
           77.400424,
           28.597563

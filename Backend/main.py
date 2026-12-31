@@ -1776,7 +1776,20 @@ def _enrich_nearby_buses_with_history(buses):
     return buses
 
 
+def _passenger_stop_label(latitude, longitude):
+    # Prefer the route stop over unrelated nearby POIs in reverse geocoding.
+    for name in ("Jagat Farm", "Parthala"):
+        distance = calculate_distance(latitude, longitude, *LANDMARKS[name])
+        if distance <= 0.18:
+            return {"label": name, "source": "route_landmark", "landmark": name,
+                    "distance_km": round(distance, 2)}
+    return None
+
+
 def _nearest_landmark_label(latitude, longitude):
+    stop = _passenger_stop_label(latitude, longitude)
+    if stop:
+        return stop
     candidates = []
     for name, (point_latitude, point_longitude) in LANDMARKS.items():
         distance = calculate_distance(latitude, longitude, point_latitude, point_longitude)
@@ -1914,7 +1927,7 @@ def get_location_label(
         if cached and now - cached["cached_at"] <= LOCATION_LABEL_CACHE_SECONDS:
             return {**cached["result"], "cached": True}
 
-    result = _fetch_reverse_place_label(lat, lon)
+    result = _passenger_stop_label(lat, lon) or _fetch_reverse_place_label(lat, lon)
     result.update({"latitude": lat, "longitude": lon})
     with _location_label_cache_lock:
         _location_label_cache[key] = {"cached_at": now, "result": result}

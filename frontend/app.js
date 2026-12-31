@@ -1795,7 +1795,7 @@ const LOCAL_PLACES = [
     { name: "Sector 37, Noida", latitude: 28.5650, longitude: 77.3440, aliases: ["sec 37"] },
     { name: "Noida City Center Metro Station", latitude: 28.5740, longitude: 77.3560, aliases: ["noida city center", "sector 32 metro", "city centre"] },
     { name: "Sector 52 Metro Station, Noida", latitude: 28.5850, longitude: 77.3700, aliases: ["sector 52", "sec 52", "sector 52 metro", "noida sector 52"] },
-    { name: "Parthala Flyover, Noida", latitude: 28.6075, longitude: 77.3755, aliases: ["parthala", "parthala flyover"] },
+    { name: "Parthala", latitude: 28.597607, longitude: 77.400276, aliases: ["parthala", "parthala flyover", "sector 121 cng station", "sector 121 cng pump"] },
     { name: "Chaar Murti, Greater Noida West", latitude: 28.6020, longitude: 77.4180, aliases: ["char murti", "chaarmurti", "gaur chowk"] },
     { name: "Ek Murti Chowk, Greater Noida West", latitude: 28.6063, longitude: 77.4337, aliases: ["ek murti", "ekmurti"] },
     { name: "Jagat Farm Market, Gamma I, Greater Noida", latitude: 28.4812, longitude: 77.4996, aliases: ["jagat farm", "jagat farm market", "gamma i market"] },
