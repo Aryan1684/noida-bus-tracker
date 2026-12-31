@@ -9,7 +9,7 @@
   "optional_release": {
     "version": "2.1.26",
     "enabled": true,
-    "message": "Noida Bus Tracker v2.1.26 is here! Get optional service alerts, track your bus in Simple Mode and check live ETAs in Hindi or English. Update from the website, or wait for your store update if you installed from an app store.",
+    "message": "• Switch to Simple Mode or Hindi\n• Plan routes, compare fares and see live ETAs\n• Pin your bus and follow 3D markers\n• Check bus type, speed and GPS status\n• Get trip reminders and optional service alerts\n• Try dark mode and vibration controls\n\nNearby tracking stays on during Fleet Map sleep.",
     "from_version": "2.1.16"
   }
 }
