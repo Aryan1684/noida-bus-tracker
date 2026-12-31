@@ -104,3 +104,16 @@ test("GPS delay freezes the last clock without a countdown until the next fix",(
     assert.ok(!busTimeline(network,{...stale,route_id:"R5"},"Last known").frozen);
     assert.ok(!busTimeline(network,{...stale,gps_fix_time:1001},"Last known").frozen);
 });
+
+test("a known next stop can have a clock before the full route is matched",()=>{
+    const b={...fixture(dir.path),bus_id:"PARTIAL",matched_route_id:null, speed_history:[],
+        likely_next_stop:"Lotus Valley",eta_status:"estimated",eta_minutes:3,
+        eta_arrival_time:1180,enrichment_status:"pending"};
+    const trip=busTimeline(network,b,"Moving");
+    assert.equal(trip.next,-1);
+    assert.equal(trip.approach.arrival,1180);
+    const lost={...b,gps_age_seconds:200,eta_minutes:null,eta_status:"unavailable"};
+    assert.equal(busTimeline(network,lost,"Last known").approach.frozen,true);
+    assert.equal(busTimeline(network,{...lost,gps_fix_time:1200},"Last known").approach,null);
+    assert.equal(busTimeline(network,{...b,gps_anomaly:true},"Moving").approach,null);
+});

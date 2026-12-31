@@ -101,3 +101,42 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertNotIn("Last estimate",timeline(dict(delayed,route_id="R5"),NOW+300))
         self.assertNotIn("Last estimate",timeline(dict(delayed,bus_id="OTHER"),NOW+300))
         self.assertNotIn("Last estimate",timeline(dict(delayed,gps_fix_time=NOW+5),NOW+300))
+
+    def test_pending_approach_has_native_eta_and_does_not_rewrite_trip_keys(self):
+        from services.direction_service import LANDMARKS
+        lat, lon = LANDMARKS["Lotus Valley"]
+        bus = dict(bus_id="APPROACH", gps_fix_time=NOW-5, gps_age_seconds=5,
+                   vehicle_status="live", speed=32, gps_heading=0,
+                   latitude=lat-.01, longitude=lon, likely_next_stop="Lotus Valley",
+                   likely_towards="Lotus Valley", enrichment_status="pending",
+                   eta_status="unavailable", speed_history=[
+                       dict(time=NOW-5-i*30,latitude=lat-.01-i*.0025,longitude=lon)
+                       for i in range(5)])
+        def render(**changes):
+            return json.loads(format_response(json.dumps({"buses":[dict(bus,**changes)]}),NOW))["buses"][0]
+        row = render()
+        self.assertEqual(row["eta_status"],"estimated")
+        self.assertEqual(row["eta_minutes"],2)
+        self.assertIn("Estimated arrival · ~",row["likely_towards"])
+        self.assertEqual(row["likely_next_stop"],"Lotus Valley")
+        self.assertNotIn("ETA paused",row["nearby_place"])
+        self.assertEqual(render(likely_destination="Botanical Garden")["likely_towards"],"Lotus Valley")
+        for change in (dict(gps_heading=180), dict(gps_anomaly=True), dict(speed=0),
+                       dict(speed_history=[]), dict(is_stale=True), dict(route_match_status="off_route"),
+                       dict(gps_fix_time=NOW-200), dict(movement_status="stationary")):
+            self.assertNotEqual(render(**change).get("eta_status"),"estimated")
+
+    def test_road_bend_uses_travelled_distance_and_not_radial_speed(self):
+        from services.approach_eta import with_approach_eta
+        points = [(140,28.561153,77.33749),(120,28.561008,77.33717),
+                  (80,28.560196,77.335),(60,28.559372,77.332954),(30,28.557919,77.32929)]
+        bus = dict(latitude=28.556551, longitude=77.32746, speed=31, gps_heading=187,
+                   likely_next_stop="Amity University (Expressway) UP", gps_fix_time=NOW-44,
+                   speed_history=[dict(time=NOW-44-t,latitude=y,longitude=x) for t,y,x in points])
+        row = with_approach_eta(bus,NOW)
+        self.assertTrue(1 <= row["eta_minutes"] <= 8)
+        from utils.distance import calculate_distance
+        from services.direction_service import LANDMARKS
+        straight = calculate_distance(bus["latitude"],bus["longitude"],*LANDMARKS[bus["likely_next_stop"]])
+        self.assertGreater(row["eta_distance_km"],straight)
+        self.assertNotIn("eta_minutes",bus)

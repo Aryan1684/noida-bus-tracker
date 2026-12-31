@@ -1187,7 +1187,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false, earlier = false) {
     const previousRoute = recentEstimate(bus, bus.previous_route_estimate);
     const previousForecast = recentEstimate(bus, bus.previous_forecast_3m);
     const pendingLabel = previousRoute ? "Previous route estimate: " + previousRoute.next_stop + " · " + estimateTime(previousRoute) + " · updating" : "Route estimates updating…";
-    const etaHtml = "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>";
+    const etaHtml = /unavailable/i.test(etaLabel) ? "" : "<p class='updated bus-eta'>" + escapeHtml(bus.enrichment_status === "pending" ? pendingLabel : etaLabel) + "</p>";
     const forecastHtml = (bus.forecast_3m_available === true ? "<p class='updated'>3-minute ML forecast available · select bus for details</p>" : previousForecast ? "<p class='updated'>Previous ML forecast · " + escapeHtml(estimateTime(previousForecast)) + " · awaiting valid current estimate</p>" : "<p class='updated'>ML forecast unavailable for current GPS fix</p>");
 
     const id = escapeHtml(bus.bus_id || "Unknown bus");
