@@ -62,15 +62,31 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertIn("Stationary",parked)
         self.assertIn("ETA paused",parked)
         self.assertNotIn("~",parked)
+        self.assertIn("P3 Gol Chakkar",parked)
         unmapped = timeline(dict(BUS,route_confidence="Low",eta_status="unavailable"),NOW)
         self.assertIn("Previous fix",unmapped)
         self.assertNotIn("P3",unmapped)
 
+    def test_rendered_text_survives_changes_of_state(self):
+        for patch_data in ({}, {"enrichment_status":"pending","likely_next_stop":None},
+                           {"movement_status":"stationary"}, {"is_stale":True,"gps_age_seconds":220},
+                           {"gps_fix_time":None}, {}):
+            payload = {"buses":[dict(BUS,**patch_data)]}
+            row = json.loads(format_response(json.dumps(payload),NOW))["buses"][0]
+            key = "nearby_place" if row["enrichment_status"]=="pending" else "eta_label"
+            self.assertIn("timeline",row[key])
+            if not patch_data:
+                self.assertIn("~",row[key])
+
     def test_gap_pending_and_bad_payload(self):
         gap = dict(BUS,speed_history=[dict(BUS["speed_history"][0],time=NOW-180)])
         self.assertNotIn("Jagat Farm",timeline(gap,NOW))
-        waiting = dict(BUS,enrichment_status="pending")
-        self.assertEqual(json.loads(format_response(json.dumps({"buses":[waiting]}),NOW))["buses"][0],waiting)
+        waiting = dict(BUS,enrichment_status="pending",nearby_place="Near Jagat Farm")
+        row = json.loads(format_response(json.dumps({"buses":[waiting]}),NOW))["buses"][0]
+        self.assertEqual(row["enrichment_status"],"pending")
+        self.assertTrue(row["nearby_place"].startswith("Near Jagat Farm\n\nRoute timeline"))
+        self.assertIn("ETA paused",row["nearby_place"])
+        self.assertNotIn("~",row["nearby_place"])
         self.assertEqual(format_response(b"broken",NOW),b"broken")
         for path in ROADS:
             self.assertTrue(platforms(path))

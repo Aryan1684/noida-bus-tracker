@@ -82,13 +82,22 @@ def timeline(bus, now):
         return "GPS timeline · Waiting for a fix"
     age = max(now-fix, float(bus.get("gps_age_seconds") or 0))
     parked = "stationary" in (bus.get("movement_status"), bus.get("vehicle_status"))
-    paused = (age >= DELAY_SECONDS or parked or bus.get("vehicle_status")=="no_signal"
+    paused = (bus.get("enrichment_status")=="pending" or age >= DELAY_SECONDS or parked or bus.get("vehicle_status")=="no_signal"
               or any(bus.get(k) for k in ("is_stale","data_stale","snapshot_stale")))
     status = ("GPS delayed" if age >= DELAY_SECONDS else "Stationary" if parked
               else "Last GPS fix" if paused or age>120 else "GPS fix")
     path = bus.get("route_path_id")
     route = ROADS.get(path)
     next_stop = label(bus.get("likely_next_stop") or bus.get("likely_towards"))
+    # A refresh may carry a server-validated prior stop. Keep the name only.
+    if bus.get("enrichment_status")=="pending" and not next_stop:
+        prior = bus.get("previous_route_estimate")
+        if isinstance(prior,dict):
+            origin = parse_gps_timestamp(prior.get("origin_fix_time"),now)
+            if (origin and 0<=now-origin<=120 and origin<=fix
+                    and (not path or prior.get("route_path_id")==path)
+                    and (not bus.get("route_id") or prior.get("route_id")==bus["route_id"])):
+                next_stop = label(prior.get("next_stop"))
     stops = []
     if (route and bus.get("route_id") in (None, route["catalog_id"])
             and str(bus.get("route_confidence")).lower() in ("high","medium")
@@ -128,6 +137,8 @@ def timeline(bus, now):
                 previous = minutes
     elif next_stop:
         rows.append("○  "+next_stop+" · ETA paused")
+        if index is not None:
+            rows.extend("○  "+s[0] for s in stops[index+1:index+3])
     else:
         rows.append("ETA paused" if paused else "Waiting for route match")
     return "\n".join(rows)
@@ -139,10 +150,17 @@ def format_response(body, now):
         if not isinstance(data,dict) or not isinstance(data.get("buses"),list):
             return body
         for bus in data["buses"]:
-            if not isinstance(bus,dict) or bus.get("enrichment_status")=="pending":
-                continue  # The installed app replaces pending labels itself.
+            if not isinstance(bus,dict):
+                continue
             try:
-                bus["eta_label"] = timeline(bus,now)
+                text = timeline(bus,now)
+                if bus.get("enrichment_status")=="pending":
+                    # 2.1.26 masks eta_label during enrichment. Its multiline
+                    # location caption remains visible in the same card.
+                    place = bus.get("nearby_place") or bus.get("location_label") or ""
+                    bus["nearby_place"] = (place+"\n\n" if place else "")+text
+                else:
+                    bus["eta_label"] = text
             except (TypeError,ValueError,KeyError,IndexError,OverflowError,OSError):
                 continue
         return json.dumps(data, ensure_ascii=True, separators=(",",":"),allow_nan=False).encode()
