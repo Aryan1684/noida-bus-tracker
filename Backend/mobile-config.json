@@ -1,12 +1,16 @@
 {
   "schema": 1,
-  "revision": 12,
+  "revision": 13,
   "firebase_android_client_key": "AIzaSyDa2RQFOXGhRSxlAXnBn2H_Q5dCrjOmFjU",
   "updateReminders": {
     "frequency": "launch",
     "minutes": 1440,
     "versions": [],
-    "channels": ["website", "phonepe", "govin"],
+    "channels": [
+      "website",
+      "phonepe",
+      "govin"
+    ],
     "campaign": 1
   },
   "nightPlannerRadiusKm": 25,
@@ -246,25 +250,28 @@
   "fareEstimate": {
     "bands": [
       {
-        "upToKm": 12.499,
+        "upToKm": 5,
+        "inr": 10
+      },
+      {
+        "upToKm": 15,
         "inr": 20
       },
       {
-        "upToKm": 20,
+        "upToKm": 25,
         "inr": 30
+      },
+      {
+        "upToKm": 35,
+        "inr": 40
       },
       {
         "upToKm": 500,
         "inr": 50
       }
     ],
-    "fixed": [
-      {
-        "route": "Expressway",
-        "from": "Botanical Garden",
-        "to": "Pari Chowk Gol Chakkar",
-        "inr": 30
-      }
-    ]
+    "fixed": [],
+    "status": "proposed",
+    "source": "GNIDA press release, 30 December 2026"
   }
 }
