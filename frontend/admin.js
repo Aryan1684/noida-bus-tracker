@@ -1227,18 +1227,24 @@ pushElement("pushRefresh").onclick = loadPush;
             fields[name].parentElement.hidden = !fields[name].required;
         }
     }
+    const tapLabel = () => "Open on tap · " + fields.destination.selectedOptions[0].text;
+    fields.destination.onchange = () => {
+        fields.version.required = fields.destination.value === "fare_calculator";
+    };
+    fields.destination.onchange();
     fields.kind.onchange = updateFields;
     updateFields();
     const submit = form.querySelector('[type="submit"]');
     pushElement("pushPreview").onclick = () => {
         pushElement("pushPreviewText").textContent = [fields.title.value.trim() || "Title",fields.body.value.trim() || "Message",
-            "Audience · " + (fields.version.value.trim() || "All subscribed versions"), "Preview only"].join(" · ");
+            "Audience · " + (fields.version.value.trim() || "All subscribed versions"), tapLabel(), "Preview only"].join(" · ");
     };
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;
         const payload = {id:crypto.randomUUID(),kind:fields.kind.value,title:fields.title.value.trim(),body:fields.body.value.trim(),
             version:fields.version.value.trim() || null,silent:fields.silent.checked};
+        if (fields.destination.value === "fare_calculator") payload.destination = fields.destination.value;
         if (payload.kind === "progress") payload.progress = Number(fields.progress.value);
         if (payload.kind === "countdown") payload.deadline = Math.floor(new Date(fields.deadline.value).getTime()/1000);
         if (payload.kind === "list" && payload.body.split("\n").length > 7) {
@@ -1246,7 +1252,7 @@ pushElement("pushRefresh").onclick = loadPush;
         }
         const audience = payload.version ? "version "+payload.version : "all subscribed versions";
         const extra = payload.deadline ? new Date(payload.deadline*1000).toLocaleString() : payload.progress != null ? payload.progress+"%" : "";
-        if (!confirm(["Send now to "+audience+"?",payload.title,payload.body,extra].join("\n"))) return;
+        if (!confirm(["Send now to "+audience+"?",payload.title,payload.body,tapLabel(),extra].join("\n"))) return;
         submit.disabled = true; pushElement("pushRefresh").disabled = true;
         result.textContent = "Sending…";
         try {

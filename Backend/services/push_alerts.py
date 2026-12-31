@@ -13,12 +13,15 @@ class Alert(BaseModel):
     deadline: int | None = None
     progress: int | None = Field(default=None, ge=0, le=100)
     version: str | None = Field(default=None, pattern=r"^\d{1,4}\.\d{1,4}\.\d{1,4}$")
+    destination: Literal["home", "fare_calculator"] = "home"
     silent: bool = False
 
 def message(alert, now=None):
     now = int(time.time()) if now is None else now
     data = {"title": alert.title, "body": alert.body, "kind": alert.kind,
             "id": uuid.uuid4().hex, "silent": str(alert.silent).lower()}
+    if alert.destination == "fare_calculator":
+        data["destination"] = alert.destination
     ttl = 86400
     if alert.kind == "countdown":
         ttl = (alert.deadline or 0) - now

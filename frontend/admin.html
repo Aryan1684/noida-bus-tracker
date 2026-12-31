@@ -66,6 +66,8 @@
     <p>Latest permission reported per installation. Firebase does not expose the exact topic audience here. <a href="#mobileAnalyticsSection">Android usage</a> · <a href="#downloadSection">Download clicks and installs</a></p>
     <form id="pushForm">
       <label>Notification type<select name="kind"><option value="text">Announcement</option><option value="countdown">Live countdown</option><option value="list">List (up to 7 lines)</option><option value="progress">Progress</option></select></label>
+      <label>Open on tap<select name="destination"><option value="home">Open app</option><option value="fare_calculator">Fare calculator</option></select></label>
+      <small>Older builds open the app only. For fare alerts, enter the exact app version tested with this shortcut.</small>
       <label>Title<input name="title" maxlength="90" required placeholder="🚌 Route update"></label>
       <label>Message<textarea name="body" rows="4" required maxlength="600" placeholder="Write in Hindi or English. Emojis welcome."></textarea></label>
       <div id="pushEmoji" aria-label="Insert emoji"></div>
@@ -402,7 +404,7 @@
     <script src="map-provider.js?v=5"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=50"></script>
+<script src="admin.js?v=51"></script>
 <script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>
