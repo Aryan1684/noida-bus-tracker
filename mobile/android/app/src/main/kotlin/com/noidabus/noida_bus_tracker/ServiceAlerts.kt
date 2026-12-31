@@ -41,6 +41,7 @@ class ServiceAlerts : FirebaseMessagingService() {
         val id = (data["id"] ?: message.messageId ?: title + body).hashCode()
         val quiet = data["silent"] == "true"
         val open = Intent(this, MainActivity::class.java).apply {
+            if (data["destination"] == "fare_calculator") putExtra("openFare", true)
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val tap = PendingIntent.getActivity(this, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

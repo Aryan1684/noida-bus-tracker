@@ -302,6 +302,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   WidgetsBinding.instance.addObserver(this);
   config.addListener(_configured);
   if(!kIsWeb&&Platform.isAndroid){
+    _alertsChannel.setMethodCallHandler((call) async {
+      if(call.method == 'destinationReady') await _consumeFare();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_)=>_consumeFare());
     connection=const EventChannel('noidabus/network').receiveBroadcastStream().distinct()
       .listen(_connectionChanged,onError:(Object _) {});
   }
@@ -328,7 +332,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(pending==null){_loadRoutes();}else{pending.whenComplete((){if(mounted)_loadRoutes();});}
   if(_autoEnabled&&!maintenanceMode){_auto();if(hasPlace&&!offline)unawaited(_load(auto:true));}
  }
- @override void dispose(){nearbyScroll.dispose();disconnect?.cancel();connection?.cancel();detailTick.dispose();config.removeListener(_configured);WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
+ static const _alertsChannel = MethodChannel('noidabus/notifications');
+ bool _fareOpen = false;
+ Future<void> _consumeFare() async {
+   if(!mounted)return;
+   try {
+     final pending = await _alertsChannel.invokeMethod<bool>('consumeFare');
+     if(mounted && pending == true && !_fareOpen) await _cost();
+   } on MissingPluginException { return; }
+     on PlatformException { return; }
+ }
+ @override void dispose(){
+   if(!kIsWeb && Platform.isAndroid) _alertsChannel.setMethodCallHandler(null);
+   nearbyScroll.dispose();disconnect?.cancel();connection?.cancel();detailTick.dispose();config.removeListener(_configured);WidgetsBinding.instance.removeObserver(this);refreshTimer?.cancel();enrichmentTimer?.cancel();_visibilityTimer?.cancel();_playTimer?.cancel();searchTimer?.cancel();maintenanceTimer?.cancel();_heartbeatTimer?.cancel();_openRetry?.cancel();search.dispose();super.dispose();}
 
  @override
  void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -2202,6 +2218,11 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
        ]))));
  }
  Future<void> _cost()async{
+   if(_fareOpen)return;
+   _fareOpen=true;
+   try { await _openCalculator(); } finally { _fareOpen=false; }
+ }
+ Future<void> _openCalculator()async{
    if(lines.isEmpty){await _showRouteLoad(context.tr('Loading routes…','रूट लोड हो रहे हैं…'));}
    if(!mounted)return;
    if(lines.isEmpty){_toast(context.tr('No routes available yet. Try again.','रूट नहीं मिले। फिर कोशिश करें।'));return;}

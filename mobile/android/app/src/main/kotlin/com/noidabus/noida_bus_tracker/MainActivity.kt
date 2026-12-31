@@ -10,6 +10,17 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("openFare", false)) {
+            flutterEngine?.let {
+                MethodChannel(it.dartExecutor.binaryMessenger, "noidabus/notifications")
+                    .invokeMethod("destinationReady", null)
+            }
+        }
+    }
+
     private val connectivity by lazy {
         getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
     }
@@ -36,6 +47,12 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "noidabus/notifications").setMethodCallHandler { call, result ->
             when (call.method) {
+                "consumeFare" -> {
+                    val pending = intent.getBooleanExtra("openFare", false) &&
+                        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
+                    intent.removeExtra("openFare")
+                    result.success(pending)
+                }
                 "enabled" -> {
                     val enabled = ServiceAlerts.enabled(this)
                     if (enabled) runCatching {
