@@ -59,7 +59,7 @@ export function localSearch(network,query,fallback=[]) {
       ...(name.includes("Chaar Murti")?["char murti chowk","gaur chowk","4 murti"]:[]),
       ...(name.includes("Ek Murti")?["ek murti chowk","1 murti"]:[]),
       ...(name.includes("Botanical Garden")?["botanical garden metro station"]:[]),
-      ...(name.includes("Airport Surface")?["Jewar Airport","Noida International Airport"]:[]),
+      ...(name.includes("Noida International Airport")?["Jewar Airport","Airport Surface Parking"]:[]),
       ...(name.includes("Pari Chowk")?["pari chowk metro"]:[])
     ],subtitle:"Mapped bus stop"}));
     const places=[...mapped,...fallback.filter(p=>!network||!mapped.some(m=>normalizeSearch(m.name).includes(normalizeSearch(p.name.split(",")[0])))).map(p=>({...p,kind:"place",subtitle:"Local landmark"}))]

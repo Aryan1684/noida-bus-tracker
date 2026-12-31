@@ -250,7 +250,7 @@ test("orange Jewar uses the user-specified corridor without the Ek Murti loop",(
     const route=network.routes.find(r=>r.id==="R2");
     const g=JSON.parse(readFileSync(new URL("../Backend/services/jewar_route.json",import.meta.url)));
     assert.deepEqual(route.paths[0],g.legs.flatMap((leg,i)=>i?leg.slice(1):leg));
-    assert.equal(route.stops.at(-1),"Airport Surface Parking");
+    assert.equal(route.stops.at(-1),"Noida International Airport");
     assert.ok(route.stops.includes("Chaar Murti / Gaur Chowk — UP"));
     assert.ok(!route.stops.includes("Ek Murti Chowk"));
     assert.equal(g.geometry_verified,false);
@@ -266,7 +266,7 @@ test("Jewar DOWN uses ordered reverse stops, independent road legs and identical
     assert.equal(route.paths.length,2);
     assert.deepEqual(route.paths[1],down.legs.flatMap((leg,i)=>i?leg.slice(1):leg));
     assert.deepEqual(route.paths[0].at(-1),route.paths[1][0]);
-    assert.deepEqual(network.stops["Airport Surface Parking"],route.paths[1][0]);
+    assert.deepEqual(network.stops["Noida International Airport"],route.paths[1][0]);
     assert.deepEqual(down.waypoints.map(w=>w.display_name),[...up.waypoints].reverse().map(w=>w.display_name));
     assert.deepEqual(route.directions[1].stops,[...route.stops].reverse().map(name=>displayStop(name,"DOWN")));
     assert.equal(down.geometry_verified,false);
@@ -433,7 +433,7 @@ test("map and search exclude inactive and off-corridor pins but retain served st
     const {visibleStopEntries}=await import("../frontend/fleet-view.mjs");
     const visible=new Map(visibleStopEntries(network));
     for(const name of ["Galgotias University","Dankaur","Surajpur Collectorate","Surajpur Gol Chakkar — East approach"]) assert.ok(!visible.has(name),name);
-    for(const name of ["Pari Chowk Gol Chakkar","Surajpur Gol Chakkar — UP","Surajpur Gol Chakkar — DOWN","Advant Sector 142","Airport Surface Parking"]) assert.ok(visible.has(name),name);
+    for(const name of ["Pari Chowk Gol Chakkar","Surajpur Gol Chakkar — UP","Surajpur Gol Chakkar — DOWN","Advant Sector 142","Noida International Airport"]) assert.ok(visible.has(name),name);
     assert.ok(visible.size<Object.keys(network.stops).length);
     const synthetic={routes:[{paths:[[[77,28],[77.01,28]]],stops:["near","far"]},{paths:[],stops:["inactive"]}],stops:{near:[77.005,28.0001],far:[77.005,28.001],inactive:[77.005,28],approach:[77.006,28]},roundaboutApproaches:{test:{pins:["approach"]}}};
     assert.deepEqual(visibleStopEntries(synthetic).map(([name])=>name),["near"]);

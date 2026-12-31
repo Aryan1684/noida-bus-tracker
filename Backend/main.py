@@ -1778,7 +1778,7 @@ def _enrich_nearby_buses_with_history(buses):
 
 def _passenger_stop_label(latitude, longitude):
     # Prefer the route stop over unrelated nearby POIs in reverse geocoding.
-    for name in ("Jagat Farm", "Parthala", "Galgotia University (R2)"):
+    for name in ("Jagat Farm", "Parthala", "Galgotia University (R2)", "Noida International Airport (R2)"):
         distance = calculate_distance(latitude, longitude, *LANDMARKS[name])
         name = name.removesuffix(" (R2)")
         if distance <= 0.18:

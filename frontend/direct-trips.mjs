@@ -4,7 +4,7 @@ import { busDirection } from "./fleet-direction.mjs?v=2";
 // Group platform names for searching, keeping direction-specific coordinates.
 function stopName(name) {
     return name.replace(/ — (UP|DOWN)$/, "").replace(/ \((R1|Expressway|Phase 2|[^()]+ route)\)$/, "")
-        .replace("Airport Surface Parking", "Jewar Airport · Surface Parking");
+        .replace("Airport Surface Parking", "Noida International Airport");
 }
 
 export function lines(network) {
