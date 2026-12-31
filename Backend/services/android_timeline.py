@@ -10,6 +10,7 @@ from functools import lru_cache
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 
+from services.approach_eta import with_approach_eta
 from services.direction_service import ROUTES, display_route_stop
 from services.gps_timestamp import IST, parse_gps_timestamp
 from services.history_config import LIVE_HISTORY_SECONDS
@@ -109,7 +110,7 @@ def timeline(bus, now):
         return "GPS timeline · Waiting for a fix"
     age = max(now-fix, float(bus.get("gps_age_seconds") or 0))
     parked = "stationary" in (bus.get("movement_status"), bus.get("vehicle_status"))
-    paused = (bus.get("enrichment_status")=="pending" or age >= DELAY_SECONDS or parked or bus.get("vehicle_status")=="no_signal"
+    paused = ((bus.get("enrichment_status")=="pending" and bus.get("eta_source")!="approach") or age > 120 or parked or bus.get("vehicle_status")=="no_signal"
               or any(bus.get(k) for k in ("is_stale","data_stale","snapshot_stale")))
     status = ("GPS delayed" if age >= DELAY_SECONDS else "Stationary" if parked
               else "Last GPS fix" if paused or age>120 else "GPS fix")
@@ -159,7 +160,8 @@ def timeline(bus, now):
     elif (not paused and next_stop and bus.get("eta_status")=="estimated"
           and isinstance(eta,(int,float)) and 0<eta<=120):
         first = len(rows)
-        rows.append(f"○  ~{clock(now+eta*60)} · {next_stop}")
+        arrival = bus.get("eta_arrival_time") or now+eta*60
+        rows.append(f"○  ~{clock(arrival)} · {next_stop}")
         speed = bus.get("eta_speed_kmh")
         if index is not None and isinstance(speed,(int,float)) and 3<=speed<=85:
             previous = eta
@@ -188,7 +190,21 @@ def format_response(body, now):
             if not isinstance(bus,dict):
                 continue
             try:
+                # Older workers may not have calculated a short-range ETA.
+                # NearbyCard in 2.1.26 reads eta_status and eta_minutes.
+                bus.update(with_approach_eta(bus,now))
                 text = timeline(bus,now)
+                # This exact build renders "Towards" but not eta_label on its
+                # compact card. Only decorate the redundant display hint.
+                # Keep the terminal (used by the planner) and stop keys intact.
+                toward = bus.get("likely_towards")
+                if (not bus.get("likely_destination") and toward
+                        and toward == bus.get("likely_next_stop")):
+                    clocks = [line for line in text.splitlines() if line.startswith("○  ~")]
+                    if clocks:
+                        caption = "Last estimate" if "Last estimate · IST" in text else "Estimated arrival"
+                        first = clocks[0].split(" · ",1)[0].removeprefix("○  ")
+                        bus["likely_towards"] = f"{toward}\n{caption} · {first}"
                 if bus.get("enrichment_status")=="pending":
                     # 2.1.26 masks eta_label during enrichment. Its multiline
                     # location caption remains visible in the same card.

@@ -92,6 +92,34 @@ function historicalDirection(network,bus) {
 // Keep only a small direction hint per vehicle. Drop it on a changed
 // assignment, time reversal, GPS gap or movement away from the prior fix.
 const lastRoutes = new Map();
+const lastApproaches = new Map();
+
+// A next stop can be known before a full route assignment. Only use the
+// supplied ETA for that stop, never for another branch of the corridor.
+function nextEstimate(bus,fix,delayed,parked) {
+    const name = bus.likely_next_stop || bus.likely_towards;
+    const prior = lastApproaches.get(bus.bus_id);
+    if (prior && (prior.fix!==fix || (name && prior.name!==name) ||
+        (bus.route_path_id && prior.path && bus.route_path_id!==prior.path)))
+        lastApproaches.delete(bus.bus_id);
+    if (delayed) {
+        const old = lastApproaches.get(bus.bus_id);
+        return old ? {...old, frozen:true} : null;
+    }
+    if (parked || !name || !Number.isFinite(fix) || bus.gps_anomaly || bus.possible_diversion ||
+        bus.gps_route_anomaly || bus.route_match_status==="off_route") return null;
+    if (bus.eta_status==="arriving") return {name, label:"Arriving"};
+    if (bus.eta_status!=="estimated" || !(bus.eta_minutes>0 && bus.eta_minutes<=120)) return null;
+    const anchor = Number(bus.history_server_time) || fix+Number(bus.gps_age_seconds);
+    const arrival = Number(bus.eta_arrival_time) || anchor+bus.eta_minutes*60;
+    if (!(arrival>anchor && arrival<=anchor+7200)) return null;
+    const result = {name,fix,path:bus.route_path_id,arrival,label:"~"+ist(arrival)};
+    if (bus.bus_id) {
+        lastApproaches.set(bus.bus_id,result);
+        if (lastApproaches.size>512) lastApproaches.delete(lastApproaches.keys().next().value);
+    }
+    return result;
+}
 export function busTimeline(network,bus,status,expanded=true) {
     const fix = Number(bus.gps_fix_time) || bus.history_server_time-bus.gps_age_seconds;
     const delayed = status==="Last known" || bus.is_stale || bus.snapshot_stale ||
@@ -100,6 +128,7 @@ export function busTimeline(network,bus,status,expanded=true) {
     const parked = status==="Stationary" || bus.vehicle_status==="stationary";
     const state = delayed ? "GPS delayed" : parked ? "Stationary" :
         status==="Moving" ? "" : "ETA pending";
+    const approach = nextEstimate(bus,fix,delayed,parked);
     const data = {...bus, is_stale:!!delayed, vehicle_status:state?"stationary":bus.vehicle_status};
     let direction = busDirection(network,bus.route_id,{pathId:bus.route_path_id,
         confidence:bus.route_confidence, fresh:true,moving:true,
@@ -134,6 +163,12 @@ export function busTimeline(network,bus,status,expanded=true) {
     }
     const trip = journey(network,direction,data,expanded);
     if (trip) {
+        const next = trip.rows[trip.next];
+        if (approach && approach.name===next.name && !next.arrival && !next.eta) {
+            if (approach.frozen) next.lastArrival=approach.arrival;
+            else if (approach.arrival) next.arrival=approach.arrival;
+            else next.eta=approach.label;
+        }
         if (bus.bus_id && !direction.historical) {
             const forecast = trip.rows.some(row=>row.arrival) ? {...trip,direction} :
                 sameFix ? previous.forecast : null;
@@ -144,7 +179,7 @@ export function busTimeline(network,bus,status,expanded=true) {
     }
     // With no reliable direction, show real observations instead of guessing stops.
     const points = expanded && Array.isArray(bus.speed_history) ? trail(bus) : [];
-    return {fix,state,next:-1,rows:[],points,place:bus.nearby_place || bus.location_label};
+    return {fix,state,approach,next:-1,rows:[],points,place:bus.nearby_place || bus.location_label};
 }
 
 export function journey(network,direction,bus,includePast=true) {
@@ -165,8 +200,15 @@ export function journey(network,direction,bus,includePast=true) {
     const fresh = !bus.is_stale && !bus.snapshot_stale && !bus.data_stale &&
         bus.vehicle_status!=="no_signal" && bus.gps_age_seconds!=null &&
         bus.gps_age_seconds>=0 && bus.gps_age_seconds<120;
-    const speed = fresh && pace>=4 && pace<=75 && bus.speed_valid!==false && bus.speed>=3 &&
-        bus.speed<=90 && bus.vehicle_status!=="stationary" ? .8*pace+.2*bus.speed : null;
+    // Prefer the last eight minutes. With sparse recent fixes, use the
+    // continuous history only when it still shows recent forward progress.
+    const longer = fresh && !reliable && history.length>recent.length ? measure(direction,bus,history) : null;
+    const observed = longer && longer.samples>=3 && longer.seconds>=60 &&
+        longer.distance>=.2 && longer.movingAgo<=180 ? longer.distance*3600/longer.seconds : pace;
+    const valid = fresh && observed>=4 && observed<=85 && bus.vehicle_status!=="stationary" &&
+        !bus.gps_anomaly && !bus.possible_diversion && !bus.gps_route_anomaly;
+    const speed = !valid ? null : bus.speed_valid!==false && bus.speed>=3 && bus.speed<=90
+        ? .8*observed+.2*bus.speed : bus.speed==null || bus.speed_valid===false ? observed : null;
     const times = includePast ? crossings(direction.path,history,fix,m.position,stops) : new Map();
     const age = Number(bus.gps_age_seconds)/60;
     const rows = stops.map(s=>{
@@ -177,7 +219,7 @@ export function journey(network,direction,bus,includePast=true) {
         const eta = !arrival ? "" : remaining<=1 ? "Due soon" :
             Math.max(1,Math.floor(minutes*.8-age))+"–"+Math.max(2,Math.ceil(minutes*1.25-age))+" min";
         return {name:s.name,km,eta,passed:km<-.05 ? times.get(s) : null,
-            arrival:remaining>1 ? arrival : null};
+            arrival:remaining>0 ? arrival : null};
     });
     const next = rows.findIndex(s=>s.km>=-.05);
     return next<0 ? null : {rows,fix,next,speed};
@@ -192,7 +234,9 @@ function element(tag,cls,text) {
 export function preview(trip,compact=false) {
     if (trip.next<0) {
         const strip = element("div","journey-preview");
-        strip.append(element("span","","Trip timeline"),element("strong","",trip.state || "GPS history"));
+        const a = trip.approach;
+        strip.append(element("span","",a ? "Next · "+a.name : "Trip timeline"),
+            element("strong","",a ? (a.frozen?"Last ":"")+a.label : trip.state || "GPS history"));
         return strip;
     }
     const stop = trip.rows[trip.next];
@@ -218,7 +262,14 @@ export function timeline(trip,direction) {
         const current = element("li","journey-now",Number.isFinite(trip.fix)?"Last fix · "+ist(trip.fix):"Waiting for GPS");
         current.append(element("span","",trip.state || trip.place || "Last known position"));
         list.append(current);
-        root.append(list,element("div","journey-note","IST · Route unconfirmed. Stop times will appear when the direction is clear."));
+        const a = trip.approach;
+        if (a) {
+            const next = element("li","journey-next",a.name);
+            next.append(element("span","journey-time",(a.frozen?"Last estimate ":"")+a.label));
+            list.append(next);
+        }
+        root.append(list,element("div","journey-note",a ? "IST · Next stop only. Full route unconfirmed." :
+            "IST · Route unconfirmed. Stop times will appear when the direction is clear."));
         return root;
     }
     const {rows,next,fix} = trip;
@@ -231,10 +282,10 @@ export function timeline(trip,direction) {
     function stopRow(stop,i) {
         const row = element("li",i<next?"journey-past":i===next?"journey-next":"");
         const stamp = stop.passed || stop.arrival || stop.lastArrival;
-        const time = element("span","journey-time",stamp ? "~"+ist(stamp) : "—");
+        const time = element("span","journey-time",stamp ? "~"+ist(stamp) : "");
         const note = i<next ? (stamp?"Passed":"No GPS record") :
-            stop.lastArrival ? "Last estimate" : stop.eta || (stop.km<=.05?"Near stop":"ETA unavailable");
-        time.append(element("small","",note));
+            stop.lastArrival ? "Last estimate" : stop.eta || (stop.km<=.05?"Near stop":"");
+        if (note) time.append(element("small","",note));
         row.append(element("span","",stop.name),time);
         return row;
     }

@@ -388,7 +388,7 @@ function renderDetail() {
         if(route && (direction || !trip.direction))nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
         if (!trip.direction && status==="Moving" && e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
-        if (!trip.state && !trip.direction && e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
+        if (!trip.state && !trip.direction && !trip.approach && e.fix.eta && !/unavailable/i.test(e.fix.eta)) nodes.push(node("p", "detail-body", e.fix.eta));
         if (status !== "Last known" && e.fix.forecast && Number.isFinite(e.fix.forecast.latitude) && Number.isFinite(e.fix.forecast.longitude)) nodes.push(node("p", "detail-body", "Estimated 3-min position · " + e.fix.forecast.latitude.toFixed(5) + ", " + e.fix.forecast.longitude.toFixed(5)));
         if (view && status !== "Last known") {
             const follow = node("button", "follow", following ? "Stop following" : "Follow bus");
