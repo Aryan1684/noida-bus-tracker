@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 11,
+  "revision": 12,
   "firebase_android_client_key": "AIzaSyDa2RQFOXGhRSxlAXnBn2H_Q5dCrjOmFjU",
   "updateReminders": {
     "frequency": "launch",
@@ -33,7 +33,7 @@
     "contact.html": "https://noidabus.netlify.app/contact.html",
     "fleet.html": "https://noidabus.netlify.app/fleet.html",
     "android-update.html": "https://noidabus.netlify.app/android-update.html",
-    "catalogue": "https://noidabus.netlify.app/assets/noida-network.json",
+    "catalogue": "https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/main/frontend/assets/noida-network.json",
     "experience": "https://noida-bus-tracker-processing.onrender.com/api/app-experience?client=configured",
     "channels": "https://noidabus.netlify.app/app-update-channels.json",
     "download": "https://noidabus.netlify.app/downloads/noida-bus-tracker-install.apk",
