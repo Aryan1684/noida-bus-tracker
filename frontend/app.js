@@ -1270,13 +1270,17 @@ function createBusCard(bus, rankIndex = 0, expanded = false, earlier = false) {
     setupJourney();
     const openBus = () => {
         details.open = !details.open;
+        if (details.open) selectBus(bus.bus_id, "card");
     };
+    // Keep the reader at the timeline when they use its own disclosure.
+    details?.querySelector("summary")?.addEventListener("click", () => {
+        if (!details.open) selectBus(bus.bus_id, "details");
+    });
     const titleButton = card.querySelector(".bus-select-title");
     if (titleButton) {
         titleButton.addEventListener("click", event => {
             event.stopPropagation();
             openBus();
-            if (details.open) selectBus(bus.bus_id);
         });
     }
     const favButton = card.querySelector(".favorite-button");
@@ -1304,7 +1308,7 @@ function selectBus(busId, source = "card") {
     const list = document.getElementById("busList");
     const selectedCard = document.getElementById("bus-card-" + busId);
 
-    if (selectedCard && list && list.firstElementChild !== selectedCard) {
+    if (source !== "details" && selectedCard && list && list.firstElementChild !== selectedCard) {
         list.prepend(selectedCard);
     }
 
@@ -1329,12 +1333,19 @@ function selectBus(busId, source = "card") {
     if (bus && map && source !== "refresh") {
         const position = getBusDisplayPosition(bus);
         if (Number.isFinite(position.latitude) && Number.isFinite(position.longitude)) {
-            map.panTo([position.latitude, position.longitude], {animate:!uxReducedMotion(),duration:.3});
+            const target = [position.latitude, position.longitude];
+            const options = {animate:!uxReducedMotion(),duration:.3};
+            if (source === "card" || source === "details") {
+                if (followedBusId && String(followedBusId)!==String(busId)) toggleFollowBus(null);
+                map.setView(target, Math.max(15, map.getZoom()), options);
+            } else {
+                map.panTo(target, options);
+            }
         }
     }
     highlightSelectedRoute(bus);
 
-    if (source === "refresh") return;
+    if (source === "refresh" || source === "details") return;
     if (matchMedia("(max-width:850px)").matches) {
         if (source === "card") document.getElementById("nearby-map")?.scrollIntoView({
             behavior: uxReducedMotion() ? "instant" : "smooth", block:"start"
