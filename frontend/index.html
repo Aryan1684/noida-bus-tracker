@@ -49,7 +49,7 @@
             .finder-actions .fleet-entry { width:100%; justify-content:center; }
         }
     </style>
-    <script src="beta-download.js?v=9" defer></script>
+    <script src="beta-download.js?v=10" defer></script>
 <link rel="stylesheet" href="departure.css?v=5">
     <link rel="stylesheet" href="finder.css?v=6">
 <link rel="stylesheet" href="christmas.css?v=9"><script src="christmas.js?v=13" defer></script>
@@ -94,7 +94,7 @@
     </style>
     <link rel="stylesheet" href="nearby.css?v=6">
     <script src="nearby.js?v=4" defer></script>
-    <link rel="stylesheet" href="install.css?v=3">
+    <link rel="stylesheet" href="install.css?v=4">
     <link rel="stylesheet" href="mode-switch.css?v=8">
     <script src="mode-switch.js?v=9"></script>
     <link rel="stylesheet" href="city.css?v=11">
@@ -424,7 +424,7 @@
                     <a class="phonepe-store" href="https://indusapp.store/4uc8170l" target="_blank" rel="noopener noreferrer">
                         <img src="assets/phonepe-appstore.png" width="620" height="198" alt="Get it on PhonePe Appstore">
                     </a>
-                    <a class="beta-download" data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
+                    <a data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk" data-apk-badge><img src="assets/android-apk.svg" width="620" height="198" alt="Download Android APK"></a>
                     <button disabled type="button"><span>Google Play Store</span><small>Coming soon</small></button>
                 </div>
                 <small data-beta-status role="status">Android only · Free public beta</small>
@@ -492,12 +492,10 @@
                 <a class="store-link" href="https://indusapp.store/4uc8170l" target="_blank" rel="noopener noreferrer">
                     <img src="assets/phonepe-appstore.png" width="620" height="198" alt="Get it on PhonePe Appstore">
                 </a>
-                <div class="direct-install">
-                    <a data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk">↓ Download Android APK</a>
-                    <small data-beta-status>Direct download · Android</small>
-                </div>
+                <a data-beta-download href="/downloads/noida-bus-tracker-install.apk" download="noida-bus-tracker.apk" data-apk-badge><img src="assets/android-apk.svg" width="620" height="198" alt="Download Android APK"></a>
                 <button disabled type="button"><span>Google Play Store</span><small>Coming soon</small></button>
             </div>
+            <small class="install-version" data-beta-status>Android only · Free public beta</small>
             <button class="install-web" type="button">Continue to web tracker →</button>
             <label><input id="skipInstall" type="checkbox"> Don’t show this again</label>
             <p class="install-note">GPS locations may be delayed. Routes and arrivals are estimates.</p>

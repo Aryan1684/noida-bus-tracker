@@ -16,7 +16,7 @@
             link.href = assetUrl;
             link.download = "noida-bus-tracker.apk";
             link.removeAttribute("aria-disabled");
-            link.textContent = "↓ Download Android APK";
+            if (!link.hasAttribute?.("data-apk-badge")) link.textContent = "↓ Download Android APK";
         });
     }
     function showRelease(release) {
