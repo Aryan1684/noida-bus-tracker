@@ -1,6 +1,8 @@
 """Build 46 reads public Firebase client config and subscribes to one FCM topic."""
 import json
 import os
+import re
+import requests
 from contextlib import closing
 from datetime import datetime, timezone
 from uuid import UUID
@@ -22,24 +24,38 @@ def credentials():
     return Credentials.from_service_account_info(info, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
 
 
-def ready():
+def setup_issue():
+    if not os.getenv("FCM_SERVICE_ACCOUNT_JSON"):
+        return "Missing FCM_SERVICE_ACCOUNT_JSON on Render. Add the Firebase service account in Environment."
     try:
-        return bool(credentials())
+        credentials()
     except Exception:
-        return False
+        return "Check the service account JSON and Firebase project " + PROJECT
+    try:
+        response = requests.get("https://raw.githubusercontent.com/Aryan1684/noida-bus-tracker/android/2.1.18-private-38/Backend/mobile-config.json", timeout=5)
+        response.raise_for_status()
+        if not re.fullmatch(r"AIza[A-Za-z0-9_-]{35}", response.json().get("firebase_android_client_key", "")):
+            return "Missing firebase_android_client_key in Android mobile-config.json. Increase revision after adding it."
+    except Exception:
+        return "Cannot verify Android mobile-config.json. Refresh to try again."
+    try:
+        deliver(message(Alert(title="Configuration check", body="Validation only")), validate_only=True)
+    except Exception:
+        return "FCM verification failed. Check the Messaging API and the service account's send permission."
+    return ""
 
 
 class Message(Alert):
     id: UUID
 
 
-def deliver(payload):
+def deliver(payload, *, validate_only=False):
     from google.auth.transport.requests import AuthorizedSession
     with AuthorizedSession(credentials()) as session:
         result = session.post(f"https://fcm.googleapis.com/v1/projects/{PROJECT}/messages:send",
-                              json={"message": payload}, timeout=12)
+                              json={"message": payload, "validate_only": validate_only}, timeout=12)
         result.raise_for_status()
-        return bool(result.json().get("name"))
+        return validate_only or bool(result.json().get("name"))
 
 
 def authorize(token):
@@ -81,11 +97,12 @@ def permissions(conn):
 @router.get("/api/admin/push")
 def dashboard(x_admin_token: str | None = Header(None)):
     authorize(x_admin_token)
+    issue = setup_issue()
     db._init_db()
     with closing(db._connect()) as conn:
         history(conn)
         rows = conn.execute("SELECT created,title,body,status FROM push_history ORDER BY created DESC LIMIT 10")
-        return {"configured": ready(), "history": [dict(zip(("created","title","body","status"), r)) for r in rows],
+        return {"configured": not issue, "setup_issue": issue, "history": [dict(zip(("created","title","body","status"), r)) for r in rows],
                 "permissions": permissions(conn)}
 
 
@@ -98,8 +115,9 @@ def send(msg: Message, x_admin_token: str | None = Header(None)):
         payload = message(msg)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
-    if not ready():
-        raise HTTPException(503, "Firebase is not configured")
+    issue = setup_issue()
+    if issue:
+        raise HTTPException(503, issue)
     p = "%s" if db.DATABASE_URL else "?"
     with closing(db._connect()) as conn:
         history(conn)

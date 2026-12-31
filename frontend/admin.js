@@ -83,6 +83,9 @@ function renderAudienceDownloads(data, period, mobile) {
     document.getElementById("downloadPeriod").textContent=period||"Selected period";
     set("activeWebsiteUsers",data?.website_active);
     set("activeAndroidUsers",data?.android_active);
+    set("clicksToday",data?.download_clicks_today);
+    set("visitorsToday",data?.download_visitors_today);
+    set("opensToday",mobile?.new_installations_today);
     set("downloadClicks",data?.apk_download_clicks);
     set("downloadVisitors",data?.unique_download_visitors);
     set("downloadTotal",data?.apk_download_clicks_all_time);
@@ -1170,6 +1173,7 @@ function pushElement(id) { return document.getElementById(id); }
 async function loadPush() {
     const send = pushElement("pushSend");
     send.disabled = true;
+    pushElement("pushState").textContent = "Verifying Firebase without sending a notification…";
     try {
         const data = await request("/api/admin/push");
         const counts = pushElement("permissionCounts");
@@ -1186,7 +1190,7 @@ async function loadPush() {
         }
         pushElement("pushState").textContent = (data.configured
             ? "Firebase configured. Acceptance does not confirm delivery."
-            : "Firebase setup incomplete. Sending disabled.") + (reported ? "" : " No permission reports yet.");
+            : (data.setup_issue || "Firebase setup incomplete. Sending disabled.")) + (reported ? "" : " No permission reports yet.");
         const history = pushElement("pushHistory");
         history.replaceChildren();
         for (const row of data.history) {
@@ -1226,6 +1230,10 @@ pushElement("pushRefresh").onclick = loadPush;
     fields.kind.onchange = updateFields;
     updateFields();
     const submit = form.querySelector('[type="submit"]');
+    pushElement("pushPreview").onclick = () => {
+        pushElement("pushPreviewText").textContent = [fields.title.value.trim() || "Title",fields.body.value.trim() || "Message",
+            "Audience · " + (fields.version.value.trim() || "All subscribed versions"), "Preview only"].join(" · ");
+    };
     form.addEventListener("submit", async event => {
         event.preventDefault();
         if (submit.disabled) return;

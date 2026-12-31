@@ -1288,7 +1288,12 @@ def audience_download_summary(days=30, hours=None, now=None):
           AND event_name NOT IN ('location_demand','search_area_demand')
     """
     requests_query = f"""SELECT count(*) FROM analytics_events WHERE event_name = 'apk_download_requested' AND {time_expr} <= {bound}"""
-    history = f"""SELECT count(*), min(event_time), count(DISTINCT NULLIF(trim(visitor_id),'')) FROM analytics_events
+    midnight = now.astimezone(INDIA_TIMEZONE).replace(hour=0, minute=0, second=0, microsecond=0)
+    today = midnight if DATABASE_URL else midnight.isoformat()
+    history = f"""SELECT count(*), min(event_time), count(DISTINCT NULLIF(trim(visitor_id),'')),
+        count(CASE WHEN {time_expr} >= {bound} THEN 1 END),
+        count(DISTINCT CASE WHEN {time_expr} >= {bound} THEN NULLIF(trim(visitor_id),'') END)
+        FROM analytics_events
         WHERE event_name = 'apk_download_clicked' AND {time_expr} <= {bound}"""
     version_expr = "metadata->>'app_version'" if DATABASE_URL else "json_extract(metadata, '$.app_version')"
     versions_query = f"""SELECT COALESCE(NULLIF({version_expr}, ''), 'unknown'),
@@ -1300,15 +1305,15 @@ def audience_download_summary(days=30, hours=None, now=None):
             with connection.cursor() as cursor:
                 cursor.execute(query, (start, end))
                 values = cursor.fetchone()
-                cursor.execute(history, (end,))
-                total, first, unique_total = cursor.fetchone()
+                cursor.execute(history, (today, today, end))
+                total, first, unique_total, clicks_today, unique_today = cursor.fetchone()
                 cursor.execute(versions_query, (end,))
                 versions = cursor.fetchall()
                 cursor.execute(requests_query, (end,))
                 handoffs = cursor.fetchone()[0]
         else:
             values = connection.execute(query, (start, end)).fetchone()
-            total, first, unique_total = connection.execute(history, (end,)).fetchone()
+            total, first, unique_total, clicks_today, unique_today = connection.execute(history, (today, today, end)).fetchone()
             versions = connection.execute(versions_query, (end,)).fetchall()
             handoffs = connection.execute(requests_query, (end,)).fetchone()[0]
     finally:
@@ -1318,6 +1323,8 @@ def audience_download_summary(days=30, hours=None, now=None):
         "android_active": int(values[1]),
         "apk_download_clicks": int(values[2]),
         "unique_download_visitors": int(values[3]),
+        "download_clicks_today": int(clicks_today),
+        "download_visitors_today": int(unique_today),
         "apk_download_clicks_all_time": int(total),
         "apk_download_handoffs_all_time": int(handoffs),
         "unique_download_visitors_all_time": int(unique_total),

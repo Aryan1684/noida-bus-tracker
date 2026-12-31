@@ -25,7 +25,7 @@ class AndroidPushTests(unittest.TestCase):
             self.assertEqual(exc.exception.status_code, 401)
 
     def test_disabled(self):
-        with patch.object(push, "ready", return_value=False), self.assertRaises(HTTPException) as exc:
+        with patch.object(push, "setup_issue", return_value="Missing credentials"), self.assertRaises(HTTPException) as exc:
             push.send(self.msg, "test")
         self.assertEqual(exc.exception.status_code, 503)
 
@@ -35,8 +35,26 @@ class AndroidPushTests(unittest.TestCase):
                                  source="android", metadata={"permission_status":state})
         self.assertEqual(push.dashboard("test")["permissions"],dict(allowed=1,denied=0,skipped=1,revoked=1,unasked=0))
 
+    def test_download_clicks_reset_at_ist_midnight(self):
+        from datetime import datetime, timezone
+        db = push.db
+        for visitor in ("a","a","b"):
+            db._write_event("apk_download_clicked", visitor_id=visitor)
+        with db._connect() as conn:
+            conn.execute("UPDATE analytics_events SET event_time='2026-12-30T18:30:00Z'")
+            conn.execute("UPDATE analytics_events SET event_time='2026-12-30T18:29:59Z' WHERE visitor_id='b'")
+        data = db.audience_download_summary(now=datetime(2026,12,31,tzinfo=timezone.utc))
+        self.assertEqual((data["download_clicks_today"], data["download_visitors_today"]), (2,1))
+        self.assertEqual(data["apk_download_clicks_all_time"],3)
+
+    def test_verification_never_broadcasts(self):
+        with patch.dict(push.os.environ, {"FCM_SERVICE_ACCOUNT_JSON":"fixture"}), patch.object(push,"credentials"), patch.object(push.requests,"get") as get, patch.object(push,"deliver") as mock:
+            get.return_value.json.return_value = {"firebase_android_client_key":"AIza"+"x"*35}
+            self.assertEqual(push.setup_issue(), "")
+            self.assertTrue(mock.call_args.kwargs["validate_only"])
+
     def test_once(self):
-        with patch.object(push, "ready", return_value=True), patch.object(push, "deliver", return_value=True) as mock:
+        with patch.object(push, "setup_issue", return_value=""), patch.object(push, "deliver", return_value=True) as mock:
             push.send(self.msg, "test")
             with self.assertRaises(HTTPException) as exc:
                 push.send(self.msg, "test")

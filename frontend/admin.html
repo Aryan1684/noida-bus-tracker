@@ -60,7 +60,7 @@
     <form id="feedbackStatusForm"><label>Reference <input id="feedbackRef" required pattern="[a-f0-9]{32}" maxlength="32" autocomplete="off"></label><label>Status <select id="feedbackStage"><option value="received">Received</option><option value="under_review">Under review</option><option value="planned">Improvement planned</option><option value="released">Released</option><option value="rejected">Rejected</option></select></label><div id="feedbackRejectionFields" hidden><label for="feedbackRejectionReason">Reason for rejection (required)</label><textarea id="feedbackRejectionReason" rows="4" maxlength="500" disabled placeholder="Explain why the suggestion cannot be implemented."></textarea><p>Visible to anyone with this private tracking link. Do not include email addresses, personal information or internal details.</p></div><button type="submit">Save status</button></form><p id="feedbackStatusResult" role="status"></p>
   </section>
   <section class="panel" id="pushPanel">
-    <div class="panel-head"><h2>Android push notifications</h2><button id="pushRefresh" class="secondary">Refresh</button></div>
+    <div class="panel-head"><h2>Android push notifications</h2><button id="pushRefresh" class="secondary">Verify Firebase</button></div>
     <p id="pushState" role="status">Checking Firebase…</p>
     <div class="cards fleet" id="permissionCounts"></div>
     <p>Latest permission reported per installation. Firebase does not expose the exact topic audience here. <a href="#mobileAnalyticsSection">Android usage</a> · <a href="#downloadSection">Download clicks and installs</a></p>
@@ -74,6 +74,8 @@
       <label>App version (blank for all subscribed versions)<input name="version" placeholder="All versions" pattern="[0-9]+[.][0-9]+[.][0-9]+"></label>
       <label><input type="checkbox" name="silent"> Quiet notification</label>
       <p>Each send creates a separate notification. Countdown starts on receipt and ends at the selected time.</p>
+      <button type="button" id="pushPreview" class="secondary">Preview message</button>
+      <p id="pushPreviewText" role="status"></p>
       <button type="submit" id="pushSend" disabled>Review and send</button>
       <p id="pushResult" role="status"></p>
     </form>
@@ -194,6 +196,9 @@
   <section id="downloadSection" class="panel" aria-labelledby="downloadTitle">
     <div class="panel-head"><div><span class="eyebrow">ANDROID ACQUISITION</span><h2 id="downloadTitle">Downloads &amp; observed installations</h2></div><span id="downloadPeriod" class="badge">Selected period</span></div>
     <div class="cards download-cards">
+      <div><span>Download clicks today · IST</span><b id="clicksToday">—</b><small>All tracked APK clicks since midnight</small></div>
+      <div><span>Unique download visitors today · IST</span><b id="visitorsToday">—</b><small>Repeat clicks count once per visitor ID</small></div>
+      <div><span>New app installs today · IST</span><b id="opensToday">—</b><small>Distinct Android first opens, including reinstalls with new IDs</small></div>
       <div><span>Download clicks · selected period</span><b id="downloadClicks">—</b><small>Every tracked APK-link click</small></div>
       <div><span>Unique download visitors</span><b id="downloadVisitors">—</b><small>Distinct visitor IDs in the period</small></div>
       <div><span>Unique download visitors · all time</span><b id="downloadUniqueTotal">—</b><small>One count per stored visitor or installation ID</small></div>
@@ -397,7 +402,7 @@
     <script src="map-provider.js?v=5"></script>
 <script src="admin-charts.js?v=1"></script>
 <script src="admin-api.js?v=1"></script>
-<script src="admin.js?v=49"></script>
+<script src="admin.js?v=50"></script>
 <script src="admin-route-history.js?v=3"></script>
 <script src="admin-season.js?v=3"></script>
 </body>

@@ -10,8 +10,16 @@ const policy = globalRules.match(/Content-Security-Policy: (.+)/)?.[1] || '';
 test('all public pages inherit browser protections and allow user-initiated location', () => {
   assert.ok(globalRules.startsWith('/*\n'));
   for (const rule of ['X-Content-Type-Options: nosniff', 'Referrer-Policy: strict-origin-when-cross-origin',
-    'Permissions-Policy: geolocation=(self)', "frame-ancestors 'self'", "object-src 'none'", "script-src 'self'"]) {
+    'Permissions-Policy: geolocation=(self)', 'X-Frame-Options: SAMEORIGIN', "object-src 'none'", "script-src 'self'"]) {
     assert.ok(globalRules.includes(rule), rule);
+  }
+  // Netlify applies different CSP framing rules to admin and the embedded tracker.
+  const headers = read('_headers').split('\n');
+  for (const path of ['/admin','/admin.html','/','/index','/index.html','/simple','/simple.html']) {
+    const index = headers.indexOf(path);
+    assert.ok(index >= 0, path);
+    const ancestors = headers[index+1].match(/frame-ancestors ([^;]+)/)?.[1].trim();
+    assert.equal(ancestors, path.startsWith('/admin') ? "'self'" : "'self' https://hereabouts-greaternoida.netlify.app", path);
   }
   assert.doesNotMatch(policy.match(/script-src [^;]+/)[0], /unsafe-inline|unsafe-eval/);
 });
