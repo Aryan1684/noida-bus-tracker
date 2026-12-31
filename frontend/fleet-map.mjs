@@ -1,4 +1,4 @@
-import { journey, preview, timeline, matchedDirection } from "./journey.mjs";
+import { busTimeline, preview, timeline } from "./journey.mjs";
 import {
     loadNetwork,
     eligibleBus,
@@ -371,22 +371,24 @@ function renderDetail() {
             node("p", "detail-body", "Depot · " + e.fix.depot),
         );
         const direction=selectedDirection();
-        const tripDirection = direction || (status==="Moving" && matchedDirection(network,e.fix.bus));
-        const trip = journey(network,tripDirection,e.fix.bus);
-        if (trip && trip.next>=0) {
+        const trip = busTimeline(network,e.fix.bus,status);
+        {
             const drawer = node("details","fleet-journey");
             drawer.dataset.bus = id;
+            drawer.dataset.state = status;
             const summary = node("summary");
             summary.append(preview(trip));
-            drawer.append(summary,timeline(trip,tripDirection));
+            drawer.append(summary,timeline(trip,trip.direction));
             const previous = detail.querySelector(".fleet-journey");
             drawer.open = previous?.dataset.bus===id && previous.open;
+            const earlier = drawer.querySelector(".journey-earlier");
+            if (earlier && drawer.open) earlier.open = !!previous.querySelector(".journey-earlier")?.open;
             nodes.push(drawer);
         }
-        if(route && (direction || !trip))nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
+        if(route && (direction || !trip.direction))nodes.push(node("p","detail-body",direction?"Estimated direction · "+direction.label+" · "+direction.confidence+" confidence"+(direction.status?" · "+direction.status:""):"Direction unconfirmed · corridor only; no directional arrows."));
         if (e.fix.enrichmentStatus === "pending") nodes.push(node("p", "detail-body", "Route and ML estimates updating…"));
-        if (!trip && e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
-        if (e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
+        if (!trip.direction && status==="Moving" && e.fix.nextStop) nodes.push(node("p", "detail-body", "Likely next stop · " + e.fix.nextStop));
+        if (!trip.state && !trip.direction && e.fix.eta) nodes.push(node("p", "detail-body", e.fix.eta));
         if (status !== "Last known" && e.fix.forecast && Number.isFinite(e.fix.forecast.latitude) && Number.isFinite(e.fix.forecast.longitude)) nodes.push(node("p", "detail-body", "Estimated 3-min position · " + e.fix.forecast.latitude.toFixed(5) + ", " + e.fix.forecast.longitude.toFixed(5)));
         if (view && status !== "Last known") {
             const follow = node("button", "follow", following ? "Stop following" : "Follow bus");
@@ -751,7 +753,7 @@ async function init() {
             lastDirectionKey=key;
             layers();
             renderDetail();
-        } else if (entry && visualState(entry)!=="Moving" && $("detail").querySelector(".journey")) {
+        } else if (entry && visualState(entry)!==$("detail").querySelector(".fleet-journey")?.dataset.state) {
             renderDetail();
         }
     }, 1000);

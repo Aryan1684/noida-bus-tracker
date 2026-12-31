@@ -868,7 +868,7 @@ function displayBuses(buses) {
 
     window.noidaMergeServerHistory?.(buses);
     currentBuses = buses.slice();
-    busCount.textContent = buses.length + " buses";
+    busCount.textContent = buses.length + (buses.length===1 ? " bus" : " buses");
     hideAllStates();
     // Keep the same bus under the reader's finger when polling reorders results.
     const phoneList = matchMedia("(max-width:850px)").matches;
@@ -916,6 +916,7 @@ function displayBuses(buses) {
             }
         };
     }
+    cardSizes?.disconnect();
     const nextIds = new Set();
 
     buses.forEach((bus, index) => {
@@ -926,7 +927,7 @@ function displayBuses(buses) {
         const existing = existingCards.get("bus-card-" + bus.bus_id);
         const expanded = existing?.querySelector(".ride-details")?.open;
         if (existing) existing.remove();
-        createBusCard(bus, index, expanded);
+        createBusCard(bus, index, expanded, existing?.querySelector(".journey-earlier")?.open);
     });
 
     Array.from(existingCards.values()).forEach(card => {
@@ -958,8 +959,9 @@ function pruneExpiredBuses() {
 }
 setInterval(() => {
     if (!document.hidden) pruneExpiredBuses();
-    document.querySelectorAll(".journey[data-expires],.journey-preview[data-expires]").forEach(panel=>{
-        if (lastNearbyFailure || Date.now()>=Number(panel.dataset.expires)) panel.remove();
+    document.querySelectorAll(".journey-preview[data-expires]").forEach(strip=>{
+        if (lastNearbyFailure || Date.now()>=Number(strip.dataset.expires))
+            strip.dispatchEvent(new Event("gpsdelay"));
     });
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pruneExpiredBuses(); });
@@ -985,7 +987,11 @@ function getBusDisplayPosition(bus) {
     };
 }
 
-let journeyTools;
+let journeyTools, journeyLoad;
+function loadJourneyTools() {
+    return journeyLoad ??= import("./journey.mjs").then(module=>journeyTools=module)
+        .catch(()=>{ journeyLoad=null; });
+}
 function liveDirection(bus) {
     if (!routeNetwork || !routeDirectionHelpers || !bus) return null;
     const fresh=getBusFreshness(bus);
@@ -1105,7 +1111,18 @@ function createBusMarker(bus) {
     busMarkers.push(marker);
 }
 
-function createBusCard(bus, rankIndex = 0, expanded = false) {
+// Size the desktop results viewport to the tallest rendered card. A single
+// observer also covers late action buttons, font changes and earlier stops.
+const cardSizes = typeof ResizeObserver==="undefined" ? null : new ResizeObserver(()=>{
+    const list = document.getElementById("busList");
+    if (!list) return;
+    const cards = [...list.querySelectorAll(".bus-card")];
+    if (cards.length<2 || matchMedia("(max-width:850px)").matches) return;
+    const room = Math.max(...cards.map(card=>card.offsetHeight))+24;
+    list.style.setProperty("--card-room",room+"px");
+});
+
+function createBusCard(bus, rankIndex = 0, expanded = false, earlier = false) {
     const card = document.createElement("div");
     card.className = "bus-card rank-" + Math.min(rankIndex + 1, 3);
     card.style.animationDelay = Math.min(rankIndex * 35, 400) + "ms";
@@ -1178,7 +1195,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     const nextLabel = routeMatched ? (/^(high|medium)$/i.test(String(bus.route_confidence)) ? "Likely next stop" : "Possible next stop") : "Likely towards";
     const locationLabel = old ? "Last known location" : "Current location";
     const sector = escapeHtml(place || "Location unavailable");
-    const showEta = !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
+    const showEta = movementState==="moving" && !old && bus.enrichment_status !== "pending" && !/unavailable|unknown|disabled/i.test(etaLabel);
     card.innerHTML = `
         <div class="ride-head">
             <button type="button" class="bus-select-title" aria-label="Select bus ${id}">
@@ -1203,7 +1220,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
             <div class="ride-readings">
                 <small>${old ? "Last distance" : "Distance"}</small>
                 <strong>${distanceText}</strong>
-                <span>${old ? "Last speed " : ""}${speedText}</span>
+                <span>${old ? "Last speed<br>" : ""}${speedText}</span>
             </div>
         </div>
         ${showEta ? '<div class="ride-arrival">' + escapeHtml(etaLabel) + '</div>' : ""}
@@ -1221,23 +1238,33 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
 
     const details = card.querySelector(".ride-details");
     async function setupJourney() {
-        if (old || !details || movementState!=="moving") return;
-        await initializeRouteCatalog();
+        if (!details) return;
+        await Promise.all([initializeRouteCatalog(), loadJourneyTools()]);
         if (!details.isConnected || !journeyTools) return;
-        const direction = journeyDirection(bus);
-        const trip = journeyTools.journey(routeNetwork,direction,bus);
-        if (!trip || trip.next<0) return;
-        const strip = journeyTools.preview(trip,showNext && nextStop===trip.rows[trip.next].name);
-        strip.dataset.expires = bus._visibilityDeadline - 3480000;
-        details.before(strip);
-        const show = () => {
-            if (!details.open || !strip.isConnected || details.querySelector(".journey")) return;
-            const panel = journeyTools.timeline(trip,direction);
-            panel.dataset.expires = strip.dataset.expires;
-            details.querySelector("summary").after(panel);
-        };
-        details.addEventListener("toggle",show);
-        show();
+        let strip, panel;
+        function draw() {
+            const delayed = old || lastNearbyFailure ||
+                !routeDirectionHelpers?.directionIsFresh(bus._visibilityDeadline);
+            const trip = journeyTools.busTimeline(routeNetwork,bus,delayed?"Last known":status,details.open);
+            const hint = journeyTools.preview(trip,showNext && nextStop===trip.rows[trip.next]?.name);
+            if (!delayed) {
+                hint.dataset.expires = bus._visibilityDeadline - 3480000;
+                hint.addEventListener("gpsdelay",draw,{once:true});
+            } else card.querySelector(".ride-arrival")?.remove();
+            strip?.remove();
+            strip = hint;
+            details.before(strip);
+            earlier = panel?.querySelector(".journey-earlier")?.open ?? earlier;
+            panel?.remove();
+            if (details.open) {
+                panel = journeyTools.timeline(trip,trip.direction);
+                const history = panel.querySelector(".journey-earlier");
+                if (history) history.open = earlier;
+                details.querySelector("summary").after(panel);
+            }
+        }
+        details.addEventListener("toggle",draw);
+        draw();
     }
     setupJourney();
     const openBus = () => {
@@ -1264,6 +1291,7 @@ function createBusCard(bus, rankIndex = 0, expanded = false) {
     });
 
     document.getElementById("busList").appendChild(card);
+    cardSizes?.observe(card);
 }
 
 function selectBus(busId, source = "card") {
@@ -1474,7 +1502,7 @@ function initializeRouteCatalog() {
             routeDirectionHelpers = directions;
             routeNetwork = await motion.loadNetwork();
             routeHelpers = helpers;
-            journeyTools = await import("./journey.mjs").catch(()=>null);
+
             const placeInput=document.getElementById("placeSearch");
             if(placeInput?.getAttribute("aria-busy")==="true" && placeInput.value.trim().length>=2){const box=document.getElementById("searchSuggestions");if(box&&!box.classList.contains("hidden"))renderPlaceSuggestions(getLocalPlaceMatches(placeInput.value),placeInput,box,"Searching places…",true);}
             selectedRouteColor = palette.selectedRouteColor;

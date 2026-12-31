@@ -43,3 +43,42 @@
 .fleet-journey[open] summary::after {content:"⌃"}
 .fleet-journey .journey-preview {flex:1;min-width:0}
 .bus-card .journey-preview {margin-top:10px}
+
+/* Give Nearby enough room for a whole card, including its action buttons.
+   A single result and narrow screens grow with the document. */
+#nearby-results:has(#busList .bus-card) {
+  max-height:none;
+  align-self:start;
+  min-width:0;
+}
+#nearby-results:has(.bus-card) .results-section {flex:auto;overflow:visible}
+#nearby-results:has(.bus-card) .bus-list-scroll {
+  flex:none!important;height:auto!important;max-height:none!important;overflow:visible!important;
+}
+#nearby-results:has(.bus-card) #busList {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;
+  height:auto!important;max-height:none!important;overflow:visible!important;
+}
+#nearby-results .journey-list {max-height:none;overflow:visible}
+#nearby-results .journey-earlier > summary {min-height:40px;padding:0}
+#nearby-results .journey-earlier > summary::before {margin:0}
+#nearby-results .journey-list li {min-height:44px}
+#nearby-results .journey-now {min-height:40px}
+#nearby-results .journey-head {flex-wrap:wrap;gap:3px 8px}
+#nearby-results .journey-list li span:not(:last-child) {min-width:0}
+#nearby-results .journey-preview {min-height:44px;box-sizing:border-box}
+@media(min-width:851px) {
+  #nearby-results:has(.bus-card + .bus-card) #busList {
+    max-height:max(46dvh,var(--card-room,390px))!important;
+    overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:auto!important;
+  }
+}
+@container (max-width:330px) {
+  #nearby-results .journey {padding:10px 8px}
+  #nearby-results .journey-list li {padding-left:21px;gap:5px;font-size:12px}
+  #nearby-results .journey-list li span:last-child {white-space:normal}
+}
+body.dark .journey {background:#142d2e;color:#e9f8f4;border-color:#395455;--rail:#62807e;--track:#65d6bf}
+body.dark .journey :is(.journey-past,.journey-note,.journey-head span,.journey-earlier summary){color:#b2cbc8}
+body.dark .journey .journey-next {color:#84e8ce}
+body.dark :is(.journey-now,.journey-preview) {color:#b2ffe7;background:#164b41}

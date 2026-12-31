@@ -94,7 +94,7 @@ export function fareFor(km) {
 
 function trail(bus) {
     const fix = Number(bus.gps_fix_time) || bus.history_server_time-bus.gps_age_seconds;
-    const cutoff = Math.max(fix+Number(bus.gps_age_seconds),bus.history_server_time||0)-45*60;
+    const cutoff = Math.max(fix+Number(bus.gps_age_seconds),bus.history_server_time||0)-90*60;
     return (bus.speed_history || []).filter(p=>p.time>=cutoff && p.time<fix
         && Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
         .sort((a,b)=>b.time-a.time);

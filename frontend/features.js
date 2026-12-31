@@ -4,7 +4,7 @@
     var FAVORITES_KEY = "noidaBusFavorites";
     var FAVORITE_PLACES_KEY = "noidaBusFavoritePlaces";
     var ALERT_KEY = "noidaNearbyAlert";
-    var historyLimit = 45 * 60 * 1000;
+    var historyLimit = 90 * 60 * 1000;
     var buses = [];
     var trail = null;
     var playbackTimer = null;

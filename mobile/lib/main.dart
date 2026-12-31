@@ -5,6 +5,7 @@ import 'feedback_rating.dart';
 import 'nearby_visuals.dart';
 import 'transit_loader.dart';
 import 'speed_history_chart.dart';
+import 'trip_timeline.dart';
 import 'update_gate.dart';
 import 'coach_view.dart';
 import 'dart:async';
@@ -203,7 +204,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
  late final int _pollPhaseMs=_pollRandom.nextInt(10000);
  final map=MapController(); final search=TextEditingController(); Timer? refreshTimer,searchTimer,maintenanceTimer; bool maintenanceMode=false,maintenanceCheckRunning=false; String maintenanceMessage='We are making a few improvements. Please check back shortly.'; int? maintenanceExpiresAt;
  LatLng location=const LatLng(28.4598,77.5184); List<dynamic> buses=[]; List<dynamic> suggestions=[]; List<Map<String, dynamic>> routeData = [];
- Map<String, LatLng> mappedStops = {};
+ Map<String, LatLng> mappedStops = {}, timelineStops = {};
  Future<void>? _routesRequest;
  String? selectedRouteId; Set<String> favs={}; Map<String,List<LatLng>> history={}; Map<String,List<DateTime>> historyTimes={}; List<LatLng> trail=[]; Map<String,DateTime> alertHistory={};
  double lastSearchRadius=5;
@@ -851,6 +852,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   if(mounted) setState(() {
     routeData=catalogue.routes;
     mappedStops=catalogue.stops;
+    timelineStops=catalogue.timelineStops;
     if(selectedRouteId!=null && !routeData.any((r)=>r['id']==selectedRouteId)) selectedRouteId=null;
   });
  }
@@ -1157,7 +1159,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
       final samples = <int,LatLng>{};
       final existingPoints=history[id]??[];
       final existingTimes=historyTimes[id]??[];
-      final cutoff=DateTime.now().subtract(const Duration(minutes:45)).millisecondsSinceEpoch;
+      final cutoff=DateTime.now().subtract(const Duration(minutes:90)).millisecondsSinceEpoch;
       for(var i=0;i<existingPoints.length&&i<existingTimes.length;i++){
         final ms=existingTimes[i].millisecondsSinceEpoch;
         if(ms>=cutoff)samples[ms]=existingPoints[i];
@@ -2493,7 +2495,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
   final destination=(b['likely_destination']??'').toString();
   final etaLabel=b['enrichment_status']=='pending'?'Route and ML estimates updating…':(b['eta_label']??'').toString();
   final forecast=b['forecast_3m'];
-  final speedFixCount=b['speed_history'] is List?(b['speed_history'] as List).where((p)=>p is Map && p['time'] is num && (p['time'] as num)*1000>=DateTime.now().subtract(const Duration(minutes:30)).millisecondsSinceEpoch).length:0;
+  final speedFixCount=b['speed_history'] is List?(b['speed_history'] as List).where((p)=>p is Map && p['time'] is num && (p['time'] as num)*1000>=DateTime.now().subtract(const Duration(minutes:90)).millisecondsSinceEpoch).length:0;
   final etaMin=int.tryParse(b['eta_min']?.toString()??'');
   final etaMax=int.tryParse(b['eta_max']?.toString()??'');
   final positionConfidence=(b['confidence_label']??b['position_confidence']??b['gps_confidence']??'').toString();
@@ -2634,6 +2636,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                 ],
               ),
             ),
+            TripTimeline(key:ValueKey(id),bus:b,routes:routeData,stops:timelineStops,moving:isMoving,stale:stale),
             if ((lastStop != null && lastStop.isNotEmpty) || (nextStop != null && nextStop.isNotEmpty) || destination.isNotEmpty || etaLabel.isNotEmpty || positionConfidence.isNotEmpty || nearbyPlace.isNotEmpty || gpsAge != null)
               Container(
                 width: double.infinity,
@@ -2677,15 +2680,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver {
                         padding: const EdgeInsets.only(top: 5),
                         child: Text('Position confidence · $positionConfidence', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
                       ),
-                    if (etaMin != null && etaMax != null && etaMax >= etaMin && b['eta_status'] == 'estimated')
+                    if (isMoving && etaMin != null && etaMax != null && etaMax >= etaMin && b['eta_status'] == 'estimated')
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
                         child: Text('ETA range · $etaMin–$etaMax min', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
                       ),
                     if (!stale && b['forecast_3m_available']==true && forecast is Map && forecast['latitude'] is num && forecast['longitude'] is num)
                       Padding(padding: const EdgeInsets.only(top:5), child: Text('Estimated 3-min position · ${(forecast['latitude'] as num).toStringAsFixed(5)}, ${(forecast['longitude'] as num).toStringAsFixed(5)}', style: const TextStyle(fontSize:12))),
-                    if (isSelected) ...[const SizedBox(height:9), SpeedHistoryChart(samples:b['speed_history'],serverTime:b['history_server_time'],currentSpeed:b['speed'],currentValid:b['speed_valid']!=false && b['vehicle_status']!='no_signal')] else Text('Speed history · $speedFixCount GPS fixes in last 30 min', style: const TextStyle(fontSize:12)),
-                    if (etaLabel.isNotEmpty)
+                    if (isSelected) ...[const SizedBox(height:9), SpeedHistoryChart(samples:b['speed_history'],serverTime:b['history_server_time'],currentSpeed:b['speed'],currentValid:b['speed_valid']!=false && b['vehicle_status']!='no_signal')] else Text('Speed history · $speedFixCount GPS fixes in last 90 min', style: const TextStyle(fontSize:12)),
+                    if (isMoving && etaLabel.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 5),
                         child: Text(etaLabel, style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280))),

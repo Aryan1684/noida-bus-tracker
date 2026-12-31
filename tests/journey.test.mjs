@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {journey,matchedDirection,roadLeg,roadPoint} from "../frontend/journey.mjs";
+import {busTimeline,journey,matchedDirection,roadLeg,roadPoint} from "../frontend/journey.mjs";
 import {lines} from "../frontend/direct-trips.mjs?v=3";
 import {poseAt,makeLeg} from "../frontend/fleet-motion.mjs";
 
@@ -25,9 +25,9 @@ test("road distance estimates advance in stop order",()=>{
     assert.ok(t.rows.slice(0,t.next).every(s=>!s.eta));
     assert.ok(journey(network,dir,{...b,speed_history:[]}).rows.every(s=>!s.eta));
 });
-test("stale, uncertain, conflicting or off-road data cannot create a timeline",()=>{
+test("uncertain, conflicting or off-road data cannot create a timeline",()=>{
     const b=fixture(dir.path);
-    assert.equal(journey(network,dir,{...b,gps_age_seconds:120}),null);
+
     assert.equal(journey(network,dir,{...b,latitude:29}),null);
     assert.equal(matchedDirection(network,{...b,route_match_confidence:"low"}),null);
     assert.equal(matchedDirection(network,{...b,route_id:"R2"}),null);
@@ -66,4 +66,29 @@ test("passing times require GPS on both sides and an unbroken history",async()=>
     assert.equal(ist(0),"5:30 AM");
     const gap=journey(network,dir,{...b,speed_history:[sample(760)]});
     assert.equal(gap.rows[gap.next-1].passed,undefined);
+});
+
+test("stops persist while parked or delayed and estimates resume on a fresh fix",()=>{
+    const b={...fixture(dir.path),bus_id:"TEST"};
+    const live=busTimeline(network,b,"Moving");
+    assert.ok(live.rows.some(row=>row.arrival));
+    for (const [status,change] of [["Stationary",{speed:0}],["Last known",{}],
+        ["Moving",{gps_age_seconds:120}],["Moving",{snapshot_stale:true}],
+        ["Last known",{matched_route_id:null,enrichment_status:"pending"}]]) {
+        const trip=busTimeline(network,{...b,...change},status);
+        assert.deepEqual(trip.rows.map(s=>s.name),live.rows.map(s=>s.name));
+        assert.ok(trip.rows.every(s=>!s.arrival&&!s.eta));
+        assert.ok(trip.state);
+    }
+    assert.ok(busTimeline(network,b,"Moving").speed);
+    assert.equal(busTimeline(network,{...b,route_id:"R4",matched_route_id:null,speed_history:[]},"Stationary").next,-1);
+});
+
+test("unmapped bus keeps a GPS timeline bounded to 90 minutes",()=>{
+    const b={...fixture(dir.path),matched_route_id:null,gps_fix_time:10000,gps_age_seconds:120};
+    b.speed_history=[4719,4720,6200,10001].map(time=>({time,latitude:28.5,longitude:77.3}));
+    const trip=busTimeline(network,b,"Last known");
+    assert.equal(trip.next,-1);
+    assert.deepEqual(trip.points.map(p=>p.time),[6200,4720]);
+    assert.deepEqual(busTimeline(null,{...b,speed_history:null},"Last known").points,[]);
 });
