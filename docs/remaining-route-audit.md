@@ -28,3 +28,11 @@ No new fleet vehicle assignments are assumed for R4, R5, N-R8 or Y-R26. Their ba
 The route owner identified the timetable’s Yamuna Shore City as Gaur Yamuna City beyond Dankaur. In each direction the map joins the Vijay Nagar road at Pari Chowk Gol Chakkar to the corresponding N-R8 airport road. Jagat Farm is between LG Gol Chakkar and Pari Chowk. The bus stays on Yamuna Expressway.
 
 The shared marker uses the latitude of [Gaur Yamuna City on OpenStreetMap](https://www.openstreetmap.org/way/1482198970) and the midpoint between the two carriageways at that latitude. This is an approximate road reference. Actual boarding positions and vehicle assignments remain unverified.
+
+## Botanical Garden airport services · 1 January 2027
+
+The [UPSRTC airport timetable](https://media.niairport.in/-/jssmedia/dxn/portal/documents/public_transport/upsrtc--atal-seva-ac-electric-bus-24dec-26.pdf) lists G-R17 and N-R9 via Advant and Pari Chowk. Their shared path joins the existing Expressway and N-R8 roads at Pari Chowk, separately for each direction. Sector 62 is absent from the timetable. The 19:30 N-R9 return goes to City Centre and uses the N-R8 road as an approximation. Its 22:00 return goes to Botanical Garden.
+
+N-R2 has eight published departures each way via “Rahpur”. The [June 2026 launch report](https://ndtv.in/utility-news/noida-greater-noida-e-buses-new-routes-released-check-full-list-11642604) describes a Botanical Garden airport service via the expressway, Pari Chowk, Galgotia University, Dankaur and Rabupura. That report does not establish that Rahpur and Rabupura refer to the same place. Keep the candidate available only for manual review until a depot sheet or passenger observations establish the alignment. No new fleet assignments are inferred.
+
+For the N-R2 preview, append the OpenStreetMap OSRM driving path to the existing Expressway at Pari Chowk. Request each direction separately via routing.openstreetmap.de/routed-car/route/v1/driving with overview=full, geometries=geojson and continue_straight=true. The controls in longitude/latitude order are Pari Chowk (77.510913,28.465218), Dankaur (77.554,28.351), Rabupura (77.6009,28.25132), airport (77.597214,28.171085). These road references do not establish boarding locations or bus access.

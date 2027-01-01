@@ -123,3 +123,42 @@ test("arrival radius is 50 m on either side of A, independent of speed and ETA",
     assert.equal(at(0,{gps_age_seconds:120}),undefined);
     assert.equal(at(0,{route_path_id:"N-R01-KASNA-RETURN"}),undefined);
 });
+
+test("G-R17 and N-R9 share one airport line without duplicating short Expressway rides", async()=>{
+    const {mappedRoute,mappedRoutes}=await import("../frontend/fleet-catalogue.mjs");
+    const shared=mappedRoute(network,"G-R17");
+    assert.equal(mappedRoute(network,"N-R9"),shared);
+    assert.equal(mappedRoutes(network).filter(r=>r.name.includes("N-R9")).length,1);
+    assert.deepEqual(shared.departures["N-R9 · Airport → City Centre"],["19:30"]);
+    assert.deepEqual(shared.departures["N-R9 · Airport → Botanical Garden"],["22:00"]);
+    for(const i of [0,1]){
+        const express=mappedRoute(network,"Expressway").paths[i];
+        const trunk=mappedRoute(network,"N-R8").paths[i];
+        const join=express[i?0:express.length-1];
+        const j=trunk.findIndex(p=>p.every((c,k)=>c===join[k]));
+        assert.ok(j>0);
+        assert.deepEqual(shared.paths[i],i?[...trunk.slice(0,j),...express]:[...express,...trunk.slice(j+1)]);
+        const pair=["Botanical Garden","Pari Chowk Gol Chakkar"];
+        const short=direct(all,pair[i],pair[1-i]);
+        assert.ok(!short.some(r=>r.id==="G-R17"));
+        assert.equal(short.find(r=>r.id==="Expressway").alternate.path,shared.paths[i]);
+        pair[1]="Noida International Airport";
+        assert.equal(direct(all,pair[i],pair[1-i]).find(r=>r.id==="G-R17").index,i);
+    }
+});
+
+test("N-R2 has separate road previews and eight departures each way without invented live stops",async()=>{
+    const {mappedRoute,visibleStopEntries}=await import("../frontend/fleet-catalogue.mjs");
+    const route=mappedRoute(network,"N-R2");
+    assert.equal(route.previewOnly,true);
+    assert.deepEqual(Object.values(route.departures).map(times=>times.length),[8,8]);
+    assert.ok(!all.some(l=>l.id==="N-R2"));
+    assert.ok(!visibleStopEntries(network).some(([name])=>["Dankaur","Rabupura"].includes(name)));
+    assert.notDeepEqual(route.paths[0],route.paths[1].slice().reverse());
+    for(const [i,path] of route.paths.entries()){
+        assert.deepEqual(path[i?0:path.length-1],network.stops["Noida International Airport"]);
+        const index=name=>path.findIndex(([x,y])=>Math.hypot((x-network.stops[name][0])*98,(y-network.stops[name][1])*111)<0.05);
+        const d=index("Dankaur"),r=index("Rabupura");
+        assert.ok(d>0 && r>0 && (i?d>r:r>d));
+    }
+});

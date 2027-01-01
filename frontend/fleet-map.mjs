@@ -87,7 +87,7 @@ function place(entry, point, heading) {
 function roadPosition(fix, heading) {
     const streets = view?.nearbyRoads?.(fix.point) || [];
     const route = mappedRoute(network,routeFor(fix));
-    const paths = streets.length ? streets : route?.paths || [];
+    const paths = streets.length ? streets : route?.previewOnly ? [] : route?.paths || [];
     return matchRoad(fix.point,paths,heading);
 }
 function settle(entry) {
@@ -231,7 +231,7 @@ function row(kind, id, title, sub, tag) {
     return b;
 }
 function routeRow(r) {
-    return row("route", r.id, r.name, r.stops.length + " listed locations");
+    return row("route", r.aliasOf || r.id, r.name, r.previewOnly ? "Unverified road preview" : r.stops.length + " listed locations");
 }
 function empty(title, desc) {
     const box = node("div", "empty");
@@ -324,7 +324,8 @@ function selectedDirection() {
 }
 function layers() {
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
-    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix))?.id : null;
+    const assigned=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix)) : null;
+    const busRoute=assigned?.previewOnly ? null : assigned?.id;
     view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null, selectedDirection());
     for (const e of fleet.values()) styleVehicle(e);
 }
@@ -407,7 +408,13 @@ function renderDetail() {
         }
     } else if (kind === "route") {
         const r = network.routes.find((r) => r.id === id);
-        nodes.push(
+        if (selection.cityReturn) {
+            back.textContent="← G-R17 / N-R9 departures";
+            back.onclick=()=>select("route","G-R17");
+            nodes.push(node("p","kicker","N-R9 · 19:30 IST"),
+                node("h2","detail-title","Noida International Airport → City Centre"),
+                node("p","detail-body","Scheduled return via the approximate N-R8 corridor. Confirm the intermediate stops before boarding."));
+        } else nodes.push(
             node("p", "kicker", "Route " + id),
             node("h2", "detail-title", r.name),
             node(
@@ -416,9 +423,26 @@ function renderDetail() {
                 r.note || "Road lines are approximate. Select a pinned stop to see it on the map.",
             ),
         );
+        if (r.departures) {
+            nodes.push(heading("Scheduled departures · IST"));
+            for (const [label,times] of Object.entries(r.departures)) {
+                const line=node("p","detail-body");
+                line.append(node("strong","",label),node("br"),times.join(" · "));
+                nodes.push(line);
+            }
+            nodes.push(node("p","detail-body","UPSRTC timetable · 21 Nov 2026. Times may change."));
+        }
+        if (r.id==="G-R17") {
+            const controls=node("div","route-direction-controls");
+            const city=node("button","","N-R9 · 19:30 → City Centre ↗");
+            city.type="button";
+            city.onclick=()=>select("route","N-R8",{directionIndex:1,cityReturn:true});
+            controls.append(city);
+            nodes.push(controls);
+        }
         const directions = Array.isArray(r.directions) && r.directions.length
             ? r.directions : [{stops:r.stops}];
-        if(r.paths.length===directions.length && r.paths.length>1){
+        if(!selection.cityReturn && r.paths.length===directions.length && r.paths.length>1){
             const controls=node("div","route-direction-controls");
             const both=node("button","","Both directions");both.type="button";both.dataset.item="direction-both";both.setAttribute("aria-pressed",String(routeDirectionIndex===null));
             both.onclick=()=>{routeDirectionIndex=null;layers();renderDetail();};controls.append(both);
@@ -463,9 +487,9 @@ function renderDetail() {
             .find((b) => b.dataset.item === focus)
             ?.focus({ preventScroll: true });
 }
-function select(kind, id) {
-    selection = { kind, id };
-    routeDirectionIndex=null;
+function select(kind, id, {directionIndex=null, cityReturn=false}={}) {
+    selection = { kind, id, cityReturn };
+    routeDirectionIndex=directionIndex;
     following = false;
     expand(true);
     layers();
@@ -477,7 +501,7 @@ function select(kind, id) {
         window.noidaBusAnalytics?.track("bus_selected", { bus_id: id });
     } else if (kind === "route") {
         const r = network.routes.find((r) => r.id === id);
-        const points = [...r.paths.flat(), ...r.stops.map(name => network.stops[name]).filter(Boolean)];
+        const points = selectedDirection()?.path ?? [...r.paths.flat(), ...r.stops.map(name => network.stops[name]).filter(Boolean)];
         if (points.length) view?.fit(points);
     } else view?.focus(network.stops[id], 16);
     $("detail").querySelector(".back")?.focus({ preventScroll: true });

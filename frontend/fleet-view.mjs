@@ -53,7 +53,7 @@ function roadFeatures(network) {
     return ordered.flatMap((route) =>
         route.paths.map((path,index) => ({
             type: "Feature",
-            properties: { direction:index, id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
+            properties: { preview: !!route.previewOnly, direction:index, id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
             geometry: { type: "LineString", coordinates: path },
         })),
     );
@@ -106,7 +106,7 @@ function glView(map, network, select, onDrag) {
     map.on("remove",()=>clearTimeout(directionTimer));
     function styleRoads() {
         if (!map.getLayer("fleet-roads")) return;
-        const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : null;
+        const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : ["==","preview",false];
         for (const layer of ["fleet-casing", "fleet-roads"]) {
             map.setFilter(layer, filter);
             map.setLayoutProperty(layer, "visibility", visible.routes ? "visible" : "none");
@@ -267,8 +267,9 @@ async function flatView(network, select, onDrag) {
             opacity: .95,
             color: f.properties.color,
         });
-        line.on("click", () => select("route", f.properties.id)).addTo(roads);
-        return [f.properties.id, line];
+        line.on("click", () => select("route", f.properties.id));
+        if (!f.properties.preview) line.addTo(roads);
+        return [f.properties.id, line, f.properties.preview];
     });
     function marker(el, point, group = map, vehicle = false) {
         const size = vehicle ? [32, 38] : [14, 14];
@@ -301,8 +302,8 @@ async function flatView(network, select, onDrag) {
         layers(toggles, route, direction=null) {
             const key=toggles.routes?direction?.key||null:null;
             if(key!==directionalKey){directionalLayer?.remove();directionalLayer=null;directionalKey=key;if(key)directionalLayer=leafletDirectionLayer(L,direction).addTo(map);}
-            lines.forEach(([id, line]) => {
-                if (toggles.routes && !key && (!route || route === id)) roads.addLayer(line);
+            lines.forEach(([id, line, preview]) => {
+                if (toggles.routes && !key && (route ? route === id : !preview)) roads.addLayer(line);
                 else roads.removeLayer(line);
             });
             if (toggles.stops) stops.addTo(map);

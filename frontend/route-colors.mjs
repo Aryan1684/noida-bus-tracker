@@ -9,7 +9,7 @@ export const routeColors = Object.freeze({
     "N-R8": "#0f766e",
     "Y-R26": "#0f766e",
     "G-R17": "#15803d",
-    "N-R9": "#aa2052",
+    "N-R9": "#15803d",
     "N-R2": "#1d4ed8",
     "G-R14": "#713f9a",
     R1: EK_MURTI_COLOR,

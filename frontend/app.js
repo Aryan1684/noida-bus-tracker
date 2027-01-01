@@ -1618,7 +1618,7 @@ window.getFollowedBusId = () => followedBusId;
 function highlightSelectedRoute(bus) {
     if (!map || !routeNetwork || !routeHelpers || !routeDirectionHelpers) return;
     const id = routeMode === "auto" ? (bus ? reportedRoute(bus) : null) : routeMode;
-    const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(Boolean);
+    const routes = id === "all" ? routeHelpers.mappedRoutes(routeNetwork).filter(r=>!r.previewOnly) : [routeHelpers.mappedRoute(routeNetwork,id)].filter(r=>r && (!r.previewOnly || routeMode!=="auto"));
     const select=document.getElementById("nearbyRouteDirection"),status=document.getElementById("nearbyRoutesStatus");
     const manual=routeMode!=="auto" && routes.length===1 && routeMode!=="all";
     const route=routes[0];
@@ -1635,7 +1635,7 @@ function highlightSelectedRoute(bus) {
     if(routeMode==="auto"&&bus&&route){
         direction=liveDirection(bus);
     }
-    const message=direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
+    const message=manual && route?.previewOnly ? route.note : direction?(direction.estimated?"Estimated bus direction · "+direction.label+" · "+direction.confidence+" confidence":"Route preview · "+direction.label)+(direction.status?" · "+direction.status:""):routeMode==="auto"&&bus?"Direction not confirmed · showing available corridor without arrows.":"Mapped route corridors · choose a direction to see arrows.";
     if(status&&status.textContent!==message)status.textContent=message;
     const key=routes.map(r=>r.id).join("|")+"/"+(direction?.key||"both");
     if(key===routeLayerKey)return;

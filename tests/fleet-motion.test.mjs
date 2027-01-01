@@ -4,7 +4,7 @@ const displayStop = (name, direction = "UP") => {
     for(const base of ["Ek Murti Chowk","Surajpur Gol Chakkar","LG Gol Chakkar","P3 Gol Chakkar"]) if(name.startsWith(base)) return base+" — "+direction;
     return name;
 };
-const visibleIds=["Ek Murti","Expressway","G-R14","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar","Y-R26"];
+const visibleIds=["Ek Murti","Expressway","G-R14","G-R17","N-R2","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar","Y-R26"];
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -169,9 +169,11 @@ test("only reviewed corridors have published geometry", () => {
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
-        if(["R2","Expressway","R3","R4","R5","N-R8","Y-R26","G-R14"].includes(route.id)) {
+        if(["R2","Expressway","R3","R4","R5","N-R8","Y-R26","G-R14","G-R17","N-R2"].includes(route.id)) {
             assert.equal(published.geometryStatus,"provisional_up_down");
             assert.equal(published.paths.length,2);
+        } else if(route.id==="N-R9"){
+            assert.equal(published.aliasOf,"G-R17");
         } else {
             assert.deepEqual(published.paths,[]);
             assert.equal(published.geometryStatus,"awaiting_confirmation");
@@ -449,7 +451,7 @@ test("map and search exclude inactive and off-corridor pins but retain served st
 test("all route consumers share current mapped geometry, palette, aliases and stops",async()=>{
     const {mappedRoutes,mappedRoute,routeColor,visibleStopEntries}=await import("../frontend/fleet-catalogue.mjs");
     const {routeColors}=await import("../frontend/route-colors.mjs");
-    assert.deepEqual(mappedRoutes(network).map(r=>r.id).sort(),["Expressway","G-R14","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar"]);
+    assert.deepEqual(mappedRoutes(network).map(r=>r.id).sort(),["Expressway","G-R14","G-R17","N-R2","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar"]);
     assert.equal(mappedRoute(network,"Ek Murti").id,"R1");
     assert.equal(mappedRoute(network,"Y-R26").id,"N-R8");
     assert.equal(mappedRoute(network,"GR01"),null);
