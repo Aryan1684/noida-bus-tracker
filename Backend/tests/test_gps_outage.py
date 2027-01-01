@@ -93,3 +93,20 @@ class OutageTest(unittest.TestCase):
         for _ in range(3):
             self.watch.observe([])
         self.assertIsNone(recovery())
+
+    def test_timestamp_over_snapshot(self):
+        now = 1800000000
+        rows = [dict(gps_fix_time=now-1300, snapshot_age_seconds=0),
+                dict(gps_fix_time=now, vehicle_status="no_signal"),
+                dict(gps_fix_time=now+3600)]
+        self.assertEqual(gps.newest_fix(rows, now), now-1300)
+
+    def test_stalled_worker_and_distinct_recovery_fixes(self):
+        from unittest.mock import Mock, patch
+        stop = Mock()
+        stop.is_set.side_effect = [False] * 6 + [True]
+        transitions = []
+        fixes = [100, 100, 100, 990, 990, 999]
+        with patch.object(gps, "worker_fix", side_effect=fixes), patch.object(gps.time, "time", return_value=1000):
+            gps.watch_worker(None, None, stop, lambda: False, transitions.append)
+        self.assertEqual(transitions, [True, False])
