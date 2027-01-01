@@ -44,7 +44,6 @@ from services import fleet_redis
 from services.public_stops import public_stop
 from services.stop_names import stop_text
 from services import android_push, gps_outage
-from services.stationary_stops import sector90_parking
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import CollectorElection, start_collector_guard
 
@@ -1610,7 +1609,7 @@ def _fleet_endpoint(build):
         if not isinstance(payload, dict):
             return payload
         try:
-            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "5"})
+            return JSONResponse(payload, headers={"X-Tracker-Stop-Format": "6"})
         except TypeError:
             # Preserve FastAPI's normal conversion of datetime and other rich values.
             return payload
@@ -1629,8 +1628,7 @@ def get_buses():
         }, headers={"Cache-Control": "no-store", "Retry-After": "30"})
     now = time.time()
     visible = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
-    parking = sector90_parking(visible, now)
-    buses = [with_stop_distance(with_approach_eta(public_stop(bus, now, parking), now)) for bus in visible]
+    buses = [with_stop_distance(with_approach_eta(public_stop(bus, now), now)) for bus in visible]
 
     return {
         "count": len(buses),
@@ -2003,7 +2001,6 @@ def get_nearby_buses(
 
     now = time.time()
     buses = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
-    parking = sector90_parking(buses, now)
     nearby_buses = []
 
     for source_bus in buses:
@@ -2017,7 +2014,7 @@ def get_nearby_buses(
             continue
 
         if distance <= radius:
-            bus = dict(public_stop(source_bus, now, parking))
+            bus = dict(public_stop(source_bus, now))
             bus["latitude"] = bus_lat
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)

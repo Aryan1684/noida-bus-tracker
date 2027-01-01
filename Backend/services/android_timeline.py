@@ -196,7 +196,8 @@ def timeline(bus, now, display=None, compact=None):
         name = nearby_platform(lat,lon)
         rows.append(f"·  {clock(stamp)} · Previous fix"+(" near "+name if name else ""))
         card.append(f"✓  {clock(stamp)} · "+("Near "+name if name else "Previous fix"))
-    here = label(bus.get("stopped_at")) or nearby_platform(bus.get("latitude"),bus.get("longitude"))
+    here = (None if bus.get("nearby_place_source") == "gps_depot" else
+            label(bus.get("stopped_at")) or nearby_platform(bus.get("latitude"),bus.get("longitude")))
     rows.append(f"●  {clock(fix)} · {status}"+(" · Near "+here if here else ""))
     card.append(f"●  {clock(fix)} · {status}")
     place = here or label(bus.get("nearby_place") or bus.get("location_label"))
