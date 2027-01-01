@@ -1,4 +1,5 @@
 """Compact Nearby text for the existing Flutter ETA field, before compression."""
+from statistics import median
 from threading import Lock
 import json
 import math
@@ -10,7 +11,7 @@ from functools import lru_cache
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 
-from services.approach_eta import with_approach_eta
+from services.approach_eta import with_approach_eta, remaining_road, LANDMARKS
 from services.direction_service import ROUTES, display_route_stop
 from services.gps_timestamp import IST, parse_gps_timestamp
 from services.history_config import LIVE_HISTORY_SECONDS
@@ -78,33 +79,60 @@ def visit(history, lat, lon, before):
     return None
 
 
-# Process-local display cache. Never change the shared fleet or live ETA fields.
+# Display estimates only. Keep feed timestamps and navigation fields intact.
 _last = {}
 _guard = Lock()
 
 
-def saved_times(bus, fix, next_stop, rows=None):
-    key = bus.get("bus_id")
-    if not isinstance(key, str) or not key:
+def estimate(bus, now, fix, name, platform, parked, delayed):
+    if (not name or bus.get("gps_anomaly") or bus.get("possible_diversion")
+            or bus.get("gps_route_anomaly") or bus.get("route_match_status")=="off_route"):
         return None
-    path = bus.get("route_path_id")
-    route = bus.get("route_id")
+    key = bus.get("bus_id")
+    identity = (bus.get("route_id"), bus.get("route_path_id"), name)
     with _guard:
         old = _last.get(key)
-        if old and old[0] < fix:
-            del _last[key]
-            old = None
-        if rows and (not old or old[0] == fix):
-            _last[key] = (fix, path, route, next_stop, tuple(rows))
+    if old and (old[0] != identity or not 0 <= fix-old[1] <= 150):
+        old = None
+    speed = bus.get("eta_speed_kmh")
+    if not isinstance(speed, (int,float)) or not 4<=speed<=85:
+        speeds = [p["speed"] for p in bus.get("speed_history") or [] if isinstance(p,dict)
+                  and isinstance(p.get("time"),(float,int)) and now-LIVE_HISTORY_SECONDS<=p["time"]<=fix
+                  and isinstance(p.get("speed"),(float,int)) and 4<=p["speed"]<=75]
+        speed = old[2] if old else median(speeds[-20:]) if len(speeds)>=3 else 18
+    minutes = bus.get("eta_minutes")
+    duration = None
+    if bus.get("eta_status")=="estimated" and isinstance(minutes,(float,int)) and 0<minutes<=120:
+        duration = minutes*60
+        if not parked and not delayed and bus.get("eta_arrival_time"):
+            duration = max(60,bus["eta_arrival_time"]-now)
+    elif old and (old[1]==fix or parked):
+        duration = old[3]
+    else:
+        stop = platform[2:] if platform else LANDMARKS.get(bus.get("likely_next_stop") or bus.get("likely_towards")) or LANDMARKS.get(name)
+        here = bus.get("latitude"),bus.get("longitude")
+        if stop and all(isinstance(v,(float,int)) and math.isfinite(v) for v in here):
+            km = remaining_road(here,stop,bus.get("gps_heading"),bus.get("route_path_id"))
+            if km is None:
+                km = calculate_distance(*here,*stop)
+            if 0<=km<=15:
+                duration = max(60,round(km*3600/speed))
+    if duration is None:
+        return None
+    start = None
+    if parked:
+        start = old[4] if old and old[4] is not None else now
+    if isinstance(key,str) and key:
+        with _guard:
+            if key not in _last or _last[key][1]<=fix:
+                _last[key] = (identity,fix,speed,duration,start)
             if len(_last)>512:
                 del _last[next(iter(_last))]
-        elif old and old[0]==fix and (not path or old[1]==path) and (not route or old[2]==route):
-            if not next_stop or next_stop==old[3]:
-                return old[4]
-    return None
+    departure = now if start is None else start+120*(1+int(max(0,now-start)//120))
+    return departure+duration,speed
 
 
-def timeline(bus, now):
+def timeline(bus, now, display=None):
     fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
     if not fix or fix > now+120:
         return "GPS timeline · Waiting for a fix"
@@ -148,36 +176,28 @@ def timeline(bus, now):
     elif history:
         rows.append(f"·  {clock(history[0][0])} · Previous fix")
     rows.append(f"●  {clock(fix)} · {status}")
-    eta = bus.get("eta_minutes")
-    last = saved_times(bus,fix,next_stop)
-    delayed = age>120 or bus.get("vehicle_status")=="no_signal" or any(
+    delayed = age>=120 or bus.get("vehicle_status")=="no_signal" or any(
         bus.get(k) for k in ("is_stale","data_stale","snapshot_stale"))
-    if delayed and last:
-        rows.append("Last estimate · IST")
-        rows.extend(last)
-    elif not paused and next_stop and bus.get("eta_status")=="arriving":
-        rows.append("○  Arriving · "+next_stop)
-    elif (not paused and next_stop and bus.get("eta_status")=="estimated"
-          and isinstance(eta,(int,float)) and 0<eta<=120):
-        first = len(rows)
-        arrival = bus.get("eta_arrival_time") or now+eta*60
-        rows.append(f"○  ~{clock(arrival)} · {next_stop}")
-        speed = bus.get("eta_speed_kmh")
-        if index is not None and isinstance(speed,(int,float)) and 3<=speed<=85:
-            previous = eta
-            for name, km, _, _ in stops[index+1:index+3]:
-                minutes = eta+math.ceil(60*(km-stops[index][1])/speed)
-                if minutes>60 or minutes<=previous:
-                    break
-                rows.append(f"○  ~{clock(now+minutes*60)} · {name}")
-                previous = minutes
-        saved_times(bus,fix,next_stop,rows[first:])
-    elif next_stop:
-        rows.append("○  "+next_stop+" · ETA paused")
+    prediction = estimate(bus,now,fix,next_stop,stops[index] if index is not None else None,parked,delayed)
+    if prediction:
+        arrival,speed = prediction
+        if display is not None and parked and not delayed and bus.get("likely_next_stop"):
+            display.update(eta_minutes=max(1,math.ceil((arrival-now)/60)),eta_status="estimated",
+                           eta_source="stationary_estimate",eta_arrival_time=arrival,
+                           eta_min=None,eta_max=None)
+        def add_stop(name, stamp):
+            minutes=max(1,math.ceil((stamp-now)/60))
+            rows.append(f"○  ~{clock(stamp)} · {minutes} min · {name}")
+        add_stop(next_stop,arrival)
         if index is not None:
-            rows.extend("○  "+s[0] for s in stops[index+1:index+3])
+            for name,km,_,_ in stops[index+1:index+3]:
+                add_stop(name,arrival+3600*(km-stops[index][1])/speed)
+    elif next_stop and not paused and bus.get("eta_status")=="arriving":
+        rows.append("○  Arriving · "+next_stop)
+    elif next_stop:
+        rows.append("○  "+next_stop)
     else:
-        rows.append("ETA paused" if paused else "Waiting for route match")
+        rows.append("Waiting for route match")
     return "\n".join(rows)
 
 
@@ -193,24 +213,29 @@ def format_response(body, now):
                 # Older workers may not have calculated a short-range ETA.
                 # NearbyCard in 2.1.26 reads eta_status and eta_minutes.
                 bus.update(with_approach_eta(bus,now))
-                text = timeline(bus,now)
+                text = timeline(bus,now,display=bus)
                 # This exact build renders "Towards" but not eta_label on its
                 # compact card. Only decorate the redundant display hint.
                 # Keep the terminal (used by the planner) and stop keys intact.
-                toward = bus.get("likely_towards")
+                toward = bus.get("likely_towards") or bus.get("likely_next_stop")
                 if (not bus.get("likely_destination") and toward
                         and toward == bus.get("likely_next_stop")):
                     clocks = [line for line in text.splitlines() if line.startswith("○  ~")]
                     if clocks:
-                        caption = "Last estimate" if "Last estimate · IST" in text else "Estimated arrival"
-                        first = clocks[0].split(" · ",1)[0].removeprefix("○  ")
+                        caption = "Estimated arrival"
+                        first = clocks[0].rsplit(" · ",1)[0].removeprefix("○  ")
                         bus["likely_towards"] = f"{toward}\n{caption} · {first}"
-                if bus.get("enrichment_status")=="pending":
+                # Build 46 also hides the ETA field on stale fixes.
+                fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"),now)
+                stale = (not fix or now-fix>=120 or float(bus.get("gps_age_seconds") or 0)>=120
+                         or bus.get("vehicle_status")=="no_signal" or bus.get("gps_freshness") in ("stale","unknown")
+                         or any(bus.get(k) for k in ("is_stale","data_stale","snapshot_stale")))
+                if bus.get("enrichment_status")=="pending" or stale:
                     # 2.1.26 masks eta_label during enrichment. Its multiline
                     # location caption remains visible in the same card.
                     place = bus.get("nearby_place") or bus.get("location_label") or ""
                     bus["nearby_place"] = (place+"\n\n" if place else "")+text
-                else:
+                if bus.get("enrichment_status")!="pending":
                     bus["eta_label"] = text
             except (TypeError,ValueError,KeyError,IndexError,OverflowError,OSError):
                 continue

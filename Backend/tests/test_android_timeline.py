@@ -43,6 +43,7 @@ class AndroidTimelineTests(unittest.TestCase):
             self.assertIn(b"X-App-Platform",meta[b"vary"])
             self.assertIn("Jagat Farm",row["eta_label"])
             self.assertIn("P3 Gol Chakkar",row["eta_label"])
+            self.assertIn("5 min",row.pop("likely_towards"))
             self.assertEqual({**row,"eta_label":BUS["eta_label"]},BUS)
             for args in [([],), (APP,"/api/buses"),(APP,"/api/buses/nearby",503),
                          ([APP[0],(b"x-app-version",b"2.1.17")],)]:
@@ -53,15 +54,17 @@ class AndroidTimelineTests(unittest.TestCase):
             bus = dict(BUS,gps_fix_time=NOW-age,gps_age_seconds=age,is_stale=age>120)
             row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
             self.assertEqual("GPS delayed" in row["eta_label"],age>=180)
-            self.assertEqual("ETA paused" in row["eta_label"],age>120)
+            self.assertIn(" min · Pari Chowk",row["eta_label"])
+            if age>120:
+                self.assertIn(" min · Pari Chowk",row["nearby_place"])
             self.assertEqual(row["gps_age_seconds"],age)
             self.assertEqual(row["is_stale"],age>120)
 
     def test_parked_and_unmatched(self):
         parked = timeline(dict(BUS,vehicle_status="stationary"),NOW)
         self.assertIn("Stationary",parked)
-        self.assertIn("ETA paused",parked)
-        self.assertNotIn("~",parked)
+        self.assertIn("7 min · Pari Chowk",parked)
+        self.assertIn("~",parked)
         self.assertIn("P3 Gol Chakkar",parked)
         unmapped = timeline(dict(BUS,route_confidence="Low",eta_status="unavailable"),NOW)
         self.assertIn("Previous fix",unmapped)
@@ -85,22 +88,30 @@ class AndroidTimelineTests(unittest.TestCase):
         row = json.loads(format_response(json.dumps({"buses":[waiting]}),NOW))["buses"][0]
         self.assertEqual(row["enrichment_status"],"pending")
         self.assertTrue(row["nearby_place"].startswith("Near Jagat Farm\n\nRoute timeline"))
-        self.assertIn("ETA paused",row["nearby_place"])
-        self.assertNotIn("~",row["nearby_place"])
+        self.assertIn("5 min · Pari Chowk",row["nearby_place"])
+        self.assertIn("~",row["nearby_place"])
         self.assertEqual(format_response(b"broken",NOW),b"broken")
         for path in ROADS:
             self.assertTrue(platforms(path))
 
-    def test_delayed_clock_is_frozen_only_for_same_bus_fix_and_route(self):
-        bus = dict(BUS,bus_id="CLOCK")
-        live = timeline(bus,NOW)
-        delayed = dict(bus,is_stale=True,eta_minutes=None,eta_status="unavailable")
-        old = timeline(delayed,NOW+300)
-        self.assertIn("Last estimate",old)
-        self.assertEqual(old.splitlines()[-2:],live.splitlines()[-2:])
-        self.assertNotIn("Last estimate",timeline(dict(delayed,route_id="R5"),NOW+300))
-        self.assertNotIn("Last estimate",timeline(dict(delayed,bus_id="OTHER"),NOW+300))
-        self.assertNotIn("Last estimate",timeline(dict(delayed,gps_fix_time=NOW+5),NOW+300))
+    def test_dwell_renews_and_delay_uses_only_matching_trip(self):
+        bus = dict(BUS,bus_id="CLOCK",vehicle_status="stationary")
+        self.assertIn("7 min · Pari",timeline(bus,NOW))
+        self.assertIn("6 min · Pari",timeline(bus,NOW+60))
+        self.assertIn("7 min · Pari",timeline(bus,NOW+120))
+        delayed = dict(bus,vehicle_status="no_signal",is_stale=True,eta_minutes=None,eta_status="unavailable")
+        self.assertIn("5 min · Pari",timeline(delayed,NOW+300))
+        self.assertNotIn("~",timeline(dict(delayed,route_id="R5"),NOW+300))
+        self.assertNotIn("~",timeline(dict(delayed,bus_id="OTHER"),NOW+300))
+        self.assertIn("7 min · Pari",timeline(bus,NOW+310))
+
+    def test_stopped_without_live_eta_uses_mapped_distance(self):
+        bus=dict(BUS,latitude=28.480972,longitude=77.498614,eta_status="unavailable",
+                 eta_minutes=None,eta_speed_kmh=None,vehicle_status="stationary")
+        text=timeline(bus,NOW)
+        self.assertIn(" min · Pari Chowk",text)
+        self.assertIn(" min · P3",text)
+        self.assertNotIn("paused",text)
 
     def test_pending_approach_has_native_eta_and_does_not_rewrite_trip_keys(self):
         from services.direction_service import LANDMARKS
@@ -123,8 +134,14 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertEqual(render(likely_destination="Botanical Garden")["likely_towards"],"Lotus Valley")
         for change in (dict(gps_heading=180), dict(gps_anomaly=True), dict(speed=0),
                        dict(speed_history=[]), dict(is_stale=True), dict(route_match_status="off_route"),
-                       dict(gps_fix_time=NOW-200), dict(movement_status="stationary")):
+                       dict(gps_fix_time=NOW-200)):
             self.assertNotEqual(render(**change).get("eta_status"),"estimated")
+
+        stopped = render(movement_status="stationary",speed=0)
+        self.assertEqual(stopped["eta_source"],"stationary_estimate")
+        self.assertGreater(stopped["eta_minutes"],2)
+        self.assertIn(" min",stopped["likely_towards"])
+        self.assertEqual(stopped["speed"],0)
 
     def test_road_bend_uses_travelled_distance_and_not_radial_speed(self):
         from services.approach_eta import with_approach_eta
@@ -140,3 +157,13 @@ class AndroidTimelineTests(unittest.TestCase):
         straight = calculate_distance(bus["latitude"],bus["longitude"],*LANDMARKS[bus["likely_next_stop"]])
         self.assertGreater(row["eta_distance_km"],straight)
         self.assertNotIn("eta_minutes",bus)
+
+    def test_next_stop_distance_is_separate_from_passenger_distance(self):
+        from services.approach_eta import with_stop_distance, LANDMARKS
+        lat,lon=LANDMARKS["Lotus Valley"]
+        bus=dict(likely_next_stop="Lotus Valley",latitude=lat-.01,longitude=lon,distance_km=4)
+        row=with_stop_distance(bus)
+        self.assertTrue(1<row["stop_gap_km"]<1.2)
+        self.assertEqual(row["distance_km"],4)
+        self.assertNotIn("stop_gap_km",bus)
+        self.assertNotIn("stop_gap_km",with_stop_distance(dict(bus,possible_diversion=True)))

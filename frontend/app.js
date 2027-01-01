@@ -1247,6 +1247,11 @@ function createBusCard(bus, rankIndex = 0, expanded = false, earlier = false) {
             const delayed = old || lastNearbyFailure ||
                 !routeDirectionHelpers?.directionIsFresh(bus._visibilityDeadline);
             const trip = journeyTools.busTimeline(routeNetwork,bus,delayed?"Last known":status,details.open);
+            card.nextEstimate=trip.rows[trip.next] || trip.approach;
+            if (card.nextEstimate) {
+                card.querySelector(".ride-arrival")?.remove();
+                card.querySelector(".bus-eta")?.remove();
+            }
             const hint = journeyTools.preview(trip,showNext && nextStop===trip.rows[trip.next]?.name);
             if (!delayed) {
                 hint.dataset.expires = bus._visibilityDeadline - 3480000;
