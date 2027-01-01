@@ -9,7 +9,7 @@ from datetime import datetime
 from functools import lru_cache
 
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import Headers, MutableHeaders
+from starlette.datastructures import Headers, MutableHeaders, QueryParams
 
 from services.approach_eta import with_approach_eta, remaining_road, LANDMARKS
 from services.direction_service import ROUTES, display_route_stop
@@ -232,7 +232,32 @@ def timeline(bus, now, display=None, compact=None):
     return "\n".join(rows)
 
 
-def format_response(body, now):
+def nearby_card_request(query):
+    """Build 46 uses 1–15 km in Nearby. Its night planner always sends
+    both stop coordinates with exactly five decimals (journey.dart).
+    Keep planner destinations machine-readable on ambiguous requests.
+    """
+    params = QueryParams(query)
+    coords = [params.get(key, "") for key in ("lat","lon")]
+    return (params.get("radius") in {"1","3","5","10","15","1.0","3.0","5.0","10.0","15.0"}
+            and all(coords) and not all(re.fullmatch(r"-?\d+\.\d{5}", v) for v in coords))
+
+
+def card_caption(bus, text, nearby):
+    # NearbyCard picks the first non-empty string, even when GPS is stale.
+    terminal = bus.get("likely_destination")
+    if isinstance(terminal,str) and terminal:
+        if not nearby:
+            return
+        field, heading = "likely_destination", terminal.split("\n",1)[0]
+    else:
+        toward = bus.get("likely_towards") or bus.get("likely_next_stop")
+        heading = label(str(toward or "").split("\n",1)[0]) or "Unconfirmed"
+        field = "likely_towards"
+    bus[field] = heading+"\n\n"+text
+
+
+def format_response(body, now, nearby=False):
     try:
         data = json.loads(body)
         if not isinstance(data,dict) or not isinstance(data.get("buses"),list):
@@ -246,13 +271,7 @@ def format_response(body, now):
                 bus.update(with_approach_eta(bus,now))
                 compact = []
                 text = timeline(bus,now,display=bus,compact=compact)
-                # Build 46's NearbyCard reads only the first nonempty direction
-                # caption. Its expanded section is a speed chart. Keep the
-                # planner terminal and next-stop key intact for navigation.
-                if not bus.get("likely_destination"):
-                    toward = bus.get("likely_towards") or bus.get("likely_next_stop")
-                    direction = label(str(toward or "").split("\n",1)[0]) or "Unconfirmed"
-                    bus["likely_towards"] = direction+"\n\n"+("\n".join(compact) or text)
+                card_caption(bus,"\n".join(compact) or text,nearby)
                 # Build 46 also hides the ETA field on stale fixes.
                 fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"),now)
                 stale = (not fix or now-fix>=120 or float(bus.get("gps_age_seconds") or 0)>=120
@@ -265,7 +284,9 @@ def format_response(body, now):
                     bus["nearby_place"] = (place+"\n\n" if place else "")+text
                 if bus.get("enrichment_status")!="pending":
                     bus["eta_label"] = text
-            except (TypeError,ValueError,KeyError,IndexError,OverflowError,OSError):
+            except (TypeError,ValueError,KeyError,IndexError,OverflowError,OSError,AttributeError):
+                # A malformed optional history sample must not blank the card.
+                card_caption(bus,"GPS timeline · Waiting for a fix",nearby)
                 continue
         return json.dumps(data, ensure_ascii=True, separators=(",",":"),allow_nan=False).encode()
     except (ValueError,TypeError):
@@ -294,7 +315,8 @@ class AndroidTimeline:
                 if (start["status"]==200 and message["type"]=="http.response.body"
                         and not message.get("more_body") and "content-encoding" not in headers
                         and headers.get("content-type","").startswith("application/json")):
-                    body = await run_in_threadpool(format_response,message.get("body",b""),time.time())
+                    nearby = nearby_card_request(scope.get("query_string",b""))
+                    body = await run_in_threadpool(format_response,message.get("body",b""),time.time(),nearby)
                     message = dict(message,body=body)
                     headers["Content-Length"] = str(len(body))
                     headers["Cache-Control"] = "no-store"
