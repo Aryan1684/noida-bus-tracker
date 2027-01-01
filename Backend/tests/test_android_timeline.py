@@ -19,13 +19,13 @@ BUS = dict(route_path_id=PATH, route_id="R1", route_confidence="High",
 APP = [(b"x-app-platform",b"android"), (b"x-app-version",b"2.1.26")]
 
 
-async def request(headers, path="/api/buses/nearby", status=200):
+async def request(headers, path="/api/buses/nearby", status=200, query=b"", bus=BUS):
     messages = []
     async def send(message):
         messages.append(message)
     async def endpoint(scope, receive, send):
-        await JSONResponse({"buses":[BUS], "padding":"x"*1100},status_code=status)(scope,receive,send)
-    scope = dict(type="http", path=path, method="GET", headers=headers)
+        await JSONResponse({"buses":[bus], "padding":"x"*1100},status_code=status)(scope,receive,send)
+    scope = dict(type="http", path=path, method="GET", headers=headers, query_string=query)
     await FleetCompression(AndroidTimeline(endpoint))(scope,None,send)
     metadata = dict(messages[0]["headers"])
     body = messages[1]["body"]
@@ -128,7 +128,9 @@ class AndroidTimelineTests(unittest.TestCase):
         row = render()
         self.assertEqual(row["eta_status"],"estimated")
         self.assertEqual(row["eta_minutes"],2)
-        self.assertIn("Estimated arrival · ~",row["likely_towards"])
+        self.assertIn("GPS timeline · IST",row["likely_towards"])
+        self.assertIn("○  Lotus Valley\n     ~",row["likely_towards"])
+        self.assertIn("2 min",row["likely_towards"])
         self.assertEqual(row["likely_next_stop"],"Lotus Valley")
         self.assertNotIn("ETA paused",row["nearby_place"])
         self.assertEqual(render(likely_destination="Botanical Garden")["likely_towards"],"Lotus Valley")
@@ -167,3 +169,47 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertEqual(row["distance_km"],4)
         self.assertNotIn("stop_gap_km",bus)
         self.assertNotIn("stop_gap_km",with_stop_distance(dict(bus,possible_diversion=True)))
+
+    def test_nearby_card_direction_contains_timeline_across_refreshes(self):
+        for patch_data in ({}, {"vehicle_status":"stationary"},
+                           {"is_stale":True,"gps_age_seconds":220},
+                           {"enrichment_status":"pending"}):
+            bus = dict(BUS,**patch_data)
+            row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
+            # Same field selection as 2.1.26 NearbyCard, including stale GPS.
+            caption = row.get("likely_destination") or row["likely_towards"]
+            self.assertTrue(caption.startswith("Pari Chowk Gol Chakkar\n\nRoute timeline · IST"))
+            self.assertIn("Jagat Farm",caption)
+            self.assertIn("●  ",caption)
+            self.assertIn("○  P3 Gol Chakkar\n     ~",caption)
+            self.assertIn(" min",caption)
+            self.assertEqual(row["likely_next_stop"],bus["likely_next_stop"])
+            self.assertNotIn("likely_destination",row)
+
+    def test_unassigned_card_shows_only_recorded_times(self):
+        bus = dict(bus_id="UNMAPPED",gps_fix_time=NOW-10,speed_history=BUS["speed_history"])
+        row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
+        self.assertIn("GPS timeline · IST",row["likely_towards"])
+        self.assertIn("Near Jagat Farm",row["likely_towards"])
+        self.assertNotIn("~",row["likely_towards"])
+        self.assertNotIn("likely_next_stop",row)
+
+    def test_card_keeps_timeline_across_destination_and_freshness_changes(self):
+        query = b"lat=28.526421&lon=77.443888&radius=5.0"
+        with patch("services.android_timeline.time.time",return_value=NOW):
+            for terminal in (None,"Kasna Village",None,"Botanical Garden"):
+                for changes in ({},{"vehicle_status":"stationary"},{"is_stale":True},
+                                {"enrichment_status":"pending"},{"gps_fix_time":None}):
+                    bus=dict(BUS,likely_destination=terminal,**changes)
+                    row,_=asyncio.run(request(APP,query=query,bus=bus))
+                    caption=row.get("likely_destination") or row["likely_towards"]
+                    self.assertEqual(caption.count("timeline"),1)
+                    self.assertEqual(caption.splitlines()[0],terminal or BUS["likely_next_stop"])
+                    self.assertEqual(row["likely_next_stop"],BUS["likely_next_stop"])
+
+    def test_night_planner_keeps_exact_destination(self):
+        bus=dict(BUS,likely_destination="Kasna Village")
+        for radius in ("5.0","25"):
+            query=("lat=28.52513&lon=77.44588&radius="+radius).encode()
+            row,_=asyncio.run(request(APP,query=query,bus=bus))
+            self.assertEqual(row["likely_destination"],"Kasna Village")
