@@ -1,22 +1,37 @@
 """Observe completed collector cycles only. No extra upstream requests."""
 import time
 import uuid
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 MESSAGE = ("⚠️ Live tracking is paused because current UPSRTC GPS data is unavailable. "
            "Bus locations and ETAs may be inaccurate. Sorry for the inconvenience! 🙏 — Aryan Rai, Developer")
 
 
+def quiet_hours(now):
+    return 2 <= datetime.fromtimestamp(now, ZoneInfo("Asia/Kolkata")).hour < 5
+
+
 class Monitor:
     def __init__(self, transition):
         self.transition = transition
+        self.previous = {}
         self.streak = 0
 
     def observe(self, buses, sleeping=False):
-        if sleeping:
+        now = time.time()
+        self.sample(fix_times(buses, now), sleeping, now)
+
+    def sample(self, fixes, sleeping, now):
+        # A parked bus can prove feed activity. Never count the HTTP fetch time.
+        usable = any(stamp > self.previous.get(bus, 0) and
+                     (bus in self.previous or now - stamp <= 120)
+                     for bus, stamp in fixes.items())
+        for bus, stamp in fixes.items():
+            self.previous[bus] = max(stamp, self.previous.get(bus, 0))
+        if not usable and (sleeping or quiet_hours(now)):
             self.streak = 0
             return
-        usable = any(bus.get("gps_freshness") in ("fresh", "delayed")
-                     and bus.get("vehicle_status") != "no_signal" for bus in buses)
         if usable:
             self.streak = min(2, max(0, self.streak) + 1)
         else:
@@ -52,17 +67,18 @@ def bulletin(state):
     return None
 
 
-def newest_fix(rows, now):
+def fix_times(rows, now):
     from services.gps_timestamp import parse_gps_timestamp
-    newest = 0
+    fixes = {}
     for row in rows:
         if row.get("vehicle_status") == "no_signal":
             continue
         fix = parse_gps_timestamp(row.get("gps_fix_time") or row.get("source_timestamp")
                                   or row.get("timestamp"), now)
-        if fix and fix <= now + 30:
-            newest = max(newest, fix)
-    return newest
+        bus = str(row.get("bus_id") or "").upper().strip()
+        if bus and fix and fix <= now + 30:
+            fixes[bus] = max(fixes.get(bus, 0), fix)
+    return fixes
 
 
 def worker_fix(config, backup):
@@ -86,28 +102,25 @@ def worker_fix(config, backup):
         raise RuntimeError("Worker freshness unavailable")
 
     health = read("/api/health")
-    if "newest_gps_fix" in health:
-        return health["newest_gps_fix"]
-    # Older workers do not expose a fix timestamp during rolling deployments.
-    return newest_fix(read("/api/buses")["buses"], time.time())
+    if health.get("gps_monitor") and (health.get("snapshot_age_seconds") or 0) < 300:
+        return None  # Current worker owns transitions while its collector is running.
+    if health.get("snapshot_age_seconds") is not None and health["snapshot_age_seconds"] >= 300:
+        return {}
+    return fix_times(read("/api/buses")["buses"], time.time())
 
 
 def watch_worker(config, backup, stop, sleeping, transition):
     monitor = Monitor(transition)
-    last_good = 0
     while not stop.is_set():
         try:
             if sleeping():
-                monitor.observe([], sleeping=True)
-                last_good = 0
+                monitor.streak = 0
             else:
-                fix = worker_fix(config, backup)
-                if not fix or time.time() - fix > 600:
-                    last_good = 0
-                    monitor.observe([])
-                elif fix > last_good:
-                    last_good = fix
-                    monitor.observe([{"gps_freshness": "fresh"}])
+                fixes = worker_fix(config, backup)
+                if fixes is None:
+                    monitor.streak = 0
+                else:
+                    monitor.sample(fixes, False, time.time())
         except Exception as error:
             monitor.streak = 0
             print(f"GPS worker check skipped: {type(error).__name__}", flush=True)
