@@ -50,3 +50,65 @@ def bulletin(state):
         return (state["gps_recovery"], "🟢 𝗟𝗜𝗩𝗘 𝗧𝗥𝗔𝗖𝗞𝗜𝗡𝗚 𝗥𝗘𝗦𝗧𝗢𝗥𝗘𝗗",
                 "UPSRTC GPS updates are back. You can track your bus live again. Thanks for your patience! 🙏")
     return None
+
+
+def newest_fix(rows, now):
+    from services.gps_timestamp import parse_gps_timestamp
+    newest = 0
+    for row in rows:
+        if row.get("vehicle_status") == "no_signal":
+            continue
+        fix = parse_gps_timestamp(row.get("gps_fix_time") or row.get("source_timestamp")
+                                  or row.get("timestamp"), now)
+        if fix and fix <= now + 30:
+            newest = max(newest, fix)
+    return newest
+
+
+def worker_fix(config, backup):
+    """Read the elected worker's cached fixes without requesting UPSRTC again."""
+    import json
+    from services.backend_role import _forward
+
+    def read(path):
+        for origin in (config[1], backup):
+            if not origin:
+                continue
+            response = _forward("GET", path, [("fix_status", "true")], {}, origin, config[2])
+            if response.status_code == 200:
+                return json.loads(response.body)
+            if response.status_code == 503 and not getattr(response, "processing_failure", False):
+                detail = json.loads(response.body).get("detail")
+                if isinstance(detail, dict) and detail.get("code") in ("expired", "empty"):
+                    return {"buses": []}
+            if not getattr(response, "processing_failure", False) and response.status_code not in (502, 504):
+                break
+        raise RuntimeError("Worker freshness unavailable")
+
+    health = read("/api/health")
+    if "newest_gps_fix" in health:
+        return health["newest_gps_fix"]
+    # Older workers do not expose a fix timestamp during rolling deployments.
+    return newest_fix(read("/api/buses")["buses"], time.time())
+
+
+def watch_worker(config, backup, stop, sleeping, transition):
+    monitor = Monitor(transition)
+    last_good = 0
+    while not stop.is_set():
+        try:
+            if sleeping():
+                monitor.observe([], sleeping=True)
+                last_good = 0
+            else:
+                fix = worker_fix(config, backup)
+                if not fix or time.time() - fix > 600:
+                    last_good = 0
+                    monitor.observe([])
+                elif fix > last_good:
+                    last_good = fix
+                    monitor.observe([{"gps_freshness": "fresh"}])
+        except Exception as error:
+            monitor.streak = 0
+            print(f"GPS worker check skipped: {type(error).__name__}", flush=True)
+        stop.wait(30)
