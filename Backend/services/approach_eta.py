@@ -115,3 +115,22 @@ def with_approach_eta(bus, now):
                     eta_label=f"~{minutes} min to {name}")
     except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
         return bus
+
+
+def with_stop_distance(bus):
+    """Give the web timeline distance for named platforms missing from its map."""
+    name = bus.get("likely_next_stop") or bus.get("likely_towards")
+    if (not isinstance(name,str) or name not in LANDMARKS or name==bus.get("stopped_at")
+            or bus.get("route_match_status")=="off_route" or bus.get("gps_anomaly")
+            or bus.get("possible_diversion") or bus.get("gps_route_anomaly")):
+        return bus
+    try:
+        here = float(bus["latitude"]), float(bus["longitude"])
+        if not (-90<=here[0]<=90 and -180<=here[1]<=180):
+            return bus
+        gap = calculate_distance(*here,*LANDMARKS[name])
+        if 0<=gap<=15:
+            return dict(bus, stop_gap_km=round(gap,3))
+    except (KeyError,TypeError,ValueError,OverflowError):
+        pass
+    return bus

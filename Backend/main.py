@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, EmailStr
 from fastapi.middleware.cors import CORSMiddleware
 from services.payloads import FleetCompression
 from services.android_timeline import AndroidTimeline
-from services.approach_eta import with_approach_eta
+from services.approach_eta import with_approach_eta, with_stop_distance
 from services import settings_pool, shared_state, runtime_metrics
 from services.analytics_service import verify_monitor_token
 from datetime import datetime, timezone
@@ -1582,7 +1582,7 @@ def get_buses():
     now = time.time()
     visible = [bus for bus in get_processed_buses() if public_bus_visible(bus, now)]
     parking = sector90_parking(visible, now)
-    buses = [with_approach_eta(public_stop(bus, now, parking), now) for bus in visible]
+    buses = [with_stop_distance(with_approach_eta(public_stop(bus, now, parking), now)) for bus in visible]
 
     return {
         "count": len(buses),
@@ -1974,7 +1974,7 @@ def get_nearby_buses(
             bus["longitude"] = bus_lon
             bus["distance_km"] = round(distance, 2)
             bus["prediction_enabled"] = bool(bus.get("forecast_3m_available") or bus.get("prediction_available"))
-            nearby_buses.append(with_approach_eta(bus, now))
+            nearby_buses.append(with_stop_distance(with_approach_eta(bus, now)))
 
     nearby_buses.sort(key=lambda bus: bus["distance_km"])
     # Read already-published background enrichment only: never run ML or SQL here.

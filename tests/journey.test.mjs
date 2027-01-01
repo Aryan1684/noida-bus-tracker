@@ -77,7 +77,7 @@ test("stops persist while parked or delayed and estimates resume on a fresh fix"
         ["Last known",{matched_route_id:null,enrichment_status:"pending"}]]) {
         const trip=busTimeline(network,{...b,...change},status);
         assert.deepEqual(trip.rows.map(s=>s.name),live.rows.map(s=>s.name));
-        assert.ok(trip.rows.every(s=>!s.arrival&&!s.eta));
+        assert.ok(trip.rows.slice(trip.next).every(s=>s.arrival && s.eta.endsWith(" min")));
         assert.ok(trip.state);
     }
     assert.ok(busTimeline(network,b,"Moving").speed);
@@ -93,16 +93,27 @@ test("unmapped bus keeps a GPS timeline bounded to 90 minutes",()=>{
     assert.deepEqual(busTimeline(null,{...b,speed_history:null},"Last known").points,[]);
 });
 
-test("GPS delay freezes the last clock without a countdown until the next fix",()=>{
-    const bus={...fixture(dir.path),bus_id:"FREEZE"};
-    const live=busTimeline(network,bus,"Moving");
-    const stale={...bus,gps_age_seconds:240,is_stale:true,speed_history:[]};
-    const saved=busTimeline(network,stale,"Last known");
-    assert.ok(saved.frozen && saved.rows.some(s=>s.lastArrival));
-    assert.deepEqual(saved.rows.map(s=>s.lastArrival),live.rows.map(s=>s.arrival));
-    assert.ok(saved.rows.every(s=>!s.eta && !s.arrival));
-    assert.ok(!busTimeline(network,{...stale,route_id:"R5"},"Last known").frozen);
-    assert.ok(!busTimeline(network,{...stale,gps_fix_time:1001},"Last known").frozen);
+test("a stopped bus counts down two minutes across polls and extends until movement",()=>{
+    const b={...fixture(dir.path),bus_id:"ROLL",vehicle_status:"stationary",speed:0};
+    const at=(t)=>busTimeline(network,b,"Stationary",true,t);
+    const first=at(1000);
+    const next=first.next;
+    assert.equal(at(1060).rows[next].arrival,first.rows[next].arrival);
+    assert.equal(at(1120).rows[next].arrival,first.rows[next].arrival+120);
+    assert.equal(at(1360).rows[next].arrival,first.rows[next].arrival+360);
+    const live=busTimeline(network,{...b,vehicle_status:"live",speed:24},"Moving",true,1361);
+    assert.ok(live.speed);
+    assert.equal(at(1362).rows[next].model.stopStart,1362);
+});
+
+test("delayed clocks keep rolling even without newer GPS readings",()=>{
+    const bus={...fixture(dir.path),bus_id:"DELAY",gps_age_seconds:240,is_stale:true,speed_history:[]};
+    const first=busTimeline(network,bus,"Last known",true,1240);
+    const later=busTimeline(network,bus,"Last known",true,1300);
+    assert.ok(first.next>=0);
+    for (let i=first.next;i<first.rows.length;i++)
+        assert.equal(later.rows[i].arrival,first.rows[i].arrival+60);
+    assert.equal(busTimeline(network,{...bus,route_id:"R5"},"Last known").next,-1);
 });
 
 test("a known next stop can have a clock before the full route is matched",()=>{
@@ -113,7 +124,16 @@ test("a known next stop can have a clock before the full route is matched",()=>{
     assert.equal(trip.next,-1);
     assert.equal(trip.approach.arrival,1180);
     const lost={...b,gps_age_seconds:200,eta_minutes:null,eta_status:"unavailable"};
-    assert.equal(busTimeline(network,lost,"Last known").approach.frozen,true);
-    assert.equal(busTimeline(network,{...lost,gps_fix_time:1200},"Last known").approach,null);
+    assert.ok(busTimeline(network,lost,"Last known",true,1200).approach.arrival>1200);
+    assert.equal(busTimeline(network,{...lost,gps_fix_time:1200,likely_next_stop:null},"Last known").approach,null);
     assert.equal(busTimeline(network,{...b,gps_anomaly:true},"Moving").approach,null);
+});
+
+test("next-stop-only estimates keep dwell across different stationary GPS fixes",()=>{
+    const bus={bus_id:"DWELL",latitude:28.5,longitude:77.4,speed:0,vehicle_status:"stationary",
+        stop_gap_km:1.5,likely_next_stop:"Example",gps_age_seconds:0};
+    const poll=t=>busTimeline(network,{...bus,gps_fix_time:t},"Stationary",true,t).approach;
+    assert.equal(poll(1000).eta,"7 min");
+    assert.equal(poll(1060).eta,"6 min");
+    assert.equal(poll(1120).eta,"7 min");
 });

@@ -396,6 +396,14 @@
             return;
         }
         var busId = escapeHtml(String(bus.bus_id || "Unknown bus"));
+        var card = document.getElementById("bus-card-" + bus.bus_id);
+        var arrival = card?.querySelector(".journey-preview .journey-arrival");
+        if (arrival && card.nextEstimate) {
+            arrival.updateArrival();
+            showFeaturePopup("Estimated arrival", "<strong>" + escapeHtml(card.nextEstimate.name) +
+                "</strong><br>" + escapeHtml(arrival.textContent) + " · IST");
+            return;
+        }
         var targetStop = String(bus.likely_next_stop || bus.likely_towards || "").trim();
         var stopText = targetStop && !/unknown/i.test(targetStop) ? " to <strong>" + escapeHtml(targetStop) + "</strong>" : "";
         var status = String(bus.eta_status || "").toLowerCase();
@@ -406,7 +414,7 @@
             );
             return;
         }
-        var minutes = Number(bus.eta_minutes);
+        var minutes = bus.eta_minutes == null ? NaN : Number(bus.eta_minutes);
         if (!Number.isFinite(minutes)) {
             var reason = String(bus.eta_label || "").trim();
             showFeaturePopup(
