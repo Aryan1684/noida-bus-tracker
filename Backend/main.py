@@ -614,6 +614,8 @@ def _maintenance_status_refresh_loop():
         try:
             event, title, body = notice
             started, incident = event.split(":")
+            if state.get("gps_outage") and gps_outage.quiet_hours(time.time()):
+                continue
             if time.time() - int(started) > 300:
                 continue
             msg = android_push.Message(id=incident, title=title, body=body)
@@ -1074,7 +1076,7 @@ async def api_health(fix_status: bool = False):
     details = _health_details()
     result = {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
     if fix_status and BACKEND_ROLE == "processing":
-        result["newest_gps_fix"] = gps_outage.newest_fix(get_cached_direct_live_buses(), time.time())
+        result["gps_monitor"] = collector_running()
     return result
 
 
