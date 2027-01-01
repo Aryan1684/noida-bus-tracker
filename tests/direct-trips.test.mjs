@@ -153,12 +153,25 @@ test("N-R2 has separate road previews and eight departures each way without inve
     assert.equal(route.previewOnly,true);
     assert.deepEqual(Object.values(route.departures).map(times=>times.length),[8,8]);
     assert.ok(!all.some(l=>l.id==="N-R2"));
-    assert.ok(!visibleStopEntries(network).some(([name])=>["Dankaur","Rabupura"].includes(name)));
+    assert.ok(!visibleStopEntries(network).some(([name])=>["Dankaur","Dankaur (Yamuna Expressway)","Rabupura"].includes(name)));
     assert.notDeepEqual(route.paths[0],route.paths[1].slice().reverse());
     for(const [i,path] of route.paths.entries()){
         assert.deepEqual(path[i?0:path.length-1],network.stops["Noida International Airport"]);
-        const index=name=>path.findIndex(([x,y])=>Math.hypot((x-network.stops[name][0])*98,(y-network.stops[name][1])*111)<0.05);
-        const d=index("Dankaur"),r=index("Rabupura");
-        assert.ok(d>0 && r>0 && (i?d>r:r>d));
+        const refs=route.directions[i].stops;
+        assert.ok(!refs.includes("Dankaur"));
+        assert.ok(refs.includes("Dankaur (Yamuna Expressway)") && refs.includes("Rabupura"));
+        const crossings=[];
+        const [lon,lat]=network.stops["Dankaur (Yamuna Expressway)"];
+        for(let j=1;j<path.length;j++){
+            const [a,b]=path[j-1], [x,y]=path[j];
+            if ((b>lat)!==(y>lat)) {
+                assert.ok(Math.abs(a+(x-a)*(lat-b)/(y-b)-lon)*98000<15);
+                crossings.push(j);
+            }
+        }
+        assert.equal(crossings.length,1);
+        const entry=path.findIndex(([x,y])=>x===77.596846 && y===28.254753);
+        assert.ok(entry>0 && (i?entry<crossings[0]:entry>crossings[0]));
+        assert.ok(path.every(([x,y])=>y<28.24 || y>28.26 || x<=77.59685));
     }
 });
