@@ -15,6 +15,7 @@ const pairs = {
     "R4-OUT":["R4",0], "R4-RETURN":["R4",1],
     "R5-OUT":["R5",0], "R5-RETURN":["R5",1],
     "N-R8-OUT":["N-R8",0], "N-R8-RETURN":["N-R8",1],
+    "G-R14-OUT":["G-R14",0], "G-R14-RETURN":["G-R14",1],
     "Y-R26-OUT":["N-R8",0], "Y-R26-RETURN":["N-R8",1],
 };
 export function directionOption(network, routeId, index) {

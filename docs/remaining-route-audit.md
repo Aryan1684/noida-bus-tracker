@@ -11,7 +11,7 @@ User-supplied corridors take precedence over older proposed maps. OSRM driving g
 ## Withheld
 - G-R17/N-R9: schedule lists Sector 62 and Advant, but routed candidates have substantial backtracking; stored in Backend/services/airport_sector62_candidate.json for review, not active.
 - N-R2: Rahpur/Dadri approach not reliably established.
-- G-R14: Yamuna Shore City road alignment not reliably established.
+- G-R14 was withheld in December. See the January update below.
 - GR01: Sector 90–Kasna legacy alignment and fleet assignment not independently established.
 - Via D-Mart: shared corridor already represented by R2/Via Vijay Nagar; legacy local service not independently established.
 
@@ -22,3 +22,9 @@ No new fleet vehicle assignments are assumed for R4, R5, N-R8 or Y-R26. Their ba
 - https://nia-bus-schedule.netlify.app/ — public timetable dated 21 November 2026; not independently verified as an official feed.
 - https://www.niairport.in/en/passengers/transport/transport/public-transport — official airport transport information.
 - https://www.niairport.in/en/company/news/2025/2025-11-20 — historical airport corridor announcement, not proof of current turn-by-turn routing.
+
+## G-R14 update · 1 January 2027
+
+The route owner identified the timetable’s Yamuna Shore City as Gaur Yamuna City beyond Dankaur. In each direction the map joins the Vijay Nagar road at Pari Chowk Gol Chakkar to the corresponding N-R8 airport road. Jagat Farm is between LG Gol Chakkar and Pari Chowk. The bus stays on Yamuna Expressway.
+
+The shared marker uses the latitude of [Gaur Yamuna City on OpenStreetMap](https://www.openstreetmap.org/way/1482198970) and the midpoint between the two carriageways at that latitude. This is an approximate road reference. Actual boarding positions and vehicle assignments remain unverified.
