@@ -145,7 +145,7 @@ def nearby_platform(lat, lon):
     return names.pop() if len(names)==1 else ""
 
 
-def timeline(bus, now, display=None):
+def timeline(bus, now, display=None, compact=None):
     fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"), now)
     if not fix or fix > now+120:
         return "GPS timeline · Waiting for a fix"
@@ -175,6 +175,9 @@ def timeline(bus, now, display=None):
     matches = [i for i,s in enumerate(stops) if s[0]==next_stop]
     index = matches[0] if len(matches)==1 else None
     rows = ["Route timeline · "+route["catalog_id"] if index is not None else "GPS timeline · IST"]
+    # The installed card exposes a single bold text block. Use short lines
+    # with the same left edge for observations, the current fix and arrivals.
+    card = ["Route timeline · IST" if index is not None else "GPS timeline · IST"]
     history = list(continuous_history(bus,fix,now))
     if index is not None:
         prior = []
@@ -186,12 +189,19 @@ def timeline(bus, now, display=None):
             prior.append(f"✓  {clock(stamp)} · {name}")
             before = stamp
         rows.extend(reversed(prior))
+        if prior:
+            card.append(prior[0])
     elif history:
         stamp,lat,lon = history[0]
         name = nearby_platform(lat,lon)
         rows.append(f"·  {clock(stamp)} · Previous fix"+(" near "+name if name else ""))
+        card.append(f"✓  {clock(stamp)} · "+("Near "+name if name else "Previous fix"))
     here = label(bus.get("stopped_at")) or nearby_platform(bus.get("latitude"),bus.get("longitude"))
     rows.append(f"●  {clock(fix)} · {status}"+(" · Near "+here if here else ""))
+    card.append(f"●  {clock(fix)} · {status}")
+    place = here or label(bus.get("nearby_place") or bus.get("location_label"))
+    if place:
+        card.append("     "+place.split(",")[0])
     delayed = age>=120 or bus.get("vehicle_status")=="no_signal" or any(
         bus.get(k) for k in ("is_stale","data_stale","snapshot_stale"))
     prediction = estimate(bus,now,fix,next_stop,stops[index] if index is not None else None,parked,delayed)
@@ -203,6 +213,7 @@ def timeline(bus, now, display=None):
                            eta_min=None,eta_max=None)
         def add_stop(name, stamp):
             minutes=max(1,math.ceil((stamp-now)/60))
+            card.extend([f"○  {name}", f"     ~{clock(stamp)}  ·  {minutes} min"])
             rows.append(f"○  ~{clock(stamp)} · {minutes} min · {name}")
         add_stop(next_stop,arrival)
         if index is not None:
@@ -214,6 +225,10 @@ def timeline(bus, now, display=None):
         rows.append("○  "+next_stop)
     else:
         rows.append("Waiting for route match")
+    if not prediction and next_stop:
+        card.append(rows[-1])
+    if compact is not None:
+        compact.extend(card)
     return "\n".join(rows)
 
 
@@ -229,14 +244,15 @@ def format_response(body, now):
                 # Older workers may not have calculated a short-range ETA.
                 # NearbyCard in 2.1.26 reads eta_status and eta_minutes.
                 bus.update(with_approach_eta(bus,now))
-                text = timeline(bus,now,display=bus)
+                compact = []
+                text = timeline(bus,now,display=bus,compact=compact)
                 # Build 46's NearbyCard reads only the first nonempty direction
                 # caption. Its expanded section is a speed chart. Keep the
                 # planner terminal and next-stop key intact for navigation.
                 if not bus.get("likely_destination"):
                     toward = bus.get("likely_towards") or bus.get("likely_next_stop")
                     direction = label(str(toward or "").split("\n",1)[0]) or "Unconfirmed"
-                    bus["likely_towards"] = direction+"\n"+text
+                    bus["likely_towards"] = direction+"\n\n"+("\n".join(compact) or text)
                 # Build 46 also hides the ETA field on stale fixes.
                 fix = parse_gps_timestamp(bus.get("gps_fix_time") or bus.get("source_timestamp") or bus.get("timestamp"),now)
                 stale = (not fix or now-fix>=120 or float(bus.get("gps_age_seconds") or 0)>=120

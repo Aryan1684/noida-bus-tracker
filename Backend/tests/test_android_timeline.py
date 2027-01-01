@@ -129,7 +129,8 @@ class AndroidTimelineTests(unittest.TestCase):
         self.assertEqual(row["eta_status"],"estimated")
         self.assertEqual(row["eta_minutes"],2)
         self.assertIn("GPS timeline · IST",row["likely_towards"])
-        self.assertIn("2 min · Lotus Valley",row["likely_towards"])
+        self.assertIn("○  Lotus Valley\n     ~",row["likely_towards"])
+        self.assertIn("2 min",row["likely_towards"])
         self.assertEqual(row["likely_next_stop"],"Lotus Valley")
         self.assertNotIn("ETA paused",row["nearby_place"])
         self.assertEqual(render(likely_destination="Botanical Garden")["likely_towards"],"Lotus Valley")
@@ -177,10 +178,11 @@ class AndroidTimelineTests(unittest.TestCase):
             row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
             # Same field selection as 2.1.26 NearbyCard, including stale GPS.
             caption = row.get("likely_destination") or row["likely_towards"]
-            self.assertTrue(caption.startswith("Pari Chowk Gol Chakkar\nRoute timeline · R1"))
+            self.assertTrue(caption.startswith("Pari Chowk Gol Chakkar\n\nRoute timeline · IST"))
             self.assertIn("Jagat Farm",caption)
             self.assertIn("●  ",caption)
-            self.assertIn(" min · P3 Gol Chakkar",caption)
+            self.assertIn("○  P3 Gol Chakkar\n     ~",caption)
+            self.assertIn(" min",caption)
             self.assertEqual(row["likely_next_stop"],bus["likely_next_stop"])
             self.assertNotIn("likely_destination",row)
 
@@ -188,6 +190,6 @@ class AndroidTimelineTests(unittest.TestCase):
         bus = dict(bus_id="UNMAPPED",gps_fix_time=NOW-10,speed_history=BUS["speed_history"])
         row = json.loads(format_response(json.dumps({"buses":[bus]}),NOW))["buses"][0]
         self.assertIn("GPS timeline · IST",row["likely_towards"])
-        self.assertIn("Previous fix",row["likely_towards"])
+        self.assertIn("Near Jagat Farm",row["likely_towards"])
         self.assertNotIn("~",row["likely_towards"])
         self.assertNotIn("likely_next_stop",row)
