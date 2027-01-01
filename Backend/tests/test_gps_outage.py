@@ -10,7 +10,16 @@ class OutageTest(unittest.TestCase):
         self.db.execute("CREATE TABLE maintenance_settings(id INTEGER, gps_outage TEXT, gps_recovery TEXT)")
         self.db.execute("INSERT INTO maintenance_settings VALUES(1,NULL,NULL)")
         self.watch = gps.Monitor(lambda down: gps.persist(self.db.cursor(), False, down))
-        self.ok = [{"gps_freshness": "fresh"}]
+        from unittest.mock import patch
+        clock = patch.object(gps.time, "time", return_value=1800000000)
+        clock.start()
+        self.addCleanup(clock.stop)
+        self.seq = 0
+
+    @property
+    def ok(self):
+        self.seq += 1
+        return [{"bus_id": "A", "gps_fix_time": 1799999990 + self.seq}]
 
     def event(self):
         return self.db.execute("SELECT gps_outage FROM maintenance_settings").fetchone()[0]
@@ -93,3 +102,49 @@ class OutageTest(unittest.TestCase):
         for _ in range(3):
             self.watch.observe([])
         self.assertIsNone(recovery())
+
+    def test_timestamp_over_snapshot(self):
+        now = 1800000000
+        rows = [dict(bus_id="A", gps_fix_time=now-1300, snapshot_age_seconds=0),
+                dict(bus_id="A", gps_fix_time=now, vehicle_status="no_signal"),
+                dict(bus_id="A", gps_fix_time=now+3600)]
+        self.assertEqual(gps.fix_times(rows, now), {"A": now-1300})
+
+    def test_stalled_worker_and_distinct_recovery_fixes(self):
+        from unittest.mock import Mock, patch
+        stop = Mock()
+        stop.is_set.side_effect = [False] * 6 + [True]
+        transitions = []
+        fixes = [{"A": x} for x in [100, 100, 100, 100, 990, 999]]
+        with patch.object(gps, "worker_fix", side_effect=fixes), patch.object(gps.time, "time", return_value=1000):
+            gps.watch_worker(None, None, stop, lambda: False, transitions.append)
+        self.assertEqual(transitions, [True, True, False])
+
+    def test_one_parked_bus_advancing_below_fleet_maximum(self):
+        events = []
+        monitor = gps.Monitor(events.append)
+        now = 1800000000
+        fleet = {str(i): now-500 for i in range(106)}
+        fleet["0"] = now
+        for n in range(6):
+            fleet["1"] += 1
+            monitor.sample(fleet, False, now+n)
+        self.assertNotIn(True, events)
+        for n in range(3):
+            monitor.sample(fleet, False, now+10+n)
+        self.assertTrue(events[-1])
+
+    def test_ist_grace(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        def instant(h, m):
+            return datetime(2027, 1, 2, h, m, tzinfo=ZoneInfo("Asia/Kolkata")).timestamp()
+        events = []
+        monitor = gps.Monitor(events.append)
+        for h, m in [(1,58), (1,59), (2,0), (3,0), (4,59), (5,0), (5,1)]:
+            monitor.sample({}, False, instant(h,m))
+        self.assertEqual(events, [])
+        monitor.sample({}, False, instant(5,2))
+        for m in [20,21]:
+            monitor.sample({"1":instant(3,m)}, False, instant(3,m))
+        self.assertEqual(events, [True, False])
