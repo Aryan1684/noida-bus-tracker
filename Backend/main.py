@@ -392,6 +392,10 @@ def startup_live_gps_collector():
             election.start(DATABASE_CONFIG["ml"], activate)
         else:
             activate()
+    if BACKEND_ROLE == "api":
+        threading.Thread(target=gps_outage.watch_worker, name="gps-worker-freshness", daemon=True,
+                         args=(BACKEND_CONFIG, os.getenv("TRACKER_BACKUP_WORKER_URL", "").strip().rstrip("/"),
+                               _maintenance_refresh_stop, _night_optimization_active, _record_gps_status)).start()
     start_database_health()
     if BACKEND_ROLE != "processing":
         threading.Thread(target=android_push.verify_on_startup, name="fcm-validation", daemon=True).start()
@@ -1066,9 +1070,12 @@ def map_config():
 
 
 @app.get("/api/health")
-async def api_health():
+async def api_health(fix_status: bool = False):
     details = _health_details()
-    return {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+    result = {key: details[key] for key in ("status", "snapshot_age_seconds", "bus_count")}
+    if fix_status and BACKEND_ROLE == "processing":
+        result["newest_gps_fix"] = gps_outage.newest_fix(get_cached_direct_live_buses(), time.time())
+    return result
 
 
 @app.get("/api/admin/backend-status")
