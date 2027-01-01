@@ -151,13 +151,14 @@ test("N-R2 has separate road previews and eight departures each way without inve
     const {mappedRoute,visibleStopEntries}=await import("../frontend/fleet-catalogue.mjs");
     const route=mappedRoute(network,"N-R2");
     assert.equal(route.previewOnly,true);
+    assert.equal(route.directions,undefined); // Legacy Android trip planner
     assert.deepEqual(Object.values(route.departures).map(times=>times.length),[8,8]);
     assert.ok(!all.some(l=>l.id==="N-R2"));
     assert.ok(!visibleStopEntries(network).some(([name])=>["Dankaur","Dankaur (Yamuna Expressway)","Rabupura"].includes(name)));
     assert.notDeepEqual(route.paths[0],route.paths[1].slice().reverse());
     for(const [i,path] of route.paths.entries()){
         assert.deepEqual(path[i?0:path.length-1],network.stops["Noida International Airport"]);
-        const refs=route.directions[i].stops;
+        const refs=route.previewDirections[i].stops;
         assert.ok(!refs.includes("Dankaur"));
         assert.ok(refs.includes("Dankaur (Yamuna Expressway)") && refs.includes("Rabupura"));
         const crossings=[];

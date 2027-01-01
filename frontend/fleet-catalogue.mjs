@@ -30,3 +30,9 @@ export function visibleStopEntries(network) {
     return entries;
 }
 
+
+// Build 46 plans trips from every directions array, even on preview-only routes.
+// Keep unconfirmed road references separate in the shared Android/web file.
+export function mapDirections(route) {
+    return route?.previewDirections ?? route?.directions ?? [];
+}

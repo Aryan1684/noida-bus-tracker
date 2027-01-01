@@ -15,7 +15,7 @@ import {
 } from "./fleet-motion.mjs";
 import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=16";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
-import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
+import { mappedRoutes, mappedRoute, mapDirections } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(5000);
 let pollTimer;
@@ -440,8 +440,8 @@ function renderDetail() {
             controls.append(city);
             nodes.push(controls);
         }
-        const directions = Array.isArray(r.directions) && r.directions.length
-            ? r.directions : [{stops:r.stops}];
+        const directions = mapDirections(r).length
+            ? mapDirections(r) : [{stops:r.stops}];
         if(!selection.cityReturn && r.paths.length===directions.length && r.paths.length>1){
             const controls=node("div","route-direction-controls");
             const both=node("button","","Both directions");both.type="button";both.dataset.item="direction-both";both.setAttribute("aria-pressed",String(routeDirectionIndex===null));

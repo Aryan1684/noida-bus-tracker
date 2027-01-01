@@ -47069,11 +47069,6 @@
       "name": "N-R2 · Botanical Garden ↔ Noida International Airport · Route preview",
       "stops": [
         "Botanical Garden (Expressway)",
-        "Advant Sector 142",
-        "Pari Chowk Gol Chakkar",
-        "Galgotia University",
-        "Dankaur (Yamuna Expressway)",
-        "Rabupura",
         "Noida International Airport"
       ],
       "paths": [
@@ -52586,7 +52581,29 @@
       "geometryStatus": "provisional_up_down",
       "color": "#1d4ed8",
       "previewOnly": true,
-      "directions": [
+      "departures": {
+        "N-R2 · Botanical Garden → Airport": [
+          "07:00",
+          "08:00",
+          "09:00",
+          "09:30",
+          "15:00",
+          "17:00",
+          "17:45",
+          "18:00"
+        ],
+        "N-R2 · Airport → Botanical Garden": [
+          "10:00",
+          "12:00",
+          "12:30",
+          "13:00",
+          "18:30",
+          "20:00",
+          "21:00",
+          "21:30"
+        ]
+      },
+      "previewDirections": [
         {
           "label": "UP · Botanical Garden → Airport",
           "status": "Rabupura entry and boarding point are approximate.",
@@ -52613,29 +52630,7 @@
             "Botanical Garden (Expressway)"
           ]
         }
-      ],
-      "departures": {
-        "N-R2 · Botanical Garden → Airport": [
-          "07:00",
-          "08:00",
-          "09:00",
-          "09:30",
-          "15:00",
-          "17:00",
-          "17:45",
-          "18:00"
-        ],
-        "N-R2 · Airport → Botanical Garden": [
-          "10:00",
-          "12:00",
-          "12:30",
-          "13:00",
-          "18:30",
-          "20:00",
-          "21:00",
-          "21:30"
-        ]
-      }
+      ]
     },
     {
       "id": "G-R14",

@@ -1627,7 +1627,7 @@ function highlightSelectedRoute(bus) {
         const choiceKey=manual?route.id:"none";
         if(select.dataset.route!==choiceKey){
             select.dataset.route=choiceKey;
-            select.replaceChildren(new Option("Both directions","both"),...(manual?(route.directions||[]).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
+            select.replaceChildren(new Option("Both directions","both"),...(manual?routeHelpers.mapDirections(route).map((d,i)=>new Option(d.label||("Direction "+(i+1)),String(i))):[]));
         }
         select.disabled=!manual;
         if(manual && select.value!=="both")direction=routeDirectionHelpers.directionOption(routeNetwork,route.id,Number(select.value));

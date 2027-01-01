@@ -1,5 +1,5 @@
 // Direction presentation only: never reverse, reroute or modify stored geometry.
-import { mappedRoute } from "./fleet-catalogue.mjs";
+import { mappedRoute, mapDirections } from "./fleet-catalogue.mjs";
 const pairs = {
     "N-R01-BOTANICAL-OUT":["R1",0],
     "N-R01-KASNA-RETURN":["R1",1],
@@ -22,8 +22,9 @@ const pairs = {
 };
 export function directionOption(network, routeId, index) {
     const route = mappedRoute(network,routeId);
-    if (!route || !Number.isInteger(index) || index<0 || route.paths.length!==route.directions?.length || !route.directions[index] || route.paths[index]?.length<2) return null;
-    return {routeId:route.id,index,path:route.paths[index],label:route.directions[index].label,status:route.directions[index].status || "",color:route.color || "#087c79",key:route.id+":"+index};
+    const directions=mapDirections(route);
+    if (!route || !Number.isInteger(index) || index<0 || route.paths.length!==directions.length || !directions[index] || route.paths[index]?.length<2) return null;
+    return {routeId:route.id,index,path:route.paths[index],label:directions[index].label,status:directions[index].status || "",color:route.color || "#087c79",key:route.id+":"+index};
 }
 // The visibility deadline is one hour after the fix; direction evidence expires
 // after two minutes. This remains stable across UI re-renders and API backoff.
