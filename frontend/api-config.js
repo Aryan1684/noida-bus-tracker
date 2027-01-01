@@ -44,11 +44,11 @@
 
     // Keep user coordinates on the device during failover. Only public fleet data
     // comes from Vercel. No location, credentials, referrer or cache buster follows.
-    async function backup(path, signal) {
+    async function backup(path, signal, silent=false) {
         const response = await fetch(backupURL, {
             signal, cache:"no-store", credentials:"omit", redirect:"error", referrerPolicy:"no-referrer"
         });
-        if (!response.ok) { showBackup(false); return response; }
+        if (!response.ok) { if (!silent) showBackup(false); return response; }
         const data = await response.json();
         if (data.mode !== "gps-only" || data.feed_state !== "available" ||
             !Array.isArray(data.buses) || !data.buses.length) throw Error("GPS unavailable");
@@ -71,7 +71,7 @@
             }).sort((a,b)=>a.distance_km-b.distance_km);
         }
         data.count = data.buses.length;
-        showBackup(true);
+        if (!silent) showBackup(true);
         return new Response(JSON.stringify(data), {headers:{
             "Content-Type":"application/json","Cache-Control":"no-store","X-Tracker-Poll-After":"30"
         }});
@@ -90,6 +90,38 @@
         }
     }
 
+    // The main feed has already been parsed to validate the primary response.
+    // Let the fleet map consume that result once without parsing GPS history twice.
+    const checkedBodies = new WeakMap();
+    function fleetBody(response) {
+        const body = checkedBodies.get(response);
+        checkedBodies.delete(response);
+        return body || response.json();
+    }
+    // A healthy HTTP snapshot can still contain only old GPS timestamps.
+    // Probe the public standby off the critical path and reuse fresh fixes on
+    // the next map tick. Never forward search coordinates to the standby.
+    let nextProbe = 0, recentBackup = [];
+    function supplementFleet(body) {
+        const now = Date.now();
+        const rows = body?.buses;
+        if (!rows?.length || body.maintenance ||
+            !rows.every(b=>Number.isFinite(b?.gps_fix_time) && now-b.gps_fix_time*1000>=120000)) return false;
+        if (now >= nextProbe) {
+            nextProbe = now + 45000;
+            timed(7000, undefined, signal=>backup("/api/buses",signal,true))
+                .then(res=>res.ok ? res.json() : null)
+                .then(data=>{recentBackup=data?.buses || [];})
+                .catch(()=>{recentBackup=[];});
+        }
+        const fresh = recentBackup.filter(b=>now-b.gps_fix_time*1000<120000 && b.gps_fix_time*1000<=now+30000);
+        if (!fresh.length) return false;
+        const merged = new Map(rows.map(b=>[b.bus_id,b]));
+        for (const b of fresh) merged.set(b.bus_id,{...b,gps_age_seconds:Math.max(0,now/1000-b.gps_fix_time)});
+        body.buses = [...merged.values()];
+        body.count = body.buses.length;
+        return true;
+    }
     async function fetchFleet(resource, options = {}) {
         const path = resource.startsWith(baseUrl + "/") ? resource.slice(baseUrl.length) : "";
         if (!/^\/api\/buses(?:\/nearby)?(?:\?|$)/.test(path) ||
@@ -105,9 +137,14 @@
                 if (!res.ok || !Array.isArray(body?.buses) ||
                     (body.feed_state && !["available","empty"].includes(body.feed_state)) ||
                     (body.buses.length && body.buses.every(bus=>bus?.snapshot_stale))) return null;
+                if (path === "/api/buses") checkedBodies.set(res,body);
                 return res;
             });
-            if (primary) { showBackup(false); return primary; }
+            if (primary) {
+                const data = checkedBodies.get(primary);
+                showBackup(Boolean(data && supplementFleet(data)));
+                return primary;
+            }
         } catch (error) {
             if (options.signal?.aborted) throw error;
         }
@@ -115,5 +152,5 @@
         try { return await timed(11000, options.signal, signal=>backup(path,signal)); }
         catch (error) { showBackup(false); throw error; }
     }
-    window.NoidaApiConfig = Object.freeze({baseUrl, fetchFleet});
+    window.NoidaApiConfig = Object.freeze({baseUrl, fetchFleet, fleetBody});
 })();

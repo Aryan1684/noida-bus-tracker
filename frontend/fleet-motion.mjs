@@ -50,6 +50,9 @@ export function observation(bus, now = Date.now()) {
     // The source sometimes labels an IST clock time with a Z suffix (same rule as ingestion).
     if (/Z$/i.test(stamp) && time > now + 300000) time = Date.parse(stamp.slice(0, -1) + "+05:30");
     if (!Number.isFinite(time) || time > now + 300000) time = null;
+    // The GPS-only standby can provide an epoch without a source timestamp.
+    const epoch = Number(bus.gps_fix_time)*1000;
+    if (Number.isFinite(epoch) && epoch>=946684800000 && epoch<=now+30000) time=epoch;
     const age = bus.gps_age_seconds;
     const ageAtRead = Number(age) + Number(bus.snapshot_age_seconds || 0);
     const freshUntil =

@@ -1,4 +1,4 @@
-import { drawCoach } from "./coach-model.mjs";
+import { fleetCanvas } from "./fleet-canvas.mjs";
 import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "";
@@ -26,25 +26,6 @@ function updateStreetScale(map, tilePixels, zoom = map.getZoom()) {
     const tilt = 26 + Math.min(22, Math.max(0, level - 13) * 3.5);
     style.setProperty("--zoom-tilt", tilt + "deg");
     map.getContainer().classList.toggle("city-scale", level < 13.5);
-}
-
-function vehicleMarker(el, map, gl, move, remove) {
-    const coach = el.querySelector(".coach");
-    let heading = -55;
-    const events = gl ? ["rotate","pitch","zoom"] : ["zoomend","coachpitch"];
-    function redraw() {
-        const z = map.getZoom() + (gl ? 1 : 0);
-        const tilt = 45 + Math.min(18,Math.max(0,z-13)*3);
-        const camera = gl ? map.getPitch() : map.getContainer().classList.contains("model-view") ? 70 : 0;
-        const relative = heading - (gl ? map.getBearing() : 0);
-        drawCoach(coach,relative,Math.max(camera,tilt));
-    }
-    events.forEach(event => map.on(event,redraw));
-    redraw();
-    return {
-        move(point,angle) { heading=angle; move(point); redraw(); },
-        remove() { events.forEach(event => map.off(event,redraw)); remove(); }
-    };
 }
 
 function roadFeatures(network) {
@@ -83,6 +64,7 @@ function glView(map, network, select, onDrag) {
     for (const event of ["zoom","rotate","pitch"]) map.on(event,syncCamera);
     syncCamera();
     const roads = roadFeatures(network);
+    const busPin = fleetCanvas(map,true,streetScale);
     const visible = { routes: true, stops: true };
     let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null, animateNextArrows=false;
     function renderArrows(animate=false){
@@ -157,6 +139,7 @@ function glView(map, network, select, onDrag) {
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
     return {
         marker(el, point, vehicle = false) {
+            if (vehicle) return busPin(el,point,-55);
             const marker = new maplibregl.Marker({
                 element: el,
                 rotationAlignment: "viewport",
@@ -164,7 +147,6 @@ function glView(map, network, select, onDrag) {
             })
                 .setLngLat(point)
                 .addTo(map);
-            if (vehicle) return vehicleMarker(el,map,true,p=>marker.setLngLat(p),()=>marker.remove());
             return { move: (p) => marker.setLngLat(p), remove: () => marker.remove() };
         },
         onStreetViewChange(refresh) {
@@ -215,6 +197,8 @@ function glView(map, network, select, onDrag) {
             });
         },
         layers(toggles, route, direction=null) {
+            if (selectedRoute===route && selectedDirection?.key===direction?.key &&
+                visible.routes===toggles.routes && visible.stops===toggles.stops) return;
             Object.assign(visible, toggles);
             selectedRoute = route;
             selectedDirection=direction;
@@ -271,13 +255,14 @@ async function flatView(network, select, onDrag) {
         if (!f.properties.preview) line.addTo(roads);
         return [f.properties.id, line, f.properties.preview];
     });
+    const busPin = fleetCanvas(map,false,streetScale);
     function marker(el, point, group = map, vehicle = false) {
+        if (vehicle) return busPin(el,point,-55);
         const size = vehicle ? [32, 38] : [14, 14];
         const pin = L.marker(toLatLng(point), {
             icon: L.divIcon({ html: el, className: "", iconSize: size }),
             keyboard: false,
         }).addTo(group);
-        if (vehicle) return vehicleMarker(el,map,false,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
     for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
