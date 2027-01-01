@@ -168,8 +168,9 @@ def _forward(method, path, query, headers, origin, token):
                     result_headers[key] = upstream.headers[key]
             body = bytes(chunks)
             if (upstream.status_code == 200 and path in ("/api/buses", "/api/buses/nearby")
-                    and upstream.headers.get("x-tracker-stop-format") != "5"):
-                upgraded = upgrade_worker_payload(body, time.time(), names_only=upstream.headers.get("x-tracker-stop-format") == "4")
+                    and upstream.headers.get("x-tracker-stop-format") != "6"):
+                version = upstream.headers.get("x-tracker-stop-format")
+                upgraded = upgrade_worker_payload(body, time.time(), names_only=version == "4", depot_only=version == "5")
                 if len(upgraded) <= limit:
                     body = upgraded
             response = Response(body, status_code=upstream.status_code, headers=result_headers)

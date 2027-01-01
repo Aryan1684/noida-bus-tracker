@@ -3,12 +3,12 @@ import json
 from services.stop_names import named_stops
 
 from services.early_routes import with_early_route, with_route_only
-from services.stationary_stops import stopped_card
+from services.stationary_stops import sector90_card, stopped_card
 from services.stop_continuity import can_keep
 
 
-def public_stop(bus, now, parking=()):
-    return named_stops(stopped_card(_estimate(bus, now), now, parking))
+def public_stop(bus, now):
+    return named_stops(stopped_card(_estimate(bus, now), now))
 
 
 def _estimate(bus, now):
@@ -37,7 +37,7 @@ def _estimate(bus, now):
                 eta_status="unavailable", eta_label="ETA unavailable while estimates refresh")
 
 
-def upgrade_worker_payload(body, now, names_only=False):
+def upgrade_worker_payload(body, now, names_only=False, depot_only=False):
     """Support staggered deploys where an API receives the old collector format."""
     try:
         data = json.loads(body)
@@ -46,7 +46,12 @@ def upgrade_worker_payload(body, now, names_only=False):
         changed = False
         for index, bus in enumerate(data["buses"]):
             if isinstance(bus, dict):
-                row = named_stops(bus) if names_only else public_stop(bus, now)
+                if depot_only:
+                    row = sector90_card(bus, now)
+                elif names_only:
+                    row = named_stops(sector90_card(bus, now))
+                else:
+                    row = public_stop(bus, now)
                 if row is not bus:
                     data["buses"][index] = row
                     changed = True

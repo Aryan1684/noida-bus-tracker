@@ -66,35 +66,41 @@ def _stationary_fix(bus, now):
 SECTOR90_PARKING = (28.5149, 77.40855)
 
 
-def sector90_parking(buses, now):
-    """Count distinct fresh stopped vehicles before nearby radius filtering."""
-    parked = set()
-    for bus in buses:
-        key = str(bus.get("bus_id") or "").strip().upper()
-        sample = _stationary_fix(bus, now)
-        if key and sample and calculate_distance(*sample[0], *SECTOR90_PARKING) <= STOP_RADIUS_KM:
-            parked.add(key)
-    return parked if len(parked) >= 10 else set()
+SECTOR90_LABEL = "Noida Sector 90 Bus Depot"
 
 
-def stopped_card(bus, now, parking=()):
+def sector90_card(bus, now):
+    """Apply the depot label even when the response contains just one bus."""
+    sample = _stationary_fix(bus, now)
+    if not sample or calculate_distance(*sample[0], *SECTOR90_PARKING) > STOP_RADIUS_KM:
+        return bus
+    return _parked_card(bus, SECTOR90_LABEL, confirmed=True)
+
+
+def _parked_card(bus, depot, confirmed=False):
+    result = dict(bus, likely_depot=depot, nearby_place=("At " if confirmed else "Likely at ") + depot,
+                  nearby_place_source="gps_depot", movement_status="stationary",
+                  likely_next_stop=None, likely_towards=None, stop_source=None,
+                  eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",
+                  eta_label="ETA unavailable while parked")
+    if confirmed:
+        result["nearby_landmark"] = depot
+    result.pop("previous_route_estimate", None)
+    result.pop("stopped_at", None)
+    return result
+
+
+def stopped_card(bus, now):
     sample = _stationary_fix(bus, now)
     if not sample:
         return bus
     here, fix = sample
     history = bus.get("speed_history")
-    clustered = (str(bus.get("bus_id") or "").strip().upper() in parking
-                 and calculate_distance(*here, *SECTOR90_PARKING) <= STOP_RADIUS_KM)
-    depot = "Sector 90 Depot" if clustered else parked_depot(here, fix, history)
+    if calculate_distance(*here, *SECTOR90_PARKING) <= STOP_RADIUS_KM:
+        return _parked_card(bus, SECTOR90_LABEL, confirmed=True)
+    depot = parked_depot(here, fix, history)
     if depot:
-        result = dict(bus, likely_depot=depot, nearby_place=("At " if clustered else "Likely at ") + depot,
-                      nearby_place_source="gps_depot", movement_status="stationary",
-                      likely_next_stop=None, likely_towards=None, stop_source=None,
-                      eta_minutes=None, eta_min=None, eta_max=None, eta_status="unavailable",
-                      eta_label="ETA unavailable while parked")
-        result.pop("previous_route_estimate", None)
-        result.pop("stopped_at", None)
-        return result
+        return _parked_card(bus, depot)
     a, b = (int(v*1000) for v in here)
     candidates = []
     for x in range(a-2, a+3):
