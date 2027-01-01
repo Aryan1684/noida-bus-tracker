@@ -7,8 +7,8 @@ class OutageTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
-        self.db.execute("CREATE TABLE maintenance_settings(id INTEGER, gps_outage TEXT)")
-        self.db.execute("INSERT INTO maintenance_settings VALUES(1,NULL)")
+        self.db.execute("CREATE TABLE maintenance_settings(id INTEGER, gps_outage TEXT, gps_recovery TEXT)")
+        self.db.execute("INSERT INTO maintenance_settings VALUES(1,NULL,NULL)")
         self.watch = gps.Monitor(lambda down: gps.persist(self.db.cursor(), False, down))
         self.ok = [{"gps_freshness": "fresh"}]
 
@@ -69,3 +69,27 @@ class OutageTest(unittest.TestCase):
             self.assertEqual(duplicate.exception.status_code, 409)
             deliver.assert_called_once()
             self.assertEqual(deliver.call_args.args[0]["android"]["ttl"], "120s")
+
+    def test_recovery_only_once_after_reopening(self):
+        def recovery():
+            return self.db.execute("SELECT gps_recovery FROM maintenance_settings").fetchone()[0]
+
+        self.watch.observe(self.ok)
+        self.watch.observe(self.ok)
+        self.assertIsNone(recovery())
+        for _ in range(3):
+            self.watch.observe([])
+        down = self.event()
+        self.watch.observe(self.ok)
+        self.assertIsNone(recovery())
+        self.watch.observe(self.ok)
+        up = recovery()
+        self.assertTrue(up)
+        self.assertNotEqual(up, down)
+        self.watch.observe(self.ok)
+        self.assertEqual(recovery(), up)
+        self.assertIsNone(gps.bulletin(dict(enabled=True, gps_recovery=up)))
+        self.assertEqual(gps.bulletin(dict(enabled=False, gps_recovery=up))[0], up)
+        for _ in range(3):
+            self.watch.observe([])
+        self.assertIsNone(recovery())
