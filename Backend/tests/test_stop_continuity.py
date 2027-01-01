@@ -151,6 +151,7 @@ class DepotTests(unittest.TestCase):
         return public_stop(row, now)
 
     def test_parking(self):
+        self.assertEqual(self.card(28.5149, 77.40855)["nearby_place"], "At Noida Sector 90 Bus Depot")
         card = self.card()
         self.assertEqual(card["nearby_place"], "Likely at Sector 90 Depot")
         self.assertIsNone(card["likely_next_stop"])
@@ -161,7 +162,7 @@ class DepotTests(unittest.TestCase):
 
     def test_exclusions(self):
         for row in (self.card(speed=5), self.card(is_stale=True), self.card(ages=(180, 90)),
-                    self.card(ages=(600, 20)), self.card(28.5149, 77.40855),
+                    self.card(ages=(600, 20)), self.card(28.5149, 77.40855, speed=5),
                     self.card(28.5350, 77.3890), self.card(28.57684, 77.35787)):
             self.assertNotIn("likely_depot", row)
 
