@@ -27,17 +27,26 @@ class Monitor:
 
 def persist(cursor, postgres, down):
     # Conditional update keeps one incident ID across concurrent collectors.
+    marker = "%s" if postgres else "?"
+    value = f"{int(time.time())}:{uuid.uuid4()}"
     if down:
-        marker = "%s" if postgres else "?"
-        value = f"{int(time.time())}:{uuid.uuid4()}"
-        cursor.execute(f"UPDATE maintenance_settings SET gps_outage={marker} "
+        cursor.execute(f"UPDATE maintenance_settings SET gps_recovery=NULL, gps_outage={marker} "
                        "WHERE id=1 AND gps_outage IS NULL", (value,))
     else:
-        cursor.execute("UPDATE maintenance_settings SET gps_outage=NULL "
-                       "WHERE id=1 AND gps_outage IS NOT NULL")
+        cursor.execute(f"UPDATE maintenance_settings SET gps_outage=NULL, gps_recovery={marker} "
+                       "WHERE id=1 AND gps_outage IS NOT NULL", (value,))
 
 
 def overlay(state):
     if state.get("gps_outage") and not state.get("enabled"):
         state.update(enabled=True, kind="gps_outage", message=MESSAGE, expires_at=None)
     return state
+
+
+def bulletin(state):
+    if state.get("gps_outage") and state.get("kind") == "gps_outage":
+        return state["gps_outage"], "🚨 𝗟𝗜𝗩𝗘 𝗧𝗥𝗔𝗖𝗞𝗜𝗡𝗚 𝗨𝗡𝗔𝗩𝗔𝗜𝗟𝗔𝗕𝗟𝗘", MESSAGE
+    if state.get("gps_recovery") and not state.get("enabled") and not state.get("gps_outage"):
+        return (state["gps_recovery"], "🟢 𝗟𝗜𝗩𝗘 𝗧𝗥𝗔𝗖𝗞𝗜𝗡𝗚 𝗥𝗘𝗦𝗧𝗢𝗥𝗘𝗗",
+                "UPSRTC GPS updates are back. You can track your bus live again. Thanks for your patience! 🙏")
+    return None
