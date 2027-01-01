@@ -57,7 +57,7 @@ def _wait_for_cycle(event, seconds, night):
             return
 
 
-def _run(enrich=None):
+def _run(enrich=None, observe=None):
     global _latest_capture
     while not _stop_event.is_set():
         if _paused():
@@ -66,6 +66,7 @@ def _run(enrich=None):
         night = night_optimization_active()
         interval = NIGHT_GPS_SECONDS if night else INTERVAL_SECONDS
         started = time.monotonic()
+        captured = None
         try:
             captured = capture_live_snapshot()
             with _snapshot_lock:
@@ -73,6 +74,11 @@ def _run(enrich=None):
                 _snapshot_ready.set()
         except Exception as error:
             print(f"GPS capture failed: {type(error).__name__}", flush=True)
+        if observe:
+            try:
+                observe(captured[1] if captured else [], night)
+            except Exception as error:
+                print(f"GPS status update failed: {type(error).__name__}", flush=True)
         _wait_for_cycle(_stop_event, max(1, interval - (time.monotonic() - started)), night)
 
 
@@ -192,7 +198,7 @@ def _run_forecast_training(trainer_only=False):
         _wait_for_cycle(_training_stop_event, FORECAST_TRAIN_CHECK_SECONDS, night)
 
 
-def start_collector(enrich=None, paused=None, night_mode=None):
+def start_collector(enrich=None, paused=None, night_mode=None, observe=None):
     global _thread, _training_thread, _processing_thread, _history_thread, _paused, _night_mode
     _paused = paused or (lambda: False)
     _night_mode = night_mode or (lambda: False)
@@ -204,7 +210,7 @@ def start_collector(enrich=None, paused=None, night_mode=None):
     if not (_thread and _thread.is_alive()):
         _thread = threading.Thread(
             target=_run,
-            args=(enrich,),
+            args=(enrich, observe),
             name="live-gps-collector",
             daemon=True,
         )

@@ -124,12 +124,18 @@ def dashboard(x_admin_token: str | None = Header(None)):
 @router.post("/api/admin/push")
 def send(msg: Message, x_admin_token: str | None = Header(None)):
     authorize(x_admin_token)
+    return submit(msg)
+
+
+def submit(msg: Message, *, outage=False):
     if not msg.title.strip() or not msg.body.strip():
         raise HTTPException(422, "Title and message required")
     try:
         payload = message(msg)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+    if outage:
+        payload["android"].update(ttl="120s", collapse_key="gps_outage")
     issue = setup_issue()
     if issue:
         raise HTTPException(503, issue)

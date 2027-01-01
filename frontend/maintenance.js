@@ -15,7 +15,7 @@
     window.location.replace(fromFleet?"./fleet.html":"./");
   }
   function tick(){
-    if(!endAt){timer.hidden=true;note.textContent="Our team is working to bring the tracker back as soon as possible.";return}
+    if(!endAt){timer.hidden=true;note.textContent="This page will reopen automatically when tracking resumes.";return}
     timer.hidden=false;
     var total=Math.max(0,Math.floor((endAt-Date.now())/1000));
     document.getElementById("hours").textContent=pad(Math.floor(total/3600));

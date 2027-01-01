@@ -43,7 +43,7 @@ from services.traffic_history import traffic_history
 from services import fleet_redis
 from services.public_stops import public_stop
 from services.stop_names import stop_text
-from services import android_push
+from services import android_push, gps_outage
 from services.stationary_stops import sector90_parking
 from services.backend_role import BackendRoleMiddleware, read_config, offload_reports, process_rss_bytes
 from services.collector_guard import CollectorElection, start_collector_guard
@@ -353,7 +353,7 @@ async def enforce_maintenance_and_disable_caching(request, call_next):
         "/api/app-experience", "/api/maintenance", "/api/web-status", "/api/health", "/api/livez", "/api/feedback", "/api/feedback/v2", "/api/feedback-status", "/api/android-version", "/api/android-download",
     }
     if path.startswith("/api/") and path not in maintenance_exempt_paths and not path.startswith("/api/admin/") and getattr(request, "method", "GET") != "OPTIONS":
-        maintenance = get_cached_maintenance_settings(raw=True)
+        maintenance = gps_outage.overlay(get_cached_maintenance_settings(raw=True))
         if maintenance.get("enabled"):
             return JSONResponse(
                 status_code=503,
@@ -386,7 +386,8 @@ def startup_live_gps_collector():
     start_maintenance_status_refresh()
     if BACKEND_ROLE != "api":
         def activate():
-            start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active)
+            start_collector(enrich=_enrich_nearby_buses_with_history, night_mode=_night_optimization_active,
+                            observe=gps_outage.Monitor(_record_gps_status).observe)
         if election:
             election.start(DATABASE_CONFIG["ml"], activate)
         else:
@@ -463,6 +464,8 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS android_notice_message TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS night_sleep_config TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS seasonal_events TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS gps_outage TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS gps_recovery TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -490,6 +493,10 @@ def _ensure_maintenance_table(connection):
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN night_sleep_config TEXT")
         if "seasonal_events" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN seasonal_events TEXT")
+        if "gps_recovery" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN gps_recovery TEXT")
+        if "gps_outage" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN gps_outage TEXT")
         if "expires_at" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN expires_at INTEGER")
         connection.execute("INSERT OR IGNORE INTO maintenance_settings (id, enabled) VALUES (1, 0)")
@@ -512,7 +519,7 @@ def _maintenance_row():
     with settings_pool.checkout(ANALYTICS_DATABASE_URL, analytics_connect) as connection:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config, gps_outage, gps_recovery FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -536,6 +543,8 @@ def _maintenance_row():
             "message": message,
             "updated_at": str(updated_at) if updated_at is not None else None,
             "expires_at": int(expires_at) if expires_at is not None else None,
+            "gps_outage": row[10],
+            "gps_recovery": row[11],
             "android_minimum": row[4],
             "android_targets": row[5].split(",") if row[5] else [],
             "android_target_version": row[6],
@@ -557,7 +566,18 @@ def get_cached_maintenance_settings(raw=False):
         sleep = night_sleep.effective(state["night_sleep_config"])
         if sleep["active"]:
             state.update(enabled=True, kind="sleep", message=sleep["message"] + " Live tracking is taking its scheduled nightly nap.", expires_at=sleep["end_at"], sleep_start_at=sleep["start_at"], sleep_lines=sleep["lines"])
-    return state
+    return state if raw else gps_outage.overlay(state)
+
+
+def _record_gps_status(down):
+    if bool(get_cached_maintenance_settings(raw=True).get("gps_outage")) == down:
+        return
+    with settings_pool.checkout(ANALYTICS_DATABASE_URL, analytics_connect) as connection:
+        _ensure_maintenance_schema_once(connection)
+        with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
+            gps_outage.persist(cursor, bool(ANALYTICS_DATABASE_URL), down)
+        connection.commit()
+    refresh_maintenance_cache()
 
 
 def refresh_maintenance_cache():
@@ -578,8 +598,27 @@ def refresh_maintenance_cache():
 
 
 def _maintenance_status_refresh_loop():
+    submitted = None
     while not _maintenance_refresh_stop.wait(MAINTENANCE_REFRESH_SECONDS):
         refresh_maintenance_cache()
+        if BACKEND_ROLE == "processing" or _maintenance_last_error:
+            continue
+        state = get_cached_maintenance_settings()
+        notice = gps_outage.bulletin(state)
+        if not notice or notice[0] == submitted:
+            continue
+        try:
+            event, title, body = notice
+            started, incident = event.split(":")
+            if time.time() - int(started) > 300:
+                continue
+            msg = android_push.Message(id=incident, title=title, body=body)
+            android_push.submit(msg, outage=True)
+            submitted = event
+        except Exception as error:
+            if getattr(error, "status_code", None) in (409, 502):
+                submitted = event
+            print(f"GPS notification status: {type(error).__name__}", flush=True)
 
 
 def start_maintenance_status_refresh():
@@ -654,7 +693,7 @@ def write_maintenance_settings(enabled: bool, message: str | None, duration_minu
 
 @app.get("/api/maintenance")
 def public_maintenance_status():
-    settings = get_cached_maintenance_settings(raw=True)
+    settings = gps_outage.overlay(get_cached_maintenance_settings(raw=True))
     return {key: settings.get(key) for key in ("enabled","message","updated_at","expires_at")}
 
 
