@@ -465,6 +465,7 @@ def _ensure_maintenance_table(connection):
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS night_sleep_config TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS seasonal_events TEXT")
             cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS gps_outage TEXT")
+            cursor.execute("ALTER TABLE maintenance_settings ADD COLUMN IF NOT EXISTS gps_recovery TEXT")
             secure_tracker_table(cursor, "maintenance_settings")
             cursor.execute("""
                 INSERT INTO maintenance_settings (id, enabled)
@@ -492,6 +493,8 @@ def _ensure_maintenance_table(connection):
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN night_sleep_config TEXT")
         if "seasonal_events" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN seasonal_events TEXT")
+        if "gps_recovery" not in columns:
+            connection.execute("ALTER TABLE maintenance_settings ADD COLUMN gps_recovery TEXT")
         if "gps_outage" not in columns:
             connection.execute("ALTER TABLE maintenance_settings ADD COLUMN gps_outage TEXT")
         if "expires_at" not in columns:
@@ -516,7 +519,7 @@ def _maintenance_row():
     with settings_pool.checkout(ANALYTICS_DATABASE_URL, analytics_connect) as connection:
         _ensure_maintenance_schema_once(connection)
         with connection.cursor() if ANALYTICS_DATABASE_URL else _sqlite_cursor(connection) as cursor:
-            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config, gps_outage FROM maintenance_settings WHERE id = 1")
+            cursor.execute("SELECT enabled, message, updated_at, expires_at, android_minimum, android_targets, android_target_version, android_notice_version, android_notice_message, night_sleep_config, gps_outage, gps_recovery FROM maintenance_settings WHERE id = 1")
             row = cursor.fetchone()
         if row is None:
             return {
@@ -541,6 +544,7 @@ def _maintenance_row():
             "updated_at": str(updated_at) if updated_at is not None else None,
             "expires_at": int(expires_at) if expires_at is not None else None,
             "gps_outage": row[10],
+            "gps_recovery": row[11],
             "android_minimum": row[4],
             "android_targets": row[5].split(",") if row[5] else [],
             "android_target_version": row[6],
@@ -600,15 +604,15 @@ def _maintenance_status_refresh_loop():
         if BACKEND_ROLE == "processing" or _maintenance_last_error:
             continue
         state = get_cached_maintenance_settings()
-        event = state.get("gps_outage")
-        if not event or event == submitted or state.get("kind") != "gps_outage":
+        notice = gps_outage.bulletin(state)
+        if not notice or notice[0] == submitted:
             continue
         try:
+            event, title, body = notice
             started, incident = event.split(":")
             if time.time() - int(started) > 300:
                 continue
-            msg = android_push.Message(id=incident, title="🚨 𝗟𝗜𝗩𝗘 𝗧𝗥𝗔𝗖𝗞𝗜𝗡𝗚 𝗨𝗡𝗔𝗩𝗔𝗜𝗟𝗔𝗕𝗟𝗘",
-                                       body=gps_outage.MESSAGE)
+            msg = android_push.Message(id=incident, title=title, body=body)
             android_push.submit(msg, outage=True)
             submitted = event
         except Exception as error:
