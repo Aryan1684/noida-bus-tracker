@@ -13,7 +13,7 @@ function setup(send,fast=false){
         Response,URL,AbortController,clearTimeout,setTimeout:fast?(fn=>setTimeout(fn,2)):setTimeout,
         fetch:(url,opts)=>{calls.push([url,opts]);return send(url,opts,calls.length);}});
     const api=window.NoidaApiConfig;
-    return {calls,read:(path='/api/buses',opts={})=>api.fetchFleet(api.baseUrl+path,opts)};
+    return {calls,body:api.fleetBody,read:(path='/api/buses',opts={})=>api.fetchFleet(api.baseUrl+path,opts)};
 }
 test('outage, nearby on device, then automatic recovery',async()=>{
     for(const fault of [()=>{throw TypeError('offline')},()=>new Response('',{status:502}),
@@ -51,4 +51,23 @@ test('no invented positions when both sources are down or GPS is obsolete',async
     const {read}=setup(url=>url===backup?Response.json({mode:'gps-only',feed_state:'available',
         buses:[{...fix,gps_fix_time:Date.now()/1000-200}]}):new Response('',{status:502}));
     await assert.rejects(read(),/Expired GPS/);
+});
+
+test('old fleet fixes get a single background standby check without removing other buses',async()=>{
+    const old={...fix,gps_fix_time:Date.now()/1000-600};
+    const {calls,read,body}=setup(url=>url===backup ? gps() : Response.json({buses:[old,{...old,bus_id:'Other'}]}));
+    const initial=await body(await read());
+    assert.equal(initial.buses[0].gps_fix_time,old.gps_fix_time);
+    await new Promise(resolve=>setImmediate(resolve));
+    const next=await body(await read());
+    assert.equal(next.buses.find(b=>b.bus_id==='B').gps_fix_time,fix.gps_fix_time);
+    assert.ok(next.buses.some(b=>b.bus_id==='Other'));
+    assert.equal(calls.filter(([url])=>url===backup).length,1);
+});
+
+test('fresh fleet and nearby searches do not trigger background probes',async()=>{
+    const {calls,read,body}=setup((url,opts,n)=>Response.json({buses:[n===1?fix:{...fix,gps_fix_time:Date.now()/1000-600}]}));
+    await body(await read());
+    await read('/api/buses/nearby?lat=28.5&lon=77.4');
+    assert.equal(calls.length,2);
 });

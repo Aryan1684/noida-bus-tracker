@@ -8,7 +8,7 @@ function stopName(name) {
 }
 
 export function lines(network) {
-    return mappedRoutes(network).flatMap(route => (route.directions || []).map((direction,index) => ({
+    return mappedRoutes(network).filter(route=>!route.previewOnly).flatMap(route => (route.directions || []).map((direction,index) => ({
         id: route.id, index, color:routeColor(route), label: direction.label, path: route.paths[index],
         stops: direction.stops.map(name => ({name:stopName(name), point:network.stops[name]}))
     })));
@@ -62,7 +62,7 @@ function viaName(line,between) {
 }
 
 export function direct(lines, from, to) {
-    return lines.flatMap(line => {
+    const rides = lines.flatMap(line => {
         const start = line.stops.findIndex(s=>s.name===from);
         const end = line.stops.findIndex(s=>s.name===to);
         if (start < 0 || end <= start) return [];
@@ -79,6 +79,15 @@ export function direct(lines, from, to) {
         const fare = fareFor(rideKm);
         return [{...line, from, to, origin, destination, boarding, rideKm, ridePath, via, preferred, fare}];
     }).sort((a,b)=>a.rideKm-b.rideKm);
+    // G-R17 continues the Expressway road past Pari Chowk. Keep each
+    // service's full path and boarding distance for GPS and reverse checks.
+    const express = rides.find(r=>r.id==="Expressway");
+    const airport = rides.find(r=>r.id==="G-R17");
+    if (express && airport && express.index===airport.index) {
+        express.alternate = airport;
+        return rides.filter(r=>r!==airport);
+    }
+    return rides;
 }
 
 export function fresh(bus) {
@@ -184,10 +193,12 @@ function matchingLine(network,all,routes,reverse,bus) {
 export function arrivals(network,routes,buses,{includeDirection=false}={}) {
     const matches = [], all = lines(network);
     if (!routes.length) return [];
-    const reverse = new Set(direct(all,routes[0].to,routes[0].from).map(r=>r.path));
+    const expand = rides => rides.flatMap(r=>r.alternate ? [r,r.alternate] : [r]);
+    const candidates = expand(routes);
+    const reverse = new Set(expand(direct(all,routes[0].to,routes[0].from)).map(r=>r.path));
     for (const bus of buses) {
         if (!fresh(bus) || !Number.isFinite(bus.latitude) || !Number.isFinite(bus.longitude)) continue;
-        const match = matchingLine(network,all,routes,reverse,bus);
+        const match = matchingLine(network,all,candidates,reverse,bus);
         if (!match) continue;
         const {line,position,distance,seconds,movingAgo,shared,uncertain} = match;
         const km = Math.max(0,line.boarding.km-position.km);

@@ -5,8 +5,8 @@ export function mappedRoutes(network) {
 }
 export function mappedRoute(network,id) {
     const route = network?.routes?.find(r=>r.id===id);
-    if (!route?.paths?.some(p=>p.length>1)) return null;
-    return mappedRoutes(network).find(r=>r.id===(route.aliasOf||route.id)) || route;
+    if (!route) return null;
+    return mappedRoutes(network).find(r=>r.id===(route.aliasOf||route.id)) || null;
 }
 export function routeColor(route) {
     return /^#[0-9a-f]{6}$/i.test(route?.color || "") ? route.color : "#E85D26";
@@ -15,7 +15,7 @@ const visibleStopCache = new WeakMap();
 export function visibleStopEntries(network) {
     if (!network) return [];
     if (visibleStopCache.has(network)) return visibleStopCache.get(network);
-    const active = network.routes.filter(r=>r.paths.some(p=>p.length>1));
+    const active = network.routes.filter(r=>!r.previewOnly && r.paths.some(p=>p.length>1));
     const served = new Set(active.flatMap(r=>[...r.stops,...(r.directions||[]).flatMap(d=>d.stops)]));
     const segments = active.flatMap(r=>r.paths.flatMap(path=>path.slice(1).map((b,i)=>[path[i],b])));
     const nearRoad = p => segments.some(([a,b])=>{
@@ -30,3 +30,9 @@ export function visibleStopEntries(network) {
     return entries;
 }
 
+
+// Build 46 plans trips from every directions array, even on preview-only routes.
+// Keep unconfirmed road references separate in the shared Android/web file.
+export function mapDirections(route) {
+    return route?.previewDirections ?? route?.directions ?? [];
+}

@@ -13,9 +13,9 @@ import {
     shortestTurn,
     canAnimate,
 } from "./fleet-motion.mjs";
-import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=16";
+import { createView, routeColors, visibleStopEntries } from "./fleet-view.mjs?v=17";
 import { busDirection, directionOption } from "./fleet-direction.mjs?v=2";
-import { mappedRoutes, mappedRoute } from "./fleet-catalogue.mjs";
+import { mappedRoutes, mappedRoute, mapDirections } from "./fleet-catalogue.mjs";
 import "./traffic-polling.js?v=6";
 const fleetPolling = globalThis.NoidaTrafficPolling.createPollPolicy(5000);
 let pollTimer;
@@ -87,7 +87,7 @@ function place(entry, point, heading) {
 function roadPosition(fix, heading) {
     const streets = view?.nearbyRoads?.(fix.point) || [];
     const route = mappedRoute(network,routeFor(fix));
-    const paths = streets.length ? streets : route?.paths || [];
+    const paths = streets.length ? streets : route?.previewOnly ? [] : route?.paths || [];
     return matchRoad(fix.point,paths,heading);
 }
 function settle(entry) {
@@ -104,16 +104,12 @@ function styleVehicle(entry) {
     entry.el.setAttribute("aria-label", entry.fix.id + " · " + status);
     entry.el.title = entry.el.getAttribute("aria-label");
     entry.el.hidden = !toggles.buses;
+    entry.marker?.redraw();
 }
 function attach(entry) {
     if (!view || entry.marker) return;
     const el = node("button", "vehicle");
     el.type = "button";
-    const coach = document.createElementNS("http://www.w3.org/2000/svg","svg");
-    coach.classList.add("coach");
-    coach.setAttribute("viewBox","0 0 128 128");
-    coach.setAttribute("aria-hidden","true");
-    el.append(coach);
     el.addEventListener("click", (e) => {
         e.stopPropagation();
         select("bus", entry.fix.id);
@@ -169,9 +165,6 @@ function accept(fix) {
         return;
     }
     e.fix = fix;
-    if (previous.time != null && fix.time != null && fix.time > previous.time && visualState(e) !== "Last known" && e.el && !reduced.matches && !document.hidden) {
-        e.el.animate?.([{filter:"brightness(1)"},{filter:"brightness(1.5)"},{filter:"brightness(1)"}],{duration:450});
-    }
     const movingFixes = canAnimate(previous,fix);
     e.direction = fix.heading ?? (movingFixes ? bearing(previous.point,fix.point) : null);
     e.road = roadPosition(fix,e.direction);
@@ -180,7 +173,7 @@ function accept(fix) {
     if (path) {
         e.leg = makeLeg(path);
         e.start = e.lastFrame = performance.now();
-        e.duration = Math.min(30000, Math.max(1200, fix.time - previous.time));
+        e.duration = Math.min(4000, Math.max(800, fix.time - previous.time));
     } else settle(e);
     styleVehicle(e);
 }
@@ -201,11 +194,14 @@ function sourceStatus() {
               timeZone: "Asia/Kolkata",
           }) + " IST"
         : "";
-    $("feed").textContent = status[feedState] + (checked ? " · Last checked " + checked : "");
+    const newest = Math.max(0,...Array.from(fleet.values(),entry=>entry.fix.time || 0));
+    const delayed = feedState==="online" && newest>0 && Date.now()-newest>=120000;
+    $("feed").textContent = delayed ? "GPS delayed · Newest fix " + ageText(newest)
+        : status[feedState] + (checked ? " · Last checked " + checked : "");
     const detail = $("feedDetail");
     detail.hidden = !fleetFailure;
     detail.textContent = fleetFailure?.message || "";
-    document.querySelector(".source-dot").dataset.state = feedState;
+    document.querySelector(".source-dot").dataset.state = delayed ? "offline" : feedState;
 }
 function heading(title, count) {
     const h = node("h2", "list-heading", title);
@@ -231,7 +227,7 @@ function row(kind, id, title, sub, tag) {
     return b;
 }
 function routeRow(r) {
-    return row("route", r.id, r.name, r.stops.length + " listed locations");
+    return row("route", r.aliasOf || r.id, r.name, r.previewOnly ? "Unverified road preview" : r.stops.length + " listed locations");
 }
 function empty(title, desc) {
     const box = node("div", "empty");
@@ -324,7 +320,8 @@ function selectedDirection() {
 }
 function layers() {
     const route = selection?.kind === "route" ? network?.routes.find(r=>r.id===selection.id) : null;
-    const busRoute=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix))?.id : null;
+    const assigned=selection?.kind==="bus" && fleet.has(selection.id) ? mappedRoute(network,routeFor(fleet.get(selection.id).fix)) : null;
+    const busRoute=assigned?.previewOnly ? null : assigned?.id;
     view?.layers(toggles, route?.aliasOf || route?.id || busRoute || null, selectedDirection());
     for (const e of fleet.values()) styleVehicle(e);
 }
@@ -407,7 +404,13 @@ function renderDetail() {
         }
     } else if (kind === "route") {
         const r = network.routes.find((r) => r.id === id);
-        nodes.push(
+        if (selection.cityReturn) {
+            back.textContent="← G-R17 / N-R9 departures";
+            back.onclick=()=>select("route","G-R17");
+            nodes.push(node("p","kicker","N-R9 · 19:30 IST"),
+                node("h2","detail-title","Noida International Airport → City Centre"),
+                node("p","detail-body","Scheduled return via the approximate N-R8 corridor. Confirm the intermediate stops before boarding."));
+        } else nodes.push(
             node("p", "kicker", "Route " + id),
             node("h2", "detail-title", r.name),
             node(
@@ -416,9 +419,26 @@ function renderDetail() {
                 r.note || "Road lines are approximate. Select a pinned stop to see it on the map.",
             ),
         );
-        const directions = Array.isArray(r.directions) && r.directions.length
-            ? r.directions : [{stops:r.stops}];
-        if(r.paths.length===directions.length && r.paths.length>1){
+        if (r.departures) {
+            nodes.push(heading("Scheduled departures · IST"));
+            for (const [label,times] of Object.entries(r.departures)) {
+                const line=node("p","detail-body");
+                line.append(node("strong","",label),node("br"),times.join(" · "));
+                nodes.push(line);
+            }
+            nodes.push(node("p","detail-body","UPSRTC timetable · 21 Nov 2026. Times may change."));
+        }
+        if (r.id==="G-R17") {
+            const controls=node("div","route-direction-controls");
+            const city=node("button","","N-R9 · 19:30 → City Centre ↗");
+            city.type="button";
+            city.onclick=()=>select("route","N-R8",{directionIndex:1,cityReturn:true});
+            controls.append(city);
+            nodes.push(controls);
+        }
+        const directions = mapDirections(r).length
+            ? mapDirections(r) : [{stops:r.stops}];
+        if(!selection.cityReturn && r.paths.length===directions.length && r.paths.length>1){
             const controls=node("div","route-direction-controls");
             const both=node("button","","Both directions");both.type="button";both.dataset.item="direction-both";both.setAttribute("aria-pressed",String(routeDirectionIndex===null));
             both.onclick=()=>{routeDirectionIndex=null;layers();renderDetail();};controls.append(both);
@@ -463,9 +483,9 @@ function renderDetail() {
             .find((b) => b.dataset.item === focus)
             ?.focus({ preventScroll: true });
 }
-function select(kind, id) {
-    selection = { kind, id };
-    routeDirectionIndex=null;
+function select(kind, id, {directionIndex=null, cityReturn=false}={}) {
+    selection = { kind, id, cityReturn };
+    routeDirectionIndex=directionIndex;
     following = false;
     expand(true);
     layers();
@@ -477,7 +497,7 @@ function select(kind, id) {
         window.noidaBusAnalytics?.track("bus_selected", { bus_id: id });
     } else if (kind === "route") {
         const r = network.routes.find((r) => r.id === id);
-        const points = [...r.paths.flat(), ...r.stops.map(name => network.stops[name]).filter(Boolean)];
+        const points = selectedDirection()?.path ?? [...r.paths.flat(), ...r.stops.map(name => network.stops[name]).filter(Boolean)];
         if (points.length) view?.fit(points);
     } else view?.focus(network.stops[id], 16);
     $("detail").querySelector(".back")?.focus({ preventScroll: true });
@@ -493,7 +513,7 @@ async function readFleet(path) {
         fleetPolling.observe(response);
         throw NoidaTrafficPolling.responseError(response.status, body);
     }
-    const body = await response.json();
+    const body = await (window.NoidaApiConfig?.fleetBody?.(response) ?? response.json());
     if (body?.maintenance === true) return body;
     if (!Array.isArray(body?.buses)) throw NoidaTrafficPolling.trackerError("invalid_response");
     fleetPolling.observe(response);
@@ -512,9 +532,8 @@ async function refresh(enrichmentOnly = false) {
     if (enrichmentOnly !== true) enrichmentAttempts = 0;
     $("refreshBtn").disabled = true;
     try {
-        try { network = await loadNetwork(); }
-        catch (_) { throw NoidaTrafficPolling.trackerError("network_map"); }
-        const body = await readFleet("/api/buses");
+        const [body,catalogue] = await Promise.all([readFleet("/api/buses"),loadNetwork().catch(()=>{throw NoidaTrafficPolling.trackerError("network_map");})]);
+        network = catalogue;
         if (body?.maintenance === true) {
             location.replace("./maintenance.html");
             return;
@@ -558,8 +577,8 @@ async function refresh(enrichmentOnly = false) {
         $("refreshBtn").disabled = false;
         sourceStatus();
         layers();
-        if (selection) renderDetail();
-        else renderResults();
+        if (selection?.kind==="bus") renderDetail();
+        else if (!selection && (tab==="Buses" || $("query").value.trim())) renderResults();
         scheduleFleetPoll();
     }
 }
@@ -630,6 +649,8 @@ function pruneExpiredFleet() {
     }
 }
 
+// Static roads can load in parallel with the site availability check.
+loadNetwork().catch(()=>{});
 async function init() {
     if (!(await trackerReady)) return;
     try {
@@ -704,6 +725,7 @@ async function init() {
     document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-pressed", String(b.dataset.tab===tab)));
     if(tab==="Routes") expand(true);
     renderResults();
+    refresh();
     try {
         network = await loadNetwork();
         renderResults();
@@ -741,7 +763,6 @@ async function init() {
     } catch (_) {
         notice("Service area could not load. Reload to restore the map.");
     }
-    refresh();
     let lastDirectionKey=null;
     setInterval(() => {
         if (document.hidden) return;

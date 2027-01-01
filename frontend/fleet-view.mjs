@@ -1,4 +1,4 @@
-import { drawCoach } from "./coach-model.mjs";
+import { fleetCanvas } from "./fleet-canvas.mjs";
 import { routeArrowSpacing, visibleRouteArrows, arrowElement, leafletDirectionLayer } from "./fleet-direction.mjs?v=2";
 // MapTiler's public browser key is shared with the existing nearby map.
 const mapKey = "";
@@ -28,32 +28,13 @@ function updateStreetScale(map, tilePixels, zoom = map.getZoom()) {
     map.getContainer().classList.toggle("city-scale", level < 13.5);
 }
 
-function vehicleMarker(el, map, gl, move, remove) {
-    const coach = el.querySelector(".coach");
-    let heading = -55;
-    const events = gl ? ["rotate","pitch","zoom"] : ["zoomend","coachpitch"];
-    function redraw() {
-        const z = map.getZoom() + (gl ? 1 : 0);
-        const tilt = 45 + Math.min(18,Math.max(0,z-13)*3);
-        const camera = gl ? map.getPitch() : map.getContainer().classList.contains("model-view") ? 70 : 0;
-        const relative = heading - (gl ? map.getBearing() : 0);
-        drawCoach(coach,relative,Math.max(camera,tilt));
-    }
-    events.forEach(event => map.on(event,redraw));
-    redraw();
-    return {
-        move(point,angle) { heading=angle; move(point); redraw(); },
-        remove() { events.forEach(event => map.off(event,redraw)); remove(); }
-    };
-}
-
 function roadFeatures(network) {
     // Wide R1 base and narrower orange R2 overlay preserve both colours on shared roads.
     const ordered = mappedRoutes(network).sort((a,b) => Number(a.id === "R2") - Number(b.id === "R2"));
     return ordered.flatMap((route) =>
         route.paths.map((path,index) => ({
             type: "Feature",
-            properties: { direction:index, id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
+            properties: { preview: !!route.previewOnly, direction:index, id: route.id, color: route.color || routeColors[route.id] || routeColor(route), width: route.id === "R1" || route.id === "Ek Murti" ? 6 : 3.1, priority: route.id === "R2" ? 1 : 0 },
             geometry: { type: "LineString", coordinates: path },
         })),
     );
@@ -83,6 +64,7 @@ function glView(map, network, select, onDrag) {
     for (const event of ["zoom","rotate","pitch"]) map.on(event,syncCamera);
     syncCamera();
     const roads = roadFeatures(network);
+    const busPin = fleetCanvas(map,true,streetScale);
     const visible = { routes: true, stops: true };
     let selectedRoute = null, selectedDirection = null, directionMarkers=[], directionKey=null, directionTimer=null, arrowSignature=null, animateNextArrows=false;
     function renderArrows(animate=false){
@@ -106,7 +88,7 @@ function glView(map, network, select, onDrag) {
     map.on("remove",()=>clearTimeout(directionTimer));
     function styleRoads() {
         if (!map.getLayer("fleet-roads")) return;
-        const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : null;
+        const filter = selectedDirection ? ["all",["==","id",selectedDirection.routeId],["==","direction",selectedDirection.index]] : selectedRoute ? ["==", "id", selectedRoute] : ["==","preview",false];
         for (const layer of ["fleet-casing", "fleet-roads"]) {
             map.setFilter(layer, filter);
             map.setLayoutProperty(layer, "visibility", visible.routes ? "visible" : "none");
@@ -157,6 +139,7 @@ function glView(map, network, select, onDrag) {
     const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
     return {
         marker(el, point, vehicle = false) {
+            if (vehicle) return busPin(el,point,-55);
             const marker = new maplibregl.Marker({
                 element: el,
                 rotationAlignment: "viewport",
@@ -164,7 +147,6 @@ function glView(map, network, select, onDrag) {
             })
                 .setLngLat(point)
                 .addTo(map);
-            if (vehicle) return vehicleMarker(el,map,true,p=>marker.setLngLat(p),()=>marker.remove());
             return { move: (p) => marker.setLngLat(p), remove: () => marker.remove() };
         },
         onStreetViewChange(refresh) {
@@ -215,6 +197,8 @@ function glView(map, network, select, onDrag) {
             });
         },
         layers(toggles, route, direction=null) {
+            if (selectedRoute===route && selectedDirection?.key===direction?.key &&
+                visible.routes===toggles.routes && visible.stops===toggles.stops) return;
             Object.assign(visible, toggles);
             selectedRoute = route;
             selectedDirection=direction;
@@ -267,16 +251,18 @@ async function flatView(network, select, onDrag) {
             opacity: .95,
             color: f.properties.color,
         });
-        line.on("click", () => select("route", f.properties.id)).addTo(roads);
-        return [f.properties.id, line];
+        line.on("click", () => select("route", f.properties.id));
+        if (!f.properties.preview) line.addTo(roads);
+        return [f.properties.id, line, f.properties.preview];
     });
+    const busPin = fleetCanvas(map,false,streetScale);
     function marker(el, point, group = map, vehicle = false) {
+        if (vehicle) return busPin(el,point,-55);
         const size = vehicle ? [32, 38] : [14, 14];
         const pin = L.marker(toLatLng(point), {
             icon: L.divIcon({ html: el, className: "", iconSize: size }),
             keyboard: false,
         }).addTo(group);
-        if (vehicle) return vehicleMarker(el,map,false,p=>pin.setLatLng(toLatLng(p)),()=>pin.remove());
         return { move: (p) => pin.setLatLng(toLatLng(p)), remove: () => pin.remove() };
     }
     for (const [name, point] of visibleStopEntries(network)) marker(stopButton(name, select), point, stops);
@@ -301,8 +287,8 @@ async function flatView(network, select, onDrag) {
         layers(toggles, route, direction=null) {
             const key=toggles.routes?direction?.key||null:null;
             if(key!==directionalKey){directionalLayer?.remove();directionalLayer=null;directionalKey=key;if(key)directionalLayer=leafletDirectionLayer(L,direction).addTo(map);}
-            lines.forEach(([id, line]) => {
-                if (toggles.routes && !key && (!route || route === id)) roads.addLayer(line);
+            lines.forEach(([id, line, preview]) => {
+                if (toggles.routes && !key && (route ? route === id : !preview)) roads.addLayer(line);
                 else roads.removeLayer(line);
             });
             if (toggles.stops) stops.addTo(map);

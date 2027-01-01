@@ -4,7 +4,7 @@ const displayStop = (name, direction = "UP") => {
     for(const base of ["Ek Murti Chowk","Surajpur Gol Chakkar","LG Gol Chakkar","P3 Gol Chakkar"]) if(name.startsWith(base)) return base+" — "+direction;
     return name;
 };
-const visibleIds=["Ek Murti","Expressway","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar","Y-R26"];
+const visibleIds=["Ek Murti","Expressway","G-R14","G-R17","N-R2","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar","Y-R26"];
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -161,7 +161,7 @@ test("screenshot refinements keep Sector 52 and Bisrakh on the through road", as
 });
 
 
-test("only R1 and new Jewar candidate geometry is published while legacy routes are archived", () => {
+test("only reviewed corridors have published geometry", () => {
     const network=JSON.parse(readFileSync(new URL("../frontend/assets/noida-network.json",import.meta.url)));
     const archive=JSON.parse(readFileSync(new URL("../docs/unverified-route-archive.json",import.meta.url)));
     assert.deepEqual(network.routes.filter(r=>r.paths.length>0).map(r=>r.id).sort(),visibleIds);
@@ -169,9 +169,11 @@ test("only R1 and new Jewar candidate geometry is published while legacy routes 
     for(const route of archive.routes){
         const published=network.routes.find(r=>r.id===route.id);
         assert.ok(published);
-        if(["R2","Expressway","R3","R4","R5","N-R8","Y-R26"].includes(route.id)) {
+        if(["R2","Expressway","R3","R4","R5","N-R8","Y-R26","G-R14","G-R17","N-R2"].includes(route.id)) {
             assert.equal(published.geometryStatus,"provisional_up_down");
             assert.equal(published.paths.length,2);
+        } else if(route.id==="N-R9"){
+            assert.equal(published.aliasOf,"G-R17");
         } else {
             assert.deepEqual(published.paths,[]);
             assert.equal(published.geometryStatus,"awaiting_confirmation");
@@ -449,7 +451,7 @@ test("map and search exclude inactive and off-corridor pins but retain served st
 test("all route consumers share current mapped geometry, palette, aliases and stops",async()=>{
     const {mappedRoutes,mappedRoute,routeColor,visibleStopEntries}=await import("../frontend/fleet-catalogue.mjs");
     const {routeColors}=await import("../frontend/route-colors.mjs");
-    assert.deepEqual(mappedRoutes(network).map(r=>r.id).sort(),["Expressway","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar"]);
+    assert.deepEqual(mappedRoutes(network).map(r=>r.id).sort(),["Expressway","G-R14","G-R17","N-R2","N-R8","R1","R2","R3","R4","R5","Via Vijay Nagar"]);
     assert.equal(mappedRoute(network,"Ek Murti").id,"R1");
     assert.equal(mappedRoute(network,"Y-R26").id,"N-R8");
     assert.equal(mappedRoute(network,"GR01"),null);
@@ -458,7 +460,7 @@ test("all route consumers share current mapped geometry, palette, aliases and st
         assert.equal(routeColor(r),routeColors[r.id]);
         assert.equal(r.paths.length,2);
     }
-    assert.equal(visibleStopEntries(network).length,48);
+    assert.equal(visibleStopEntries(network).length,49);
     assert.ok(visibleStopEntries(network).every(([name])=>!name.endsWith("North approach")&&!name.endsWith("East approach")));
     const page=readFileSync(new URL("../frontend/index.html",import.meta.url),"utf8");
     assert.match(page,/id="nearbyRoutesBtn"/);
@@ -511,4 +513,35 @@ test("misspelled places return close matches without guessing sector or route nu
     assert.equal(searchScore("R9",["R1"]),Infinity);
     assert.equal(localSearch(network,"zzzzq").length,0);
     assert.ok(localSearch(network,"R1").every(r=>r.kind!=="route"));
+});
+
+test("G-R14 serves Gaur Yamuna City on both expressway carriageways without a diversion",async()=>{
+    const {visibleStopEntries,mappedRoute}=await import("../frontend/fleet-catalogue.mjs");
+    const route=mappedRoute(network,"G-R14");
+    const stop="Gaur Yamuna City";
+    const [lon,lat]=network.stops[stop];
+    assert.ok(visibleStopEntries(network).some(([name])=>name===stop));
+    assert.ok(lat<network.stops.Dankaur[1] && lat>28.299 && lat<28.313);
+    for(const i of [0,1]){
+        const stops=route.directions[i].stops;
+        const ordered=["Vijay Nagar","Chaar Murti","Ace City","Sarin Farm","Surajpur","Jagat Farm",
+            "Pari Chowk Gol Chakkar","Galgotia University",stop,"Noida International Airport"];
+        if(i) ordered.reverse();
+        assert.deepEqual(stops.filter(s=>ordered.some(prefix=>s.startsWith(prefix)))
+            .map(s=>ordered.find(prefix=>s.startsWith(prefix))),ordered);
+        const approach=mappedRoute(network,"Via Vijay Nagar").paths[i];
+        const trunk=mappedRoute(network,"N-R8").paths[i];
+        const pin=approach[i?0:approach.length-1];
+        const j=trunk.findIndex(([x,y])=>x===pin[0]&&y===pin[1]);
+        assert.ok(j>0);
+        const path=route.paths[i];
+        const n=path.length-(i?j:trunk.length-j-1);
+        assert.deepEqual(path,i?[...trunk.slice(0,j),...approach.slice(0,n)]
+            :[...approach.slice(-n),...trunk.slice(j+1)]);
+        assert.ok(path.some(([x,y],k)=>{
+            if(!k) return false;
+            const [a,b]=path[k-1];
+            return (y-lat)*(b-lat)<=0 && Math.abs(a+(x-a)*(lat-b)/(y-b)-lon)*98000<15;
+        }));
+    }
 });
