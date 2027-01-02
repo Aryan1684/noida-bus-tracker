@@ -17,6 +17,8 @@ class Monitor:
         self.transition = transition
         self.previous = {}
         self.streak = 0
+        self.last_advance_at = None
+        self.last_advances = {}
 
     def observe(self, buses, sleeping=False):
         now = time.time()
@@ -24,11 +26,23 @@ class Monitor:
 
     def sample(self, fixes, sleeping, now):
         # A parked bus can prove feed activity. Never count the HTTP fetch time.
-        usable = any(stamp > self.previous.get(bus, 0) and
-                     (bus in self.previous or now - stamp <= 120)
-                     for bus, stamp in fixes.items())
+        advances = {bus: stamp for bus, stamp in fixes.items()
+                    if stamp > self.previous.get(bus, 0) and
+                    (bus in self.previous or now - stamp <= 120)}
+        usable = bool(advances)
         for bus, stamp in fixes.items():
             self.previous[bus] = max(stamp, self.previous.get(bus, 0))
+        if usable:
+            self.last_advance_at = now
+            self.last_advances = advances
+        elif (not sleeping and self.streak == 1 and self.last_advance_at is not None
+              and 0 <= now - self.last_advance_at <= 90
+              and any(fixes.get(bus) == stamp and -30 <= now - stamp <= 120
+                      for bus, stamp in self.last_advances.items())):
+            # The fallback polls every 30s but GPS may advance only every 60s.
+            # A recent duplicate of the advancing fix is neutral, not a second
+            # advance. Bound the grace to avoid treating a frozen feed as live.
+            return
         if not usable and (sleeping or quiet_hours(now)):
             self.streak = 0
             return

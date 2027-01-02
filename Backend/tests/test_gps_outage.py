@@ -120,6 +120,58 @@ class OutageTest(unittest.TestCase):
             gps.watch_worker(None, None, stop, lambda: False, transitions.append)
         self.assertEqual(transitions, [True, True, False])
 
+    def test_watcher_recovery_with_alternating_duplicate_fixes(self):
+        from unittest.mock import Mock, patch
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        for hour in (12, 3):
+            with self.subTest(hour=hour):
+                now = datetime(2027, 1, 2, hour, 0, tzinfo=ZoneInfo("Asia/Kolkata")).timestamp()
+                stop = Mock()
+                stop.is_set.side_effect = [False] * 6 + [True]
+                transitions = []
+                fixes = [{}, {}, {}, {"A": now + 90}, {"A": now + 90},
+                         {"A": now + 150}]
+                with patch.object(gps, "worker_fix", side_effect=fixes), \
+                        patch.object(gps.time, "time", side_effect=[now + 30 * i for i in range(6)]):
+                    gps.watch_worker(None, None, stop, lambda: False, transitions.append)
+                self.assertEqual(transitions, [True, False] if hour == 12 else [False])
+
+    def test_duplicate_grace_expires_without_progress(self):
+        events = []
+        monitor = gps.Monitor(events.append)
+        now = 1800000000
+        monitor.sample({"A": now}, False, now)
+        for delay in (30, 60, 90):
+            monitor.sample({"A": now}, False, now + delay)
+            self.assertEqual(monitor.streak, 1)
+            self.assertEqual(events, [])
+        for delay in (120, 150, 180):
+            monitor.sample({"A": now}, False, now + delay)
+        self.assertEqual(events, [True])
+
+    def test_missing_or_stale_fix_breaks_recovery_streak(self):
+        now = 1800000000
+        for first, interrupted in (
+            ({"A": now}, {}),
+            ({"A": now - 119}, {"A": now - 119}),
+            ({"A": now}, {"B": now - 60}),
+        ):
+            with self.subTest(first=first, interrupted=interrupted):
+                events = []
+                monitor = gps.Monitor(events.append)
+                # Seed a different bus so its unchanged fix cannot count as progress.
+                monitor.previous["B"] = now - 60
+                monitor.sample(first, False, now)
+                self.assertEqual(monitor.streak, 1)
+                monitor.sample(interrupted, False, now + 30)
+                self.assertEqual(monitor.streak, -1)
+                monitor.sample({"A": now + 60}, False, now + 60)
+                self.assertEqual(events, [])
+                monitor.sample({"A": now + 120}, False, now + 120)
+                self.assertEqual(events, [False])
+
     def test_one_parked_bus_advancing_below_fleet_maximum(self):
         events = []
         monitor = gps.Monitor(events.append)
